@@ -8,6 +8,7 @@ This section records merged work since `v0.3.11`. Check your installed version b
 
 **Added**
 
+- The release build cross-compiles `stack-windows-x64` and publishes it with its sha256 next to the Linux and macOS binaries.
 - `bun scripts/git-coordination.ts` coordinates concurrent fetches, creates isolated detached worktrees, and retries index contention within a deadline while preserving live Git locks; typed APIs and usage are in `scripts/git-coordination.md`.
 - `bun scripts/coverage-diagnostic.ts` reproduces coverage locally with JSON outcomes for test-command failures, missing LCOV, and runner errors, using an isolated HOME and fresh artifacts.
 - Contributing points a failing Coverage check at `bun scripts/coverage-diagnostic.ts` and its [guide](scripts/coverage-diagnostic.md).
