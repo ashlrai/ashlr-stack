@@ -1,10 +1,16 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type FleetGcReport, collectFleetGc, parseWorktreePorcelain } from "./fleet-gc.ts";
+
+// Every test builds a real git repo and worktrees. In the full suite (thousands
+// of tests, daily CI schedule) the default 5s budget is exceeded under load and
+// the half-finished fixture then breaks later tests. Alone, the file takes
+// seconds; the extra budget only absorbs contention.
+setDefaultTimeout(30_000);
 
 const git = (cwd: string, args: string[]) =>
   spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
