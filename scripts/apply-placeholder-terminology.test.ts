@@ -35,6 +35,19 @@ function relativeFileLinks(markdown: string): string[] {
 }
 
 describe("apply placeholder terminology", () => {
+  test("the glossary distinguishes the vault entry name from the placeholder value", () => {
+    const glossary = doc.split("\n## Glossary\n")[1]?.split("\n## ")[0];
+    const rows = glossary?.split("\n") ?? [];
+    const secretName = rows.find((row) => row.startsWith("| Secret name / value |"));
+    const placeholder = rows.find((row) => row.startsWith("| `TODO_STACK_APPLY` |"));
+
+    expect(secretName).toMatch(/name such as `OPENAI_API_KEY` identifies a vault entry/);
+    expect(secretName).toContain("its value is the actual credential");
+    expect(secretName).not.toContain("TODO_STACK_APPLY");
+    expect(placeholder).toMatch(/\| `TODO_STACK_APPLY` \| A literal dummy value\b/);
+    expect(placeholder).toContain("`phantom add <KEY> TODO_STACK_APPLY`");
+  });
+
   test("the glossary identifies TODO_STACK_APPLY as a historical placeholder", () => {
     const glossary = doc.split("\n## Glossary\n")[1]?.split("\n## ")[0];
     const rows = glossary?.split("\n").filter((line) => /^\|\s*`TODO_STACK_APPLY`\s*\|/.test(line));
