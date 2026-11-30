@@ -781,6 +781,18 @@ describe("Phantom wire example boundaries", () => {
 
 // Folded in from the former docs/phantom-wire-example-review.md test.
 describe("Phantom wire example review questions", () => {
+  it("identifies webhook signature verification as an open question before deployment", () => {
+    const openQuestion = doc
+      .split("\n\n**Open verification question.** ")[1]
+      ?.split("\n\n")[0]
+      .replace(/\s+/g, " ");
+
+    expect(openQuestion).toContain("leaves the verifier unwritten");
+    expect(openQuestion).toContain(
+      "Which documented scheme and tested implementation will replace each stub before a handler is deployed?",
+    );
+  });
+
   it("grounds its questions in the generated Stripe example", async () => {
     const start = doc.indexOf("\n## Review questions\n");
     expect(start).toBeGreaterThan(doc.indexOf("\n### Verify the map\n"));
