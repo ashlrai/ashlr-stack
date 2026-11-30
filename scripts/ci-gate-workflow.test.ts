@@ -14,8 +14,10 @@ function job(id: string): string {
 
 test("CI Gate is required on every pull request and in merge_group", () => {
   expect(ci).toMatch(/^on:\n(?:  .*\n)*?  pull_request:\n/m);
+  expect(ci).toMatch(/^  push:\n    branches: \[main\]\n/m);
   expect(ci).toMatch(/^  merge_group:\n/m);
   expect(ci).not.toMatch(/^ {2}paths:/m);
+  expect(ci).not.toMatch(/paths-ignore:/);
   expect(ci).not.toMatch(/pull_request_target|workflow_run|id-token:|secrets\./);
   const gate = job("gate");
   expect(gate).toMatch(/name: CI Gate\n/);
@@ -76,6 +78,8 @@ test("secret scan does not fall back to HEAD~1 on pull_request or merge_group", 
   const script = scan.slice(scan.indexOf("run: |"));
   expect(script).toContain('pull_request) base="$PR_BASE"');
   expect(script).toContain('merge_group) base="$MG_BASE"');
+  expect(script).toContain('push)');
+  expect(script).toContain('base="$PUSH_BEFORE"');
   expect(script).toContain('schedule|workflow_dispatch) base="${HEAD_SHA}~1"');
   expect(script.split("HEAD_SHA}~1").length - 1).toBe(1);
   expect(script).not.toMatch(/then base="\$\{HEAD_SHA\}~1"/);
