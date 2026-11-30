@@ -57,6 +57,19 @@ test("value", () => expect(value()).toBe(${expected}));`;
   }
 });
 
+test("a missing working directory is a runner error with a null signal", async () => {
+  const missing = join(tmpdir(), "coverage-missing-cwd");
+  const report = await diagnoseCoverage(missing, [], 1_000);
+  expect(report).toMatchObject({
+    status: "runner-error",
+    test_exit_code: null,
+    signal: null,
+    artifact_bytes: 0,
+    exit_code: 3,
+  });
+  expect(JSON.parse(JSON.stringify(report)).signal).toBeNull();
+});
+
 test("coverage options cannot be overridden by test filters", () => {
   expect(() => diagnoseCoverage(process.cwd(), ["--coverage-dir=coverage"])).toThrow(
     "test paths only",
