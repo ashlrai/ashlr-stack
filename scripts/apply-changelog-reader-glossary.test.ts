@@ -12,9 +12,9 @@ const section = (heading: string) => doc.split(`\n## ${heading}\n`)[1]?.split("\
 
 describe("apply changelog reader glossary", () => {
   test("identifies the placeholder as a dummy value, not a secret name or credential", () => {
-    const placeholder = section("The placeholder").replace(/\s+/g, " ");
+    const placeholder = section("The placeholder").trim().split(/\n\s*\n/)[0].replace(/\s+/g, " ");
     expect(placeholder).toContain("The placeholder is `TODO_STACK_APPLY`");
-    expect(placeholder).toContain("dummy value");
+    expect(placeholder).toContain("historical dummy value");
     expect(placeholder).toContain("not a secret name");
     expect(placeholder).toContain("not a usable credential");
   });
