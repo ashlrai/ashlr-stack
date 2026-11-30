@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -51,42 +51,98 @@ export function diagnoseCoverage(
   cwd: string,
   testFiles: string[] = [],
   timeoutMs = DEFAULT_TIMEOUT_MS,
-): CoverageDiagnostic {
+): Promise<CoverageDiagnostic> {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) {
     throw new Error("Timeout must be a positive integer no greater than 2147483647 milliseconds.");
   }
   if (testFiles.some((path) => path.startsWith("-"))) {
     throw new Error("Pass test paths only; coverage options are fixed to match CI.");
   }
-  const scratch = mkdtempSync(join(tmpdir(), "stack-coverage-"));
+  return runDiagnose(cwd, testFiles, timeoutMs);
+}
+
+function artifactBytes(coverageDir: string): number {
+  const artifact = statSync(join(coverageDir, "lcov.info"), { throwIfNoEntry: false });
+  return artifact?.isFile() ? artifact.size : 0;
+}
+
+function stop(child: ChildProcess): void {
   try {
-    const home = join(scratch, "home");
-    const coverage = join(scratch, "coverage");
-    mkdirSync(home);
-    const result = spawnSync(
-      process.execPath,
-      ["test", "--coverage", "--coverage-reporter=lcov", "--coverage-dir", coverage, ...testFiles],
-      {
-        cwd,
-        env: { ...process.env, HOME: home },
-        stdio: ["ignore", 2, 2],
-        timeout: timeoutMs,
-        killSignal: "SIGKILL",
-      },
-    );
-    const artifact = statSync(join(coverage, "lcov.info"), { throwIfNoEntry: false });
-    return coverageResult(
-      result.status,
-      result.signal,
-      artifact?.isFile() ? artifact.size : 0,
-      result.error !== undefined && "code" in result.error && result.error.code === "ETIMEDOUT",
-    );
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
+    child.kill("SIGKILL");
+  } catch {
+    // The runner has already exited.
   }
 }
 
-if (import.meta.main) {
+/**
+ * Bun 1.2.0 ignores `timeout` and `killSignal` on `spawnSync`, so a stalled
+ * module runs until it finishes. A nonzero exit is also reported as a
+ * SystemError whose `code` is the exit status, not `ETIMEDOUT`. Own the
+ * deadline and stop the runner with SIGKILL. The stall fixture ignores
+ * SIGTERM, so the default signal would not interrupt it.
+ */
+function runDiagnose(
+  cwd: string,
+  testFiles: string[],
+  timeoutMs: number,
+): Promise<CoverageDiagnostic> {
+  const scratch = mkdtempSync(join(tmpdir(), "stack-coverage-"));
+  const home = join(scratch, "home");
+  const coverage = join(scratch, "coverage");
+  try {
+    mkdirSync(home);
+  } catch (error) {
+    rmSync(scratch, { recursive: true, force: true });
+    throw error;
+  }
+  return new Promise((resolve) => {
+    let child: ChildProcess;
+    try {
+      child = spawn(
+        process.execPath,
+        [
+          "test",
+          "--coverage",
+          "--coverage-reporter=lcov",
+          "--coverage-dir",
+          coverage,
+          ...testFiles,
+        ],
+        {
+          cwd,
+          env: { ...process.env, HOME: home },
+          // Keep stdout free for the JSON report. Both runner streams go to stderr.
+          stdio: ["ignore", 2, 2],
+        },
+      );
+    } catch {
+      resolve(coverageResult(null, null, artifactBytes(coverage), false));
+      return;
+    }
+    let settled = false;
+    let timedOut = false;
+    const finish = (status: number | null, signal: NodeJS.Signals | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(coverageResult(status, signal, artifactBytes(coverage), timedOut));
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stop(child);
+    }, timeoutMs);
+    child.once("error", () => {
+      stop(child);
+    });
+    child.once("close", (status, signal) => {
+      finish(status, signal);
+    });
+  }).finally(() => {
+    rmSync(scratch, { recursive: true, force: true });
+  });
+}
+
+async function main(): Promise<void> {
   let report: CoverageDiagnostic;
   try {
     const args = process.argv.slice(2);
@@ -94,7 +150,7 @@ if (import.meta.main) {
     const timeout = args[0]?.startsWith(prefix)
       ? Number(args.shift()?.slice(prefix.length))
       : DEFAULT_TIMEOUT_MS;
-    report = diagnoseCoverage(process.cwd(), args, timeout);
+    report = await diagnoseCoverage(process.cwd(), args, timeout);
   } catch {
     console.error(
       "Coverage diagnostic could not run. Check test paths, timeout and directory access.",
@@ -103,4 +159,8 @@ if (import.meta.main) {
   }
   console.log(JSON.stringify(report));
   process.exitCode = report.exit_code;
+}
+
+if (import.meta.main) {
+  void main();
 }
