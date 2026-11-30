@@ -105,6 +105,24 @@ test("the first of multiple TAP failures wins in log order", () => {
   ).toBe("rejects expired token");
   expect(firstFailingTest(`${later}\n${first}`)).toBe("rejects invalid signature");
 });
+test("two real test failures retain their order", () => {
+  const first = "✖ auth rejects an expired session (2.1ms)";
+  const second = "✖ billing rejects an invalid card (3.4ms)";
+  for (const [lines, expected] of [
+    [
+      [first, second],
+      ["auth rejects an expired session", "billing rejects an invalid card"],
+    ],
+    [
+      [second, first],
+      ["billing rejects an invalid card", "auth rejects an expired session"],
+    ],
+  ] as const) {
+    const log = lines.join("\n");
+    expect(failingTests(log)).toEqual([...expected]);
+    expect(firstFailingTest(log)).toBe(expected[0]);
+  }
+});
 test("a passing TAP description containing TODO is not reported as a failure", () => {
   const passing = "ok 1 - handles TODO items";
   for (const line of [
