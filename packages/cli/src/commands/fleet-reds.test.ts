@@ -69,6 +69,17 @@ test("an unmarked TAP not ok line is reported as a failure", () => {
   expect(failingTests(log)).toEqual(["rejects expired token"]);
   expect(firstFailingTest(log)).toBe("rejects expired token");
 });
+test("a TAP failure retains its full punctuation-rich description", () => {
+  const description = "auth: rejects 'expired' tokens (401), e.g. user@example.com!";
+  const line = `not ok 2 - ${description}`;
+  for (const log of [
+    line,
+    `Tests\tRun\t2026-11-09T12:00:00.0000000Z \u001b[31m${line}\u001b[0m\r\n`,
+  ]) {
+    expect(failingTests(log)).toEqual([description]);
+    expect(firstFailingTest(log)).toBe(description);
+  }
+});
 test("a CRLF-separated TAP failure has no trailing carriage return", () => {
   const log = [
     "TAP version 13",
