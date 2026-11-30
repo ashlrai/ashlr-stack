@@ -40,13 +40,20 @@ describe("apply changelog reader glossary", () => {
   });
 
   test("defines each word it names and points agents at a CLI and typed result", () => {
-    for (const term of ["`envelopes`", "`present` / `missing`", "`skipped`", "`--noWire`"]) {
+    for (const term of ["`envelopes`", "`skipped`", "`--noWire`"]) {
       expect(doc, term).toContain(`| ${term} |`);
     }
     expect(flat).toContain("phantom add <NAME>");
     expect(flat).toContain("stack apply --help");
     expect(flat).toContain("typed `WireResult`");
     expect(flat).toContain("bun test scripts/apply-changelog-reader-glossary.test.ts");
+  });
+
+  test.each(["present", "missing"])("defines `%s` in the glossary", (term) => {
+    const rows = section("Other words in the entries").split("\n");
+    const row = rows.find((line) => line.startsWith(`| \`${term}\` |`));
+    const definition = row?.split("|")[2]?.trim() ?? "";
+    expect(definition, `Expected a definition for \`${term}\``).not.toBe("");
   });
 
   test("links resolve and the docs index lists the glossary", () => {
