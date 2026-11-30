@@ -69,6 +69,16 @@ test("an unmarked TAP not ok line is reported as a failure", () => {
   expect(failingTests(log)).toEqual(["rejects expired token"]);
   expect(firstFailingTest(log)).toBe("rejects expired token");
 });
+test("a CRLF-separated TAP failure has no trailing carriage return", () => {
+  const log = [
+    "TAP version 13",
+    "ok 1 - accepts valid token",
+    "not ok 2 - rejects expired token",
+    "1..2",
+    "",
+  ].join("\r\n");
+  expect(firstFailingTest(log)).toBe("rejects expired token");
+});
 test("finds a failure on the final line without a trailing newline", () => {
   expect(firstFailingTest("ok 1 - passing\nnot ok 2 - final failure")).toBe("final failure");
 });
