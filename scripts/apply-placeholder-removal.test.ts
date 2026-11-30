@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 const doc = readFileSync(new URL("../docs/apply-placeholder-removal.md", import.meta.url), "utf8");
+const wiringHistory = readFileSync(new URL("../docs/apply-wiring-history.md", import.meta.url), "utf8");
 const changelog = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
 const siteChangelog = readFileSync(new URL("../packages/site/src/data/CHANGELOG.md", import.meta.url), "utf8");
 
@@ -33,6 +34,14 @@ test("placeholder removal doc recommends no placeholder values", () => {
   // Every `phantom add` form other than the historical one takes only a name.
   const forms = doc.replace(/\s+/g, " ").match(/phantom add <\w+>(?: \S+)?/g) ?? [];
   expect(forms.filter((f) => f !== "phantom add <NAME>" && !f.startsWith("phantom add <KEY> TODO_STACK_APPLY"))).toEqual([]);
+});
+
+test("wiring history describes the placeholder command as past behavior", () => {
+  const previousBehavior = wiringHistory.split("## Previous behavior")[1]?.split("\n## ")[0];
+  expect(previousBehavior).toBeDefined();
+  expect(previousBehavior).toMatch(/wiring attempted\s+`phantom add <KEY> TODO_STACK_APPLY --rotate`/);
+  expect(previousBehavior).toMatch(/`TODO_STACK_APPLY` was a dummy value/);
+  expect(wiringHistory).toContain("**do not run it**");
 });
 
 test("changelog presents the placeholder command only as history, never as a setup step", () => {
