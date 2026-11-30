@@ -324,6 +324,17 @@ test("a ✗ failure marked TODO is excluded from the full failure list", () => {
   expect(failingTests("✗ known gap # TODO pending fix")).toEqual([]);
 });
 
+test("a ✗ TODO failure followed by a real ✗ failure reports the real failure", () => {
+  const lines = ["✗ known gap (1ms) # TODO pending fix", "✗ real failure (2ms)"];
+  const ghLog = lines
+    .map((line) => `Tests\tRun\t2026-11-09T05:00:00.0000000Z \u001b[31m${line}\u001b[0m`)
+    .join("\r\n");
+  for (const log of [lines.join("\n"), ghLog]) {
+    expect(firstFailingTest(log)).toBe("real failure");
+    expect(failingTests(log)).toEqual(["real failure"]);
+  }
+});
+
 test("unmarked TAP failures are reported, including names that only resemble a directive", () => {
   expect(firstFailingTest("ok 1 - passing\nnot ok 2 - plain failure")).toBe("plain failure");
   expect(firstFailingTest("not ok 1 no dash failure")).toBe("no dash failure");
