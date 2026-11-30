@@ -60,6 +60,10 @@ describe("apply placeholder operator checklist", () => {
     }
   });
 
+  it("identifies TODO_STACK_APPLY as a historical marker in the checklist", () => {
+    expect(doc).toMatch(/Historical wiring attempted to add the\s+marker `TODO_STACK_APPLY`/);
+  });
+
   it("identifies the historical failure without giving a command to create a placeholder", () => {
     expect(changelog).toContain("TODO_STACK_APPLY --rotate");
     expect(doc).toContain("`TODO_STACK_APPLY`");
