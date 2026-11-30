@@ -11,6 +11,9 @@ test("the original stack apply entry describes the end of placeholder writes", (
   const entry = entries[0];
   expect(entry).toContain("Historically, wiring attempted to write a `TODO_STACK_APPLY` placeholder");
   expect(entry).toContain("those calls failed; the 0.2.1 fix above removed the attempts");
+  const currentPlaceholderWrite = /\b(?:wiring|`stack apply`|it) (?:now |still )?(?:writes|creates|stores|adds) (?:a |the )?placeholder/i;
+  expect(entry).not.toMatch(currentPlaceholderWrite);
+  expect(`${entry} Wiring now writes a placeholder.`).toMatch(currentPlaceholderWrite);
   expect(entry).toContain(
     "Wiring no longer attempts to write placeholder values; it does not write to the vault or fill in missing values.",
   );
