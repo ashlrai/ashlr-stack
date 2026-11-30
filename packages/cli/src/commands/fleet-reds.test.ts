@@ -80,6 +80,26 @@ test("a TAP failure retains its full punctuation-rich description", () => {
     expect(firstFailingTest(log)).toBe(description);
   }
 });
+test("a TAP failure preserves its Unicode description", async () => {
+  const description = "rejeita sessão expirada — café ☕ 日本語 🚀";
+  const tap = `TAP version 13\n    not ok 1 - ${description}\nnot ok 2 - later failure`;
+  const ghLog = tap
+    .split("\n")
+    .map((line) => `Tests\tRun\t2026-11-09T12:00:00.0000000Z \u001b[31m${line}\u001b[0m`)
+    .join("\r\n");
+  for (const log of [tap, ghLog]) {
+    expect(failingTests(log)).toEqual([description, "later failure"]);
+    expect(firstFailingTest(log)).toBe(description);
+    const report = await collectFleetReds(async (args, signal) =>
+      args.includes("--job") ? log : client(args, signal),
+    );
+    expect(report.repos[0]?.runs?.[0]?.jobs?.[0]).toEqual({
+      name: "Tests 1",
+      firstFailingTest: description,
+      logStatus: "parsed",
+    });
+  }
+});
 test("a CRLF-separated TAP failure has no trailing carriage return", () => {
   const log = [
     "TAP version 13",
