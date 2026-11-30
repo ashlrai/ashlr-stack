@@ -69,6 +69,30 @@ test("an unmarked TAP not ok line is reported as a failure", () => {
   expect(failingTests(log)).toEqual(["rejects expired token"]);
   expect(firstFailingTest(log)).toBe("rejects expired token");
 });
+test("TAP diagnostics following a failure are not reported as failures", () => {
+  const tap = [
+    "TAP version 13",
+    "not ok 1 - rejects expired token",
+    "  ---",
+    "  duration_ms: 2.1",
+    "  error: 'expected token to be rejected'",
+    "  expected: false",
+    "  actual: true",
+    "  stack: |-",
+    "    AssertionError: expected token to be rejected",
+    "        at TestContext.<anonymous> (auth.test.js:12:10)",
+    "  ...",
+    "1..1",
+  ].join("\n");
+  const ghLog = tap
+    .split("\n")
+    .map((line) => `Tests\tRun\t2026-11-09T12:00:00.0000000Z \u001b[31m${line}\u001b[0m`)
+    .join("\r\n");
+  for (const log of [tap, ghLog]) {
+    expect(failingTests(log)).toEqual(["rejects expired token"]);
+    expect(firstFailingTest(log)).toBe("rejects expired token");
+  }
+});
 test("a TAP failure retains its full punctuation-rich description", () => {
   const description = "auth: rejects 'expired' tokens (401), e.g. user@example.com!";
   const line = `not ok 2 - ${description}`;
