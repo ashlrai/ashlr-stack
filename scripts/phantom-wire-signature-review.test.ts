@@ -26,6 +26,23 @@ describe("Phantom wire signature review", () => {
     expect(followUp).toContain("//   // TODO(security): signature verification is NOT implemented here.");
   });
 
+  it("distinguishes the unimplemented generated reminder from what wiring executes", () => {
+    const introduction = doc.split("\n## ")[0].replace(/\s+/g, " ");
+    expect(introduction).toContain("**Status: not implemented");
+    expect(introduction).toContain(
+      "the `TODO(security)` comment that `webhookStubFor` embeds inside each generated webhook example",
+    );
+
+    const activeBehavior = doc
+      .split("\n## Active behavior\n")[1]
+      ?.split("\n## ")[0]
+      .replace(/\s+/g, " ");
+    expect(activeBehavior).toContain(
+      "No code path in this module computes, compares, or checks a signature or MAC",
+    );
+    expect(activeBehavior).toContain("writes the commented example files");
+  });
+
   it("marks verification as a future step and keeps the example-scope claims aligned", async () => {
     const excerpt = doc.match(/```ts\n([\s\S]*?)\n```/)?.[1];
     if (!excerpt) throw new Error("Missing source excerpt");
