@@ -1,6 +1,6 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { __resetPhantomCache } from "../phantom.ts";
 
 /** Install a source-owned fake executable with an interpreter-appropriate target. */
@@ -184,9 +184,14 @@ case "\${1:-}" in
 esac
 `;
   writeShimmedExecutable(dir, "phantom", script);
+  if (process.platform === "win32") {
+    // PATHEXT lookup finds phantom.cmd. An extensionless bash script is invisible.
+    writeFileSync(join(dir, "phantom.cmd"), `@echo off\r\nbash "%~dp0phantom" %*\r\n`);
+  }
 
   const previousPath = process.env.PATH ?? "";
-  process.env.PATH = `${dir}:${previousPath}`;
+  // `delimiter` is ":" on POSIX, so this prepend is unchanged there.
+  process.env.PATH = `${dir}${delimiter}${previousPath}`;
   __resetPhantomCache();
 
   return {

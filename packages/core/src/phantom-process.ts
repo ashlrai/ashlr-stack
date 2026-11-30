@@ -196,7 +196,13 @@ export function windowsBatchArgv(
   const line = windowsBatchCommandLine(script, args);
   const command = line.slice("cmd.exe /e:ON /v:OFF /d /c ".length);
   const root = process.env.SystemRoot ?? process.env.SYSTEMROOT;
-  const file = root ? `${root}\\System32\\cmd.exe` : "cmd.exe";
+  if (!root) {
+    throw new StackError(
+      "PHANTOM_EXEC_FAILED",
+      "SystemRoot is unset, so cmd.exe cannot be resolved",
+    );
+  }
+  const file = `${root}\\System32\\cmd.exe`;
   return { file, args: ["/e:ON", "/v:OFF", "/d", "/c", command] };
 }
 

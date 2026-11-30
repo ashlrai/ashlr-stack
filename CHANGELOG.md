@@ -24,6 +24,7 @@ This section records merged work since `v0.3.11`. Check your installed version b
 
 **Fixed**
 
+- A Windows `.cmd` or `.bat` Phantom shim is not started when `SystemRoot` is unset. Stack no longer falls back to a bare `cmd.exe`.
 - The coverage diagnostic stops a stalled test module on Bun 1.2.0. That runtime ignores `spawnSync` timeouts and reports a nonzero exit as a `SystemError`, so the deadline never fired and the scheduled Bun 1.2.0 job failed the timeout regression.
 
 **Testing**
