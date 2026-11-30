@@ -18,6 +18,14 @@ test("site changelog stack apply entry retains the historical --rotate option", 
   expect(entry).toContain("has no `--rotate`, so every call failed");
 });
 
+test("the historical --rotate attempt precedes the retry without it", () => {
+  const entry = applyEntry(changelog);
+  const attempt = entry.indexOf("`phantom add <KEY> TODO_STACK_APPLY --rotate`");
+  const retry = entry.indexOf("(then without `--rotate`)");
+  expect(attempt).toBeGreaterThanOrEqual(0);
+  expect(retry).toBeGreaterThan(attempt);
+});
+
 test("the --rotate option appears only as history, never as current guidance", () => {
   const entry = applyEntry(changelog);
   const before = entry.slice(0, entry.indexOf("Previously, "));
