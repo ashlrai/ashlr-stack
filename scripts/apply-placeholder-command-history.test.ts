@@ -143,6 +143,17 @@ test("the doc records the historical command and where its removal is documented
   }
 });
 
+test("the attempted commands appear in historical order", () => {
+  const section = doc.split("## The attempted command\n")[1]?.split("\n## ")[0] ?? "";
+  const commands = [...section.matchAll(/`(phantom add <KEY> TODO_STACK_APPLY(?: --rotate)?)`/g)].map(
+    (match) => match[1],
+  );
+  expect(commands).toEqual([
+    "phantom add <KEY> TODO_STACK_APPLY --rotate",
+    "phantom add <KEY> TODO_STACK_APPLY",
+  ]);
+});
+
 test.each([
   {
     attempt: "first attempt",
