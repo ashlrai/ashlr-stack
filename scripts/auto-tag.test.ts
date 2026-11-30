@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -203,17 +203,14 @@ const checkRun = (name, status, conclusion) => ({
 function fixture(routes) {
   const dir = mkdtempSync(join(tmpdir(), "auto-tag-"));
   const stubJs = join(dir, "gh-stub.mjs");
-  const ghBin = join(dir, "gh");
   const routesFile = join(dir, "routes.json");
   const log = join(dir, "calls.log");
   const output = join(dir, "github-output");
   writeFileSync(stubJs, GH_STUB);
-  // Plain node: the script's production runtime, and ~40x faster to spawn than
-  // bun under a test HOME, which keeps e2e tests well inside their timeout.
-  writeFileSync(ghBin, `#!/bin/sh\nexec node "${stubJs}" "$@"\n`);
-  chmodSync(ghBin, 0o755);
+  // auto-tag.mjs runs a .mjs GH_BIN through node, so no shebang or .cmd shim is
+  // needed and the stub works on Windows too.
   writeFileSync(routesFile, JSON.stringify(routes));
-  return { dir, ghBin, routesFile, log, output };
+  return { dir, ghBin: stubJs, routesFile, log, output };
 }
 
 function runCli(fx, args, env = {}) {

@@ -56,7 +56,7 @@
 //                    push already triggers on.push.tags (a dispatch would
 //                    queue a second run of the same concurrency group)
 //   RELEASE_WORKFLOW workflow file dispatched when DISPATCH=1 (release.yml)
-//   GH_BIN           gh executable (tests point it at a stub)
+//   GH_BIN           gh executable (tests point it at a stub; a .js/.mjs path runs via node)
 //   GITHUB_OUTPUT, GITHUB_STEP_SUMMARY   honored when set
 
 import { spawnSync } from "node:child_process";
@@ -77,7 +77,12 @@ const sleepSync = (seconds) => {
 };
 
 export function gh(cfg, args) {
-  const r = spawnSync(cfg.ghBin, args, { encoding: "utf8" });
+  // A .mjs/.js GH_BIN (the test stub) runs through node: Windows cannot exec a
+  // shebang script, and a bare .cmd shim is refused without a shell.
+  const script = /\.[cm]?js$/.test(cfg.ghBin);
+  const r = script
+    ? spawnSync(process.execPath, [cfg.ghBin, ...args], { encoding: "utf8" })
+    : spawnSync(cfg.ghBin, args, { encoding: "utf8" });
   if (r.error) throw r.error;
   return r;
 }
