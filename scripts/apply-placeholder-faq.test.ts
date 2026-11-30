@@ -24,6 +24,12 @@ test("the FAQ distinguishes the historical rotation attempt from its result", ()
   expect(faq).toContain("`WireResult.envelopes` field was replaced by `present` and `missing`");
 });
 
+test("the wiring history puts the rotation attempt before the retry without the flag", () => {
+  const history = readFileSync(resolve(import.meta.dir, "../docs/apply-wiring-history.md"), "utf8")
+    .replace(/\s+/g, " ");
+  expect(history).toContain("`phantom add <KEY> TODO_STACK_APPLY --rotate`, then retried without `--rotate`");
+});
+
 test("the FAQ stays grounded in the changelog's current behavior", () => {
   const current = section("## Unreleased");
   expect(current).toContain("including providers that failed");
