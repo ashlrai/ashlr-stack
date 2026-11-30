@@ -59,6 +59,16 @@ test("historical marker is not presented as a usable credential", () => {
   }
 });
 
+test("wiring history distinguishes the old placeholder from current missing values", () => {
+  const previous = doc.split("## Previous behavior")[1]?.split("\n## ")[0];
+  const current = doc.split("## Documented change")[1];
+  expect(previous).toMatch(/wiring attempted\s+`phantom add <KEY> TODO_STACK_APPLY --rotate`/);
+  expect(previous).toContain("Both attempts failed");
+  expect(current).toMatch(/does not write to the\s+vault or fill missing values/);
+  expect(current).toMatch(/Provider setup can separately store real\s+credentials/);
+  expect(current).toMatch(/obtain the real value from its provider and\s+run `phantom add <NAME>`/);
+});
+
 test("history identifies the marker and records the zero-success count", () => {
   expect(doc).toMatch(/`TODO_STACK_APPLY` was a dummy\s+value/);
   expect(doc).toMatch(/Both attempts failed, so the old `envelopes`\s+count was always zero/);
