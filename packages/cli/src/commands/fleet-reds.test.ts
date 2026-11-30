@@ -272,6 +272,8 @@ for (const [reporter, lines] of [
       "    not ok 2 - unavailable feature # SKIP needs a tty",
       "not ok 3 - another known gap # todo",
       "not ok 4 - another unavailable feature # skip",
+      "not ok 5 - deferred check #\tToDo pending fix",
+      "not ok 6 - unavailable fixture #\tSkIp needs a tty",
     ],
   ],
   [
@@ -281,12 +283,17 @@ for (const [reporter, lines] of [
       "    ✖ unavailable feature (2ms) # SKIP needs a tty",
       "✗ another known gap (1ms) # todo",
       "✗ another unavailable feature (1ms) # skip",
+      "✖ deferred check # ToDo pending fix",
+      "✗ unavailable fixture # SkIp needs a tty",
     ],
   ],
 ] as const) {
   test(`node:test ${reporter} output with only TODO and SKIP failures has no real failure`, () => {
     const ghLog = lines
-      .map((line) => `Tests\tRun\t2026-11-09T05:00:00.0000000Z \x1b[31m${line}\x1b[0m`)
+      .map((line) => {
+        const colored = line.replace(/\b(?:TODO|SKIP)\b/i, "\x1b[33m$&\x1b[31m");
+        return `Tests\tRun\t2026-11-09T05:00:00.0000000Z \x1b[31m${colored}\x1b[0m`;
+      })
       .join("\r\n");
     for (const log of [lines.join("\n"), ghLog]) {
       expect(firstFailingTest(log)).toBeNull();
