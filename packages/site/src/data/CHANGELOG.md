@@ -15,6 +15,9 @@ This section records merged work since `v0.3.11`. Check your installed version b
 
 **Changed**
 
+- On Windows, Phantom lookup finds `phantom.cmd` and `phantom.bat` when `phantom.exe` is absent. Those shims start through `cmd.exe /e:ON /v:OFF /d /c` with each argument quoted, so a secret name or path cannot break out of the command. `phantom.exe` still wins when both are installed and is spawned with no shell. The published Windows release file the smoke downloads is `stack-windows-x64.exe`.
+- Affected test selection ignores a trailing carriage return on a path, so a Windows checkout of a docs-only fixture no longer selects the full suite.
+- Pull requests and the merge queue now report `Gate (linux)`, `Gate (windows)` and `Gate (macos)` next to CI Gate. Windows and macOS run typecheck and the affected tests when the diff touches path handling, shell scripts, installers, manifests, lockfiles or the workflow. Install smoke on each OS runs on a pull request only for those paths. A published-release smoke downloads the checksum first and refuses to run the binary when the checksum is missing or wrong. The daily run still smoke-tests this commit and the latest release on all three OS.
 - A push to `main` runs CI again. The workflow had no `push` trigger, so a merge onto `main` started Scorecard, CodeQL and Coverage and did not start `ci.yml`. The full suite stays on the daily schedule. The push secret scan uses the previous tip from the push event.
 - The apply placeholder terminology and wiring history docs now name the two historical `phantom add` calls (with and without `--rotate`) and call the old value a dummy value that was never stored. The review checklist says to review the affected wiring for the required secret names and providers.
 

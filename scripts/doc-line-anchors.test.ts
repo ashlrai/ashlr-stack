@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
-// Docs link source symbols by line, e.g. [`listSecrets`](../packages/core/src/phantom.ts#L271).
+// Docs link source symbols by line, e.g. [`listSecrets`](../packages/core/src/phantom.ts#L277).
 // Line numbers drift silently when the source changes, so every link whose text
 // is a single backticked identifier must still land on that identifier's
 // declaration, or on the first line of the doc comment directly above it.

@@ -44,7 +44,7 @@ provisioning steps before invoking this early return.
 
 Only `providers[].name` is consumed from the recipe. The catalog supplies each
 known provider's secret names; `phantom list --json` supplies stored names,
-not values (see [`listSecrets`](../packages/core/src/phantom.ts#L271)). For a
+not values (see [`listSecrets`](../packages/core/src/phantom.ts#L277)). For a
 readable inventory, each catalog name becomes a `provider:SECRET_NAME` entry
 in `present` or `missing`. An unknown provider, an unreadable inventory, or a
 missing Phantom installation adds the provider to `skipped` instead; `skipped`
