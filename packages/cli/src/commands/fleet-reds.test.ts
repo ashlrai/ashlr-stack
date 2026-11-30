@@ -193,6 +193,19 @@ test("a passing TAP description containing TODO is not reported as a failure", (
     expect(failingTests(`${line}\nnot ok 2 - real failure`)).toEqual(["real failure"]);
   }
 });
+test("a passing TAP description containing not ok is not reported as a failure", () => {
+  const passing = "ok 1 - handles a not ok response";
+  const failure = "not ok 2 - real failure";
+  for (const log of [
+    passing,
+    `Tests\tRun\t2026-11-09T12:00:00.0000000Z \u001b[32m${passing}\u001b[0m\r\n`,
+  ]) {
+    expect(failingTests(log)).toEqual([]);
+    expect(firstFailingTest(log)).toBeNull();
+    expect(failingTests(`${log}\n${failure}`)).toEqual(["real failure"]);
+    expect(firstFailingTest(`${log}\n${failure}`)).toBe("real failure");
+  }
+});
 test("the first real failure wins across reporter formats", () => {
   const tap = "not ok 2 - rejects expired token";
   const vitest = " FAIL  test/auth.test.ts > auth > rejects invalid signature";
