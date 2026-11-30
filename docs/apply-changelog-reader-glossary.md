@@ -8,7 +8,7 @@ This page describes those files, not an installed version.
 
 ## The placeholder
 
-The placeholder is `TODO_STACK_APPLY`. It is a dummy value, not a secret name
+The placeholder is `TODO_STACK_APPLY`. It is a historical dummy value, not a secret name
 and not a usable credential.
 
 Older wiring tried to add it to Phantom for every secret a recipe declared. It
