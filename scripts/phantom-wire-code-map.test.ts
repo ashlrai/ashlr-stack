@@ -2,7 +2,7 @@ import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { setupFakePhantom } from "../packages/core/src/__tests__/_harness.ts";
-import { wirePhantomForRecipe } from "../packages/core/src/ai/phantom-wire.ts";
+import { webhookStubFor, wirePhantomForRecipe } from "../packages/core/src/ai/phantom-wire.ts";
 
 setDefaultTimeout(30_000);
 
@@ -46,6 +46,18 @@ describe("Phantom wire code map", () => {
     expect(followUp).toContain(todo);
     expect(followUp).toContain("no verification runs during wiring");
     expect(followUp).toContain("recipe manifests are unsigned");
+  });
+
+  it("marks signature verification as unimplemented in the generated example table", () => {
+    const example = map
+      .split("## Generated example: comments and hypothetical behavior\n")[1]
+      ?.split("\n## ")[0];
+    const verificationRow = example?.split("\n").find((line) => line.startsWith("| Verification TODO |"));
+    const warning = "TODO(security): signature verification is NOT implemented here.";
+
+    expect(verificationRow).toContain(`\`${warning}\``);
+    expect(verificationRow).toContain("no signature is compared");
+    expect(webhookStubFor("stripe")).toContain(`\n//   // ${warning}`);
   });
 });
 
