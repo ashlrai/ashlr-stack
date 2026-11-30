@@ -393,7 +393,7 @@ describe("Phantom wire example caveats", () => {
   });
 
   it("places the verification reminder before the success response in each stub", () => {
-    for (const provider of ["stripe", "clerk", "supabase", "github"]) {
+    for (const provider of ["stripe", "clerk", "supabase", "github", "acme"]) {
       const stub = webhookStubFor(provider);
       const reminder = stub.indexOf(signatureWarning);
       const success = stub.indexOf('return new Response("ok", { status: 200 })');
