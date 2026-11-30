@@ -7,6 +7,11 @@ wiring tried to write it for each declared secret, but every attempt failed;
 those attempts wrote no placeholder. They do not establish the contents of
 your vault. See the [changelog](../CHANGELOG.md#021-2026-10-16).
 
+Current apply wiring checks secret names and reports which are present or
+missing; it does not write placeholders or fill in missing values. Provider
+setup may separately store real credentials. Missing names alone do not make
+apply fail.
+
 ## What should I check after upgrading?
 
 Check the installed version with `stack --version` and its behavior with
