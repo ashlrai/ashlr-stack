@@ -35,6 +35,17 @@ test("history cites the changelog in chronological order", () => {
   expect(section("0.2.1 (2026-10-16)")).toContain("every call failed and the printed `envelopes` count was always 0");
 });
 
+test("the timeline records the historical placeholder and its removal in their release rows", () => {
+  const history = doc.split("## Current behavior")[0];
+  const original = history.match(/^\| \[0\.1\.0\b[^\n]*/m)?.[0] ?? "";
+  const removal = history.match(/^\| \[0\.2\.1\b[^\n]*/m)?.[0] ?? "";
+
+  expect(original, "0.1.0 timeline row").toContain("`TODO_STACK_APPLY` placeholder");
+  expect(removal, "0.2.1 timeline row").toContain(
+    "`stack apply` stops attempting to write placeholder secrets.",
+  );
+});
+
 test("history distinguishes failed attempts, their removal and current operation", () => {
   const history = doc.split("## Current behavior")[0].replace(/\s+/g, " ");
   const fix = section("0.2.1 (2026-10-16)");
