@@ -61,6 +61,21 @@ test("location identifies the marker as part of earlier wiring", () => {
   expect(location).toMatch(/Phantom rejected those attempts, so they did not create placeholders/);
 });
 
+test("location separates the failed placeholder attempt from current wiring", () => {
+  const text = location.replace(/\s+/g, " ");
+  expect(text).toContain(
+    "Originally, wiring attempted to add `TODO_STACK_APPLY` for each declared secret.",
+  );
+  expect(text).toContain("Phantom rejected those attempts, so they did not create placeholders");
+  expect(text).toContain("the reported `envelopes` count was always zero");
+  expect(text).toContain(
+    "The 0.2.1 fix removed the attempts and replaced `WireResult.envelopes` with `present` and `missing`.",
+  );
+  expect(text).toContain(
+    "Wiring checks secret names without writing values; provider setup may separately store real credentials.",
+  );
+});
+
 test("location points readers from the placeholder fix to its recorded history", () => {
   const fix = location.match(/^\d+\. \*\*0\.2\.1\b.*(?:\n {3}.*)*/m)?.[0];
 
