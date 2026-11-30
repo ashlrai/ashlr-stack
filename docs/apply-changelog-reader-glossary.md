@@ -25,7 +25,8 @@ names exist.
 | --- | --- |
 | Wiring | The step after providers are set up. It checks secret names in Phantom and may write webhook stubs. |
 | `envelopes` | The old count of placeholder writes. It was always 0. Replaced by `present` and `missing`. |
-| `present` / `missing` | Secret names found or not found in a readable vault. A name that is present is not proof its value is valid. |
+| `present` | Declared secret names found in a readable vault. This check only confirms that the name exists. |
+| `missing` | Declared secret names absent from a readable vault. |
 | `skipped` | Providers that could not be checked, such as when the vault is unreadable. Not the same as missing. |
 | `--noWire` | Skips the name check and webhook stubs. |
 
