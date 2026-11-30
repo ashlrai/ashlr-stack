@@ -30,16 +30,30 @@ function failClosed(message) {
   process.exit(1);
 }
 
-function main() {
-  const base = commitSha(process.env.BASE_SHA);
-  if (!base) failClosed("affected tests need a 40-character base SHA");
+/**
+ * Scheduled and manual runs have no push base (`github.event.before` is empty),
+ * so they run the whole suite, matching ci-os-scope.mjs. Every other event must
+ * supply a full commit SHA or the run fails closed.
+ */
+export function baseFor(event, baseSha) {
+  if (event === "schedule" || event === "workflow_dispatch") return { all: true };
+  const base = commitSha(baseSha);
+  return base ? { base } : { error: "affected tests need a 40-character base SHA" };
+}
 
-  const selected = run("bun", ["scripts/affected-tests.ts", base]);
-  if (selected.status !== 0) {
-    const detail = `${selected.stdout ?? ""}${selected.stderr ?? ""}`.trim();
-    failClosed(detail || "could not list affected tests");
+function main() {
+  const scope = baseFor(process.env.EVENT_NAME ?? "", process.env.BASE_SHA);
+  if (scope.error) failClosed(scope.error);
+
+  let listed = "ALL";
+  if (!scope.all) {
+    const selected = run("bun", ["scripts/affected-tests.ts", scope.base]);
+    if (selected.status !== 0) {
+      const detail = `${selected.stdout ?? ""}${selected.stderr ?? ""}`.trim();
+      failClosed(detail || "could not list affected tests");
+    }
+    listed = selected.stdout.trim();
   }
-  const listed = selected.stdout.trim();
   const typecheck = run("bun", ["x", "tsc", "--noEmit", "-p", "tsconfig.json"]);
   if (typecheck.status !== 0) {
     const text = `${typecheck.stdout ?? ""}\n${typecheck.stderr ?? ""}`;
