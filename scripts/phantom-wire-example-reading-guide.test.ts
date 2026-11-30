@@ -312,10 +312,21 @@ describe("Phantom wire example source map", () => {
 // guide's "Caveats and trust" section.
 const caveats = doc.slice(doc.indexOf("\n## Caveats and trust\n"), doc.indexOf("\n## Source map\n"));
 const signatureWarning = "TODO(security): signature verification is NOT implemented here.";
+const bodyReadLine = "//   const body = await req.text();";
+const signatureWarningPrefix = `//   // ${signatureWarning}`;
 
-function assertExampleWarning(provider: string, example: string): void {
-  if (!example.includes(signatureWarning)) {
+function assertExampleWarningOrder(provider: string, example: string): void {
+  const lines = example.split("\n");
+  const warning = lines.findIndex((line) => line.startsWith(signatureWarningPrefix));
+  if (warning === -1) {
     throw new Error(`${provider} example is missing the signature-verification warning`);
+  }
+  const bodyRead = lines.indexOf(bodyReadLine);
+  if (bodyRead === -1) {
+    throw new Error(`${provider} example is missing the request body read`);
+  }
+  if (bodyRead >= warning) {
+    throw new Error(`${provider} example warns about verification before reading the request body`);
   }
 }
 
@@ -363,8 +374,22 @@ describe("Phantom wire example caveats", () => {
   });
 
   it("identifies an example missing its signature-verification warning", () => {
-    expect(() => assertExampleWarning("stripe", "// export async function handler() {}"))
-      .toThrow("stripe example is missing the signature-verification warning");
+    expect(() => assertExampleWarningOrder("stripe", bodyReadLine)).toThrow(
+      "stripe example is missing the signature-verification warning",
+    );
+  });
+
+  it("identifies an example missing its request body read", () => {
+    expect(() => assertExampleWarningOrder("stripe", signatureWarningPrefix)).toThrow(
+      "stripe example is missing the request body read",
+    );
+  });
+
+  it("identifies an example warning before the request body read", () => {
+    const example = `${signatureWarningPrefix}\n${bodyReadLine}`;
+    expect(() => assertExampleWarningOrder("stripe", example)).toThrow(
+      "stripe example warns about verification before reading the request body",
+    );
   });
 
   it("places the verification reminder before the success response in each stub", () => {
@@ -398,7 +423,7 @@ describe("Phantom wire example caveats", () => {
         if (!header || !secret || !example) throw new Error(`Incomplete ${provider} example`);
         const row = doc.split("\n").find((line) => line.toLowerCase().startsWith(`| ${provider} |`));
         expect(row).toContain(`\`${header}\` | \`${secret}\``);
-        assertExampleWarning(provider, example);
+        assertExampleWarningOrder(provider, example);
         const path = join(harness.dir, `${provider}-trust-example.ts`);
         writeFileSync(path, example.replace(/^\/\/ ?/gm, ""));
         return { provider, header, path };
