@@ -8,6 +8,21 @@ const docPath = resolve(import.meta.dir, "../docs/apply-placeholder-migration.md
 const doc = readFileSync(docPath, "utf8");
 const changelog = readFileSync(resolve(import.meta.dir, "../CHANGELOG.md"), "utf8");
 
+test("migration introduction distinguishes the failed historical command from current wiring", () => {
+  const introduction = doc.split("## Verification checklist")[0].replace(/\s+/g, " ");
+  const historical = introduction.split("Previously, ")[1]?.split("Now, ")[0] ?? "";
+  const current = introduction.split("Now, ")[1] ?? "";
+
+  expect(historical).toContain("`phantom add <KEY> TODO_STACK_APPLY --rotate`");
+  expect(historical).toContain("then tried without `--rotate`");
+  expect(historical).toContain("Those calls failed");
+  expect(historical).toContain("`envelopes` count was always zero");
+  expect(current).toContain("checks the recipe's declared secret names against Phantom");
+  expect(current).toContain("does not add placeholders or fill missing values");
+  expect(current).toContain("`present` and `missing` instead of `envelopes`");
+  expect(current).not.toContain("TODO_STACK_APPLY");
+});
+
 test("migration examples match the changelog and local links resolve", () => {
   const examples = (text: string) =>
     [...text.matchAll(/```text\n([\s\S]*?)\n\s*```/g)].map((match) =>
