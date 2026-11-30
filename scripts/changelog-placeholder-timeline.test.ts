@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 const root = join(import.meta.dir, "..");
 const docPath = join(root, "docs/changelog-placeholder-timeline.md");
 const doc = readFileSync(docPath, "utf8");
+const timeline = doc.split(/^## Timeline\s*$/m)[1]?.split(/^## /m)[0] ?? "";
 const changelog = readFileSync(join(root, "CHANGELOG.md"), "utf8");
 const siteChangelog = readFileSync(join(root, "packages/site/src/data/CHANGELOG.md"), "utf8");
 
@@ -75,7 +76,6 @@ test("every relative link in the doc resolves to a file", () => {
 });
 
 test("timeline lists 0.1.0 before 0.2.1", () => {
-  const timeline = doc.split(/^## Timeline\s*$/m)[1]?.split(/^## /m)[0] ?? "";
   const releases = [...timeline.matchAll(/^\| `## (\d+\.\d+\.\d+)(?:\s|\()/gm)].map(
     (match) => match[1],
   );
@@ -85,4 +85,20 @@ test("timeline lists 0.1.0 before 0.2.1", () => {
   expect(initial, "missing 0.1.0 timeline entry").toBeGreaterThanOrEqual(0);
   expect(stop, "missing 0.2.1 timeline entry").toBeGreaterThanOrEqual(0);
   expect(stop, "0.2.1 must follow 0.1.0").toBeGreaterThan(initial);
+});
+
+test("timeline distinguishes the failed 0.1.0 placeholder attempts from their removal in 0.2.1", () => {
+  const original = timeline.match(/^\| `## 0\.1\.0\b.*$/m)?.[0];
+  const fix = timeline.match(/^\| `## 0\.2\.1\b.*$/m)?.[0];
+
+  expect(original, "0.1.0 should describe the attempted placeholder write").toContain(
+    "historically attempted a `TODO_STACK_APPLY` placeholder",
+  );
+  expect(original, "0.1.0 should record that the calls failed").toContain("the calls failed");
+  expect(original, "0.1.0 should attribute removal to 0.2.1").toContain(
+    "the 0.2.1 fix removed the attempts",
+  );
+  expect(fix, "0.2.1 should identify the change that stopped the attempts").toContain(
+    "wiring stops attempting to write placeholder secrets",
+  );
 });
