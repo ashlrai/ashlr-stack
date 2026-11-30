@@ -60,3 +60,12 @@ test("location identifies the marker as part of earlier wiring", () => {
   );
   expect(location).toMatch(/Phantom rejected those attempts, so they did not create placeholders/);
 });
+
+test("location points readers from the placeholder fix to its recorded history", () => {
+  const fix = location.match(/^\d+\. \*\*0\.2\.1\b.*(?:\n {3}.*)*/m)?.[0];
+
+  expect(fix).toContain("`stack apply` placeholder-secret bullet");
+  expect(fix).toContain("](../CHANGELOG.md#021-2026-10-16)");
+  expect(fix).toContain("](../packages/site/src/data/CHANGELOG.md#021-2026-10-16)");
+  expect(location).toContain("](apply-placeholder-history.md)");
+});
