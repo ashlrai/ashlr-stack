@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { PhantomNotInstalledError, StackError } from "./errors.ts";
-import { commandNeedsWindowsShell, phantomEnv, resolvePhantomBinary } from "./phantom-process.ts";
+import { phantomEnv, phantomSpawnTarget, resolvePhantomBinary } from "./phantom-process.ts";
 
 /**
  * Thin wrapper around the `phantom` CLI. Stack never stores secrets locally —
@@ -89,14 +89,16 @@ export async function exec(args: string[], opts: ExecOptions = {}): Promise<Phan
     // phantom and any grandchild holding its stdio. Interactive runs stay in
     // the foreground group so the TTY keeps working.
     const useGroup = hasTimeout && !opts.interactive && process.platform !== "win32";
-    const child = spawnImpl(binary, args, {
+    const target = phantomSpawnTarget(binary, args);
+    const child = spawnImpl(target.file, target.args, {
       env,
       cwd: opts.cwd,
       stdio: opts.interactive ? "inherit" : ["pipe", "pipe", "pipe"],
       // npm and bun global installs on Windows are phantom.cmd. CreateProcess
-      // cannot start those shims. A shell can, and the argv stays a list.
-      shell: commandNeedsWindowsShell(binary),
+      // cannot start those shims. Quote them through cmd.exe /e:ON /v:OFF /d /c.
+      // An exe is spawned with no shell.
       windowsHide: true,
+      ...(target.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
       ...(useGroup ? { detached: true } : {}),
     });
 
