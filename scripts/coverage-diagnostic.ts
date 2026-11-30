@@ -95,7 +95,7 @@ function runDiagnose(
     rmSync(scratch, { recursive: true, force: true });
     throw error;
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let child: ChildProcess;
     try {
       child = spawn(
@@ -121,21 +121,40 @@ function runDiagnose(
     }
     let settled = false;
     let timedOut = false;
-    const finish = (status: number | null, signal: NodeJS.Signals | null) => {
+    let failedToStart = false;
+    const finish = (
+      status: number | null,
+      signal: NodeJS.Signals | null,
+      deadlineHit = timedOut,
+    ) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve(coverageResult(status, signal, artifactBytes(coverage), timedOut));
+      let bytes = 0;
+      try {
+        bytes = artifactBytes(coverage);
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      resolve(coverageResult(status, signal, bytes, deadlineHit));
     };
     const timer = setTimeout(() => {
       timedOut = true;
       stop(child);
     }, timeoutMs);
+    // Bun 1.4.5 emits error and then close(errno) with no signal when the
+    // working directory is missing. That undefined signal is dropped by JSON.
     child.once("error", () => {
+      failedToStart = true;
       stop(child);
     });
     child.once("close", (status, signal) => {
-      finish(status, signal);
+      if (failedToStart) {
+        finish(null, null, false);
+        return;
+      }
+      finish(status, signal ?? null);
     });
   }).finally(() => {
     rmSync(scratch, { recursive: true, force: true });
