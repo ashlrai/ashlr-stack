@@ -18,6 +18,10 @@ This section records merged work since `v0.3.11`. Check your installed version b
 - A push to `main` runs CI again. The workflow had no `push` trigger, so a merge onto `main` started Scorecard, CodeQL and Coverage and did not start `ci.yml`. The full suite stays on the daily schedule. The push secret scan uses the previous tip from the push event.
 - The apply placeholder terminology and wiring history docs now name the two historical `phantom add` calls (with and without `--rotate`) and call the old value a dummy value that was never stored. The review checklist says to review the affected wiring for the required secret names and providers.
 
+**Fixed**
+
+- The coverage diagnostic stops a stalled test module on Bun 1.2.0. That runtime ignores `spawnSync` timeouts and reports a nonzero exit as a `SystemError`, so the deadline never fired and the scheduled Bun 1.2.0 job failed the timeout regression.
+
 **Testing**
 
 - Added coverage for the fleet reds report, the apply placeholder guides, the Phantom wire documentation guides and the site changelog parser (inline code, multi-entry versions, Unicode, TODO markers).

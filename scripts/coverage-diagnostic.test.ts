@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ test.each([
   expect(coverageResult(code, signal, bytes)).toMatchObject({ status, exit_code: exit });
 });
 
-test("real Bun runs distinguish failed tests, passing tests and missing artifacts", () => {
+test("real Bun runs distinguish failed tests, passing tests and missing artifacts", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "coverage-fixture-"));
   try {
     // An old artifact must never make a source-free run appear covered.
@@ -28,7 +28,7 @@ test("real Bun runs distinguish failed tests, passing tests and missing artifact
       `import {test,expect} from "bun:test"; import {value} from "./source.ts";
 test("value", () => expect(value()).toBe(${expected}));`;
     writeFileSync(fixture, sourceTest(42));
-    const passed = diagnoseCoverage(cwd);
+    const passed = await diagnoseCoverage(cwd);
     expect(passed.status).toBe("passed");
     expect(passed.artifact_bytes).toBeGreaterThan(0);
     writeFileSync(fixture, sourceTest(0));
@@ -45,7 +45,7 @@ test("value", () => expect(value()).toBe(${expected}));`;
       fixture,
       'import {test,expect} from "bun:test"; test("empty",()=>expect(true).toBe(true));',
     );
-    expect(diagnoseCoverage(cwd)).toMatchObject({
+    expect(await diagnoseCoverage(cwd)).toMatchObject({
       status: "missing-artifact",
       test_exit_code: 0,
       artifact_bytes: 0,
@@ -63,29 +63,121 @@ test("coverage options cannot be overridden by test filters", () => {
   );
 });
 
-test("a stalled module emits a timeout report before an outer deadline", () => {
+// Bun 1.2.0 ignores spawnSync's timeout and reports a nonzero exit as a
+// SystemError. Own the caller deadline so both the floor and current Bun prove
+// the report arrives before the stalled module can finish.
+function spawnBeforeDeadline(
+  command: string,
+  args: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv; deadlineMs: number },
+): Promise<{
+  status: number | null;
+  signal: NodeJS.Signals | null;
+  stdout: string;
+  stderr: string;
+  error?: Error;
+  timedOut: boolean;
+}> {
+  return new Promise((resolve) => {
+    let child: ChildProcess;
+    try {
+      child = spawn(command, args, {
+        cwd: options.cwd,
+        env: options.env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (caught) {
+      resolve({
+        status: null,
+        signal: null,
+        stdout: "",
+        stderr: "",
+        error: caught instanceof Error ? caught : new Error("failed to start"),
+        timedOut: false,
+      });
+      return;
+    }
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    let settled = false;
+    let timedOut = false;
+    let error: Error | undefined;
+    const finish = (status: number | null, signal: NodeJS.Signals | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({
+        status,
+        signal,
+        stdout: stdout.join(""),
+        stderr: stderr.join(""),
+        error,
+        timedOut,
+      });
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        finish(null, "SIGKILL");
+      }
+    }, options.deadlineMs);
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      stdout.push(chunk);
+    });
+    child.stderr?.on("data", (chunk: string) => {
+      stderr.push(chunk);
+    });
+    child.once("error", (failure) => {
+      error = failure;
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        finish(null, null);
+      }
+    });
+    child.once("close", (status, signal) => {
+      finish(status, signal);
+    });
+  });
+}
+
+test("a stalled module emits a timeout report before an outer deadline", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "coverage-stalled-"));
   try {
     const scratch = join(cwd, "scratch");
     mkdirSync(scratch);
+    // The module outlives the diagnostic deadline. The caller deadline is the
+    // difference, so it stays strictly between them.
+    const stallMs = 4_000;
+    const diagnosticTimeoutMs = 1_000;
+    const outerDeadlineMs = stallMs - diagnosticTimeoutMs;
+    expect(outerDeadlineMs).toBeGreaterThan(diagnosticTimeoutMs);
+    expect(stallMs).toBeGreaterThan(outerDeadlineMs);
     // Bun's per-test timeout cannot interrupt module loading. Ignore SIGTERM
     // too: the diagnostic must stop the runner before its own caller times out.
     writeFileSync(
       join(cwd, "stalled.test.ts"),
-      'import {writeFileSync} from "node:fs"; process.on("SIGTERM", () => {}); ' +
-        'writeFileSync("started", "yes"); await new Promise(r => setTimeout(r, 4000));',
+      [
+        'import {writeFileSync} from "node:fs";',
+        'process.on("SIGTERM", () => {});',
+        'writeFileSync("started", "yes");',
+        `await new Promise((resolve) => setTimeout(resolve, ${stallMs}));`,
+      ].join("\n"),
     );
-    const result = spawnSync(
+    const result = await spawnBeforeDeadline(
       process.execPath,
-      [join(import.meta.dir, "coverage-diagnostic.ts"), "--timeout-ms=1000"],
+      [join(import.meta.dir, "coverage-diagnostic.ts"), `--timeout-ms=${diagnosticTimeoutMs}`],
       {
         cwd,
         env: { ...process.env, TMPDIR: scratch, TMP: scratch, TEMP: scratch },
-        encoding: "utf8",
-        timeout: 8000,
-        killSignal: "SIGKILL",
+        deadlineMs: outerDeadlineMs,
       },
     );
+    expect(result.timedOut).toBe(false);
     expect(result.error).toBeUndefined();
     expect(readFileSync(join(cwd, "started"), "utf8")).toBe("yes");
     expect(result.status).toBe(3);

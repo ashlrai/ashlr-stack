@@ -13,7 +13,9 @@ Optional test paths narrow a reproduction, for example
 Each run uses a temporary HOME and fresh coverage directory, then removes both.
 It leaves existing coverage files alone and does not upload or repair anything.
 The runner has a ten-minute deadline so a stalled test module produces a JSON
-timeout result. Set it shorter than the caller's deadline, before any test paths:
+timeout result. Bun 1.2.0 ignores a `spawnSync` timeout, so the script applies
+this deadline itself and stops the runner with SIGKILL. Set it shorter than the
+caller's deadline, before any test paths:
 
 ```sh
 bun scripts/coverage-diagnostic.ts --timeout-ms=120000
