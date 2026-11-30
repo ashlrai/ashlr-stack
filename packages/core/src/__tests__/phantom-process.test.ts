@@ -167,13 +167,26 @@ describe("Phantom process boundary", () => {
     expect(line).toContain(`"${path}"`);
     expect(line.endsWith(' """')).toBe(true);
     expect(line.includes("shell")).toBe(false);
-    const target = phantomSpawnTarget(script, [injection], "win32");
-    expect(target.windowsVerbatimArguments).toBe(true);
-    expect(target.file === "cmd.exe" || target.file.endsWith("\\cmd.exe")).toBe(true);
-    expect(target.args.slice(0, 4)).toEqual(["/e:ON", "/v:OFF", "/d", "/c"]);
-    expect(target.args[4]).toBe(
-      windowsBatchCommandLine(script, [injection]).slice("cmd.exe /e:ON /v:OFF /d /c ".length),
-    );
+    const previousRoot = process.env.SystemRoot;
+    const previousRootUpper = process.env.SYSTEMROOT;
+    try {
+      process.env.SystemRoot = "C:\\Windows";
+      const target = phantomSpawnTarget(script, [injection], "win32");
+      expect(target.windowsVerbatimArguments).toBe(true);
+      expect(target.file).toBe("C:\\Windows\\System32\\cmd.exe");
+      expect(target.args.slice(0, 4)).toEqual(["/e:ON", "/v:OFF", "/d", "/c"]);
+      expect(target.args[4]).toBe(
+        windowsBatchCommandLine(script, [injection]).slice("cmd.exe /e:ON /v:OFF /d /c ".length),
+      );
+      Reflect.deleteProperty(process.env, "SystemRoot");
+      Reflect.deleteProperty(process.env, "SYSTEMROOT");
+      expect(() => phantomSpawnTarget(script, [injection], "win32")).toThrow(StackError);
+    } finally {
+      if (previousRoot === undefined) Reflect.deleteProperty(process.env, "SystemRoot");
+      else process.env.SystemRoot = previousRoot;
+      if (previousRootUpper === undefined) Reflect.deleteProperty(process.env, "SYSTEMROOT");
+      else process.env.SYSTEMROOT = previousRootUpper;
+    }
     expect(phantomSpawnTarget("C:\\Tools\\phantom.exe", [secret], "win32")).toEqual({
       file: "C:\\Tools\\phantom.exe",
       args: [secret],

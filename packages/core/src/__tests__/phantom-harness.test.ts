@@ -33,6 +33,10 @@ describe("phantom wrapper against the fake harness", () => {
     expect(await isPhantomInstalled()).toBe(true);
   });
 
+  test("the fake phantom is a cmd shim on Windows and stays extensionless elsewhere", () => {
+    expect(existsSync(join(h.dir, "phantom.cmd"))).toBe(process.platform === "win32");
+  });
+
   test("exec excludes parent credentials and runtime injection variables", async () => {
     const keys = ["STACK_TEST_PARENT_CREDENTIAL", "NODE_OPTIONS", "BASH_ENV", "LD_PRELOAD"];
     const previous = keys.map((key) => process.env[key]);
