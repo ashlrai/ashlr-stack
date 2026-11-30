@@ -407,6 +407,17 @@ test("TODO in a failure name without a directive is reported", () => {
   }
 });
 
+test("SKIP in a TAP failure description without a directive is reported", () => {
+  const log = [
+    "not ok 1 - unavailable feature # SKIP needs a tty",
+    "not ok 2 - handles SKIP tokens",
+    "not ok 3 - later failure",
+  ].join("\n");
+
+  expect(firstFailingTest(log)).toBe("handles SKIP tokens");
+  expect(failingTests(log)).toEqual(["handles SKIP tokens", "later failure"]);
+});
+
 test("one SKIP-marked failure and one unmarked failure report only the unmarked one", () => {
   const ts = "Tests\tRun\t2026-11-09T05:00:00.0000000Z ";
   for (const [skipped, unmarked] of [
