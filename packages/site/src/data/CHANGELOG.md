@@ -15,6 +15,7 @@ This section records merged work since `v0.3.11`. Check your installed version b
 
 **Changed**
 
+- A push to `main` runs CI again. The workflow had no `push` trigger, so a merge onto `main` started Scorecard, CodeQL and Coverage and did not start `ci.yml`. The full suite stays on the daily schedule. The push secret scan uses the previous tip from the push event.
 - The apply placeholder terminology and wiring history docs now name the two historical `phantom add` calls (with and without `--rotate`) and call the old value a dummy value that was never stored. The review checklist says to review the affected wiring for the required secret names and providers.
 
 **Testing**
