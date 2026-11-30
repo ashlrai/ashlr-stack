@@ -468,6 +468,12 @@ describe("Phantom wire wiring outputs", () => {
     expect(doc.indexOf("\n## What wiring reports\n")).toBeLessThan(doc.indexOf("\n## Caveats and trust\n"));
   });
 
+  it("warns that the example's 200 response does not verify the signature", () => {
+    expect(outputs.replace(/\s+/g, " ")).toContain(
+      "The 200 does not authenticate the sender or the payload: signature verification is not implemented",
+    );
+  });
+
   it("generates identical reminder text when the same recipe is wired twice", async () => {
     const harness = setupFakePhantom({});
     try {
@@ -527,9 +533,7 @@ describe("Phantom wire wiring outputs", () => {
 
       // The guide documents the trust boundary without claiming verification.
       expect(doc).toContain("TODO(security): signature verification is NOT implemented here.");
-      const outputsText = outputs.replace(/\s+/g, " ");
-      expect(outputsText).toContain("signature verification is not implemented");
-      expect(outputsText).toContain("Recipe manifests are unsigned");
+      expect(outputs.replace(/\s+/g, " ")).toContain("Recipe manifests are unsigned");
       expect(doc).not.toMatch(
         /signature verified|verified signature|request is authenticated|signature verification is implemented/i,
       );
