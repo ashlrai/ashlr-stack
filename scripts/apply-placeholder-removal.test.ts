@@ -45,7 +45,7 @@ test("wiring history describes the placeholder command as past behavior", () => 
 });
 
 test("changelog presents the placeholder command only as history, never as a setup step", () => {
-  // `phantom add <KEY> TODO_STACK_APPLY` is the retired wiring command. Every
+  // `phantom add <KEY> TODO_STACK_APPLY --rotate` is the retired wiring command. Every
   // mention in either changelog must describe removed behavior: framed as
   // history and never phrased as an instruction to run.
   const command = /phantom add <KEY> TODO_STACK_APPLY/g;
@@ -58,6 +58,9 @@ test("changelog presents the placeholder command only as history, never as a set
     for (const match of matches) {
       const start = match.index ?? 0;
       const context = text.slice(Math.max(0, start - 400), start + match[0].length + 200);
+      expect(text.slice(start + match[0].length), `${name} historical command at offset ${start} lacks --rotate`).toMatch(
+        /^ --rotate(?:\s|`)/,
+      );
       expect(context, `${name} mention at offset ${start} lacks historical framing`).toMatch(
         /Previously|Historically|historical|attempted|failed|removed|stops attempting|no longer/i,
       );
