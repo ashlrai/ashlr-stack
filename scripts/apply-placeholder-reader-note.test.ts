@@ -44,3 +44,11 @@ test("the reader note describes the command and retry as failed historical attem
   );
   expect(paragraph).toContain("These are not commands to run. Both attempts failed");
 });
+
+test("the reader note lists both historical command variants in order", () => {
+  const paragraph = note.split(/\n\s*\n/)[1];
+  const commands = [...paragraph.matchAll(/`(phantom add <KEY> TODO_STACK_APPLY(?: --rotate)?)`/g)].map(
+    (match) => match[1],
+  );
+  expect(commands).toEqual(["phantom add <KEY> TODO_STACK_APPLY --rotate", "phantom add <KEY> TODO_STACK_APPLY"]);
+});
