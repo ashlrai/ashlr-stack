@@ -2,7 +2,8 @@
 
 The [0.2.1 bug fix](../CHANGELOG.md#021-2026-10-16) describes a historical
 attempt by apply wiring: `phantom add <KEY> TODO_STACK_APPLY --rotate`, followed
-by a retry without `--rotate`. These are not commands to run. Both attempts
+by a retry without `--rotate`. The retry was `phantom add <KEY> TODO_STACK_APPLY`.
+These are not commands to run. Both attempts
 failed because Phantom Secrets refuses values in command arguments and has no
 `--rotate` option; the old `envelopes` count was always zero.
 
