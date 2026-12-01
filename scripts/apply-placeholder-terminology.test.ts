@@ -61,6 +61,13 @@ describe("apply placeholder terminology", () => {
     expect(meaning).toContain("The calls failed; the placeholder was not successfully stored");
   });
 
+  test("current wiring does not write the historical dummy value", () => {
+    const history = doc.split("\n## Old behavior and its replacement\n")[1]?.split("\n## ")[0].replace(/\s+/g, " ");
+    expect(history).toContain("Historically, wiring attempted `phantom add <KEY> TODO_STACK_APPLY --rotate`");
+    expect(history).toContain("wiring no longer writes to the vault or fills missing values");
+    expect(history).toContain("Current wiring reads names with `phantom list --json`");
+  });
+
   test("both changelogs record the history and removal described by the glossary", () => {
     for (const changelog of changelogs) {
       const initial = changelog.split("## 0.1.0 — 2026-04-19")[1];
