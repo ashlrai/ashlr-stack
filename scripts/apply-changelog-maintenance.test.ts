@@ -24,3 +24,18 @@ test("maintenance guide includes the apply search terms", () => {
   expect(searchTerms).toContain("`stack apply`");
   expect(searchTerms).toContain("`TODO_STACK_APPLY`");
 });
+
+test("the historical apply entry remains marked as superseded by its replacement", () => {
+  for (const path of ["../CHANGELOG.md", "../packages/site/src/data/CHANGELOG.md"]) {
+    const changelog = readFileSync(resolve(import.meta.dir, path), "utf8");
+    const releases = changelog.split(/(?=^## )/m);
+    const historical = releases.filter((release) => /^## 0\.1\.0\b/m.test(release));
+    const replacement = releases.filter((release) => /^## 0\.1\.1\b/m.test(release));
+
+    expect(historical, path).toHaveLength(1);
+    expect(replacement, path).toHaveLength(1);
+    expect(historical[0].split("\n")[0], path).toBe("## 0.1.0 — 2026-04-19 (superseded by 0.1.1)");
+    expect(historical[0], path).toContain("- **`stack apply [recipe-id]`**");
+    expect(replacement[0].split("\n")[0], path).toBe("## 0.1.1 — 2026-04-19");
+  }
+});
