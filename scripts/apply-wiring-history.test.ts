@@ -8,7 +8,9 @@ const doc = readFileSync(docPath, "utf8");
 const changelog = readFileSync(join(root, "CHANGELOG.md"), "utf8");
 
 test("wiring history puts the --rotate attempt before the retry without it", () => {
-  expect(doc).toMatch(
+  const previous = doc.split("## Previous behavior")[1]?.split("\n## ")[0];
+  expect(previous).toBeDefined();
+  expect(previous).toMatch(
     /`phantom add <KEY> TODO_STACK_APPLY --rotate`,\s+then retried without\s+`--rotate`/,
   );
 });
