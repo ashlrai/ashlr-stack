@@ -6,6 +6,10 @@
 
 This section records merged work since `v0.3.13`. Check your installed version before relying on these changes.
 
+**Added**
+
+- A failing CI Gate on a push to `main` opens a revert pull request that merges only through the normal merge queue. Re-land that change as a fix pull request.
+
 **Fixed**
 
 - On Windows, `stack doctor --ecosystem` reports a command as missing when it is not on PATH. Starting every probe through `cmd.exe` turned "not recognized" into an exit code, so a missing tool looked installed. A `.cmd` probe is quoted for `cmd.exe`, including names that contain `&`.

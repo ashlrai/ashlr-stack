@@ -83,6 +83,10 @@ Repo build and test steps stay in [STACK.md](./STACK.md#agent-quickstart-from-a-
 One-command setup from a clone: `node scripts/setup.mjs` (macOS, Windows, and Linux). `bash scripts/setup.sh` and `powershell -File scripts/setup.ps1` call that script. It does not prompt, it is safe to run again, and it smoke-tests `stack providers --json`. A Dev Container runs the shell entry on create (`.devcontainer/devcontainer.json`). The same steps are in [CONTRIBUTING.md](./CONTRIBUTING.md#set-up).
 Build, test and run instructions for agents are in [STACK.md](./STACK.md#agent-quickstart-from-a-clone). The first-time contributor path for humans and agents (fork, the checks to run, what the required CI Gate check needs, and how a PR merges) is in [CONTRIBUTING.md](./CONTRIBUTING.md#contribute-with-an-agent). Chat is [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord.
 
+## Red main
+
+When CI Gate fails on a push to `main`, `.github/workflows/autorevert.yml` opens a revert pull request (`revert/<sha>`) with the repository `GITHUB_TOKEN` and queues it through the normal merge queue. CI Gate has to pass on that pull request, including the queue run, before it merges. Re-land the change as a new fix pull request. The workflow does not revert its own revert, and it does not open a second pull request while `revert/<sha>` is still open. A red daily full suite still files a FIX-MAIN issue and is not reverted. After this workflow is on `main`, `gh workflow run autorevert.yml --repo ashlrai/ashlr-stack -f selftest=true` runs the same steps with an empty commit on `revert/selftest-<run_id>`.
+
 ## Docs freshness
 
 - Marked `<!-- fresh:begin name -->` ... `<!-- fresh:end -->` blocks in `README.md`, `STACK.md`, `CHANGELOG.md`, `docs/` and `templates/` are generated from the sources of truth: `package.json` versions, the latest released CHANGELOG section, the CLI registry (`packages/cli/src/index.ts` plus each command's `meta.description`), the MCP tool catalog (`packages/mcp/src/tools.ts`) and the provider registry (`packages/core/src/providers/index.ts` plus each provider's `category`).
