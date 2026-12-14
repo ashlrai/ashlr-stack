@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: autorevert-${{ github.repository }}-${{ github.sha }}-${{ github.run_id }}
+  group: autorevert-${{ github.repository }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -35,7 +35,7 @@ jobs:
     name: Revert red main
     if: >-
       github.event_name == 'push' ||
-      (github.event_name == 'workflow_dispatch' && github.event.inputs.selftest == 'true')
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.selftest == 'true' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

@@ -21,6 +21,7 @@ import {
   pullNumberFromUrl,
   pushRefspec,
   redact,
+  ROTATION_NOTICE,
   revertBody,
   revertBranch,
   revertTitle,
@@ -203,10 +204,31 @@ describe("branch names and the loop guard", () => {
     };
     expect(latestPushRun({ workflow_runs: [{ ...run, id: 1 }, { ...run, id: 2, event: "schedule" }, run] }, SHA)?.id).toBe(2);
     expect(latestPushRun({ workflow_runs: [{ ...run, head_sha: "b".repeat(40) }] }, SHA)).toBeNull();
-    expect(interpretGate(null, [])).toEqual({ state: "missing", runUrl: "" });
+    expect(interpretGate(null, [])).toEqual({ state: "missing", runUrl: "", secretScanFailed: false });
     expect(interpretGate(run, []).state).toBe("pending");
     expect(interpretGate({ ...run, status: "completed" }, []).state).toBe("absent");
-    expect(interpretGate(run, [{ name: "CI Gate", status: "completed", conclusion: "failure" }]).state).toBe("failure");
+    expect(interpretGate(run, [{ name: "CI Gate", status: "completed", conclusion: "failure" }])).toMatchObject({
+      state: "failure",
+      secretScanFailed: false,
+    });
+    expect(
+      interpretGate(run, [
+        { name: "CI Gate", status: "completed", conclusion: "failure" },
+        { name: "Secret scan (diff)", status: "completed", conclusion: "failure" },
+      ]).secretScanFailed,
+    ).toBe(true);
+    expect(
+      interpretGate(run, [
+        { name: "CI Gate", status: "completed", conclusion: "failure" },
+        { name: "secret-scan", status: "completed", conclusion: "failure" },
+      ]).secretScanFailed,
+    ).toBe(true);
+    expect(
+      interpretGate(run, [
+        { name: "CI Gate", status: "completed", conclusion: "failure" },
+        { name: "Secret scan (diff)", status: "completed", conclusion: "success" },
+      ]).secretScanFailed,
+    ).toBe(false);
     expect(interpretGate(run, [{ name: "CI Gate", status: "completed", conclusion: "success" }]).state).toBe("success");
     expect(interpretGate(run, [{ name: "OS", status: "completed", conclusion: "failure" }]).state).toBe("pending");
     expect(safeGitHubUrl("https://github.com/o/r/actions/runs/2")).toContain("/actions/runs/2");
@@ -217,6 +239,13 @@ describe("branch names and the loop guard", () => {
     const body = revertBody({ sha: SHA, runUrl: "https://github.com/o/r/actions/runs/10" });
     expect(body).toContain(BOT_MARKER);
     expect(body).toContain("https://github.com/o/r/actions/runs/10");
+    expect(body).not.toContain(ROTATION_NOTICE);
+    const leaked = revertBody({
+      sha: SHA,
+      runUrl: "https://github.com/o/r/actions/runs/10",
+      secretScanFailed: true,
+    });
+    expect(leaked).toContain(ROTATION_NOTICE);
     expect(revertTitle(SHA)).toBe(`Revert ${SHA}`);
     const commands = ghCommandList({
       repo: "o/r",
@@ -263,12 +292,16 @@ describe("workflow file", () => {
     expect(yml.split("persist-credentials: false").length - 1).toBe(uses.length);
     const top = yml.split(/^jobs:\n/m)[0] ?? "";
     expect(top).toMatch(/^ {2}push:\n {4}branches: \[main\]\n/m);
+    expect(top).toMatch(/^ {2}group: autorevert-\$\{\{ github\.repository \}\}-\$\{\{ github\.sha \}\}\n/m);
+    expect(top).not.toContain("github.run_id");
+    expect(top).toMatch(/^ {2}cancel-in-progress: false\n/m);
     expect(top).toMatch(/^ {2}workflow_dispatch:\n/m);
     expect(top).toContain("selftest:");
     expect(top).not.toMatch(/^ {2}pull_request:/m);
     expect(top).toMatch(/permissions:\n {2}contents: read\n/);
     expect(top).not.toMatch(/contents: write|pull-requests:|actions: write/);
     const job = yml.split(/^jobs:\n/m)[1] ?? "";
+    expect(job).toContain("github.event.inputs.selftest == 'true' && github.ref == 'refs/heads/main'");
     expect(job).toMatch(/contents: write\n {6}pull-requests: write\n {6}actions: write\n/);
     expect(script).toContain('["revert", "--no-edit", cfg.sha]');
     expect(script).toContain('["commit", "--allow-empty", "-m", SELFTEST_SUBJECT]');
@@ -330,7 +363,17 @@ describe("autorevert run", () => {
       { match: "/pulls", responses: [json([{ number: 7 }])] },
       { match: "/commits/", responses: [json({ commit: { message: "feat: break\n" } })] },
       { match: "workflows/ci.yml/runs", responses: [runPayload(repo.sha)] },
-      { match: "/jobs?", responses: [jobs("failure")] },
+      {
+        match: "/jobs?",
+        responses: [
+          json({
+            jobs: [
+              { name: "CI Gate", status: "completed", conclusion: "failure" },
+              { name: "Secret scan (diff)", status: "completed", conclusion: "failure" },
+            ],
+          }),
+        ],
+      },
       { match: "pr list", responses: [json([])] },
       { match: "auth setup-git", responses: [{ status: 0 }] },
       { match: "pr create", responses: [{ status: 0, stdout: "https://github.com/o/r/pull/99\n" }] },
@@ -350,6 +393,7 @@ describe("autorevert run", () => {
     expect(ghLog).toContain(`workflow run ${CI_WORKFLOW} --repo o/r --ref ${branch}`);
     expect(ghLog).toContain("pr merge 99 --repo o/r --auto --squash");
     expect(ghLog).toContain("pr comment 7");
+    expect(ghLog).toContain(ROTATION_NOTICE);
     expect(ghLog).not.toContain("--admin");
     expect(ghLog).not.toContain("test-token");
     expect(result.stdout + result.stderr).not.toContain("test-token");

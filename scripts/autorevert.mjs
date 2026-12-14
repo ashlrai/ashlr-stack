@@ -30,6 +30,7 @@ export const BOT_MARKER = "Autorevert-By: github-actions[bot]";
 export const BOT_NAME = "github-actions[bot]";
 export const BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
 export const SELFTEST_SUBJECT = "chore: autorevert selftest";
+export const ROTATION_NOTICE = "rotation required: a revert does not un-leak a key";
 export const DEFAULT_DELAYS = "0 20 20 30 30 60 60 60 60 60 90 90 90 90 90 90 120 120";
 export const CI_WORKFLOW = "ci.yml";
 
@@ -93,19 +94,29 @@ export function latestPushRun(payload, sha) {
   return runs[0] ?? null;
 }
 
+export function secretScanFailed(jobs) {
+  return (jobs ?? []).some((job) => {
+    const name = String(job?.name ?? "");
+    // The workflow id is secret-scan. The checks API reports the display name.
+    if (name !== "secret-scan" && name !== "Secret scan (diff)") return false;
+    return job?.status === "completed" && job?.conclusion === "failure";
+  });
+}
+
 export function interpretGate(run, jobs) {
   const runUrl = safeGitHubUrl(run?.html_url);
-  if (!run) return { state: "missing", runUrl };
+  const leaked = secretScanFailed(jobs);
+  if (!run) return { state: "missing", runUrl, secretScanFailed: leaked };
   const gateJobs = (jobs ?? []).filter((job) => job?.name === "CI Gate");
   if (gateJobs.length === 0) {
-    return { state: run.status === "completed" ? "absent" : "pending", runUrl };
+    return { state: run.status === "completed" ? "absent" : "pending", runUrl, secretScanFailed: leaked };
   }
   const gate = gateJobs[gateJobs.length - 1];
-  if (gate.status !== "completed") return { state: "pending", runUrl };
+  if (gate.status !== "completed") return { state: "pending", runUrl, secretScanFailed: leaked };
   if (gate.conclusion === "success" || gate.conclusion === "failure") {
-    return { state: gate.conclusion, runUrl };
+    return { state: gate.conclusion, runUrl, secretScanFailed: leaked };
   }
-  return { state: gate.conclusion || "unknown", runUrl };
+  return { state: gate.conclusion || "unknown", runUrl, secretScanFailed: leaked };
 }
 
 export function decide({ mode, gate, message, openPr }) {
@@ -136,19 +147,18 @@ export function revertTitle(sha) {
   return `Revert ${assertSha(sha)}`;
 }
 
-export function revertBody({ sha, runUrl }) {
+export function revertBody({ sha, runUrl, secretScanFailed: leaked = false }) {
   const link = safeGitHubUrl(runUrl);
-  return [
+  const lines = [
     `CI Gate failed on \`${assertSha(sha)}\`.`,
     "",
     link ? `Failed run: ${link}` : "Failed run: (no run url)",
     "",
     "This pull request reverts that commit through the merge queue. Re-land the change as a new fix pull request.",
-    "",
-    BOT_MARKER,
-    "",
-    `This reverts commit ${sha}.`,
-  ].join("\n");
+  ];
+  if (leaked) lines.push("", ROTATION_NOTICE);
+  lines.push("", BOT_MARKER, "", `This reverts commit ${sha}.`);
+  return lines.join("\n");
 }
 
 export function selftestBody({ runId, runUrl }) {
@@ -362,10 +372,10 @@ function commentOnOriginal(cfg, createdNumber, revertUrl, runUrl) {
   }
 }
 
-function performRevert(cfg, runUrl) {
+function performRevert(cfg, runUrl, leaked) {
   const branch = revertBranch(cfg.sha);
   const title = revertTitle(cfg.sha);
-  const body = revertBody({ sha: cfg.sha, runUrl });
+  const body = revertBody({ sha: cfg.sha, runUrl, secretScanFailed: leaked });
   requireAtSha(cfg);
   requireSingleParent(cfg, cfg.sha);
   configureIdentity(cfg);
@@ -396,17 +406,19 @@ function waitForFailure(cfg) {
   const branch = revertBranch(cfg.sha);
   let decision = { action: "wait", reason: "CI Gate has not finished" };
   let runUrl = "";
+  let leaked = false;
   for (const delay of cfg.delays) {
     if (delay > 0) sleepSync(delay);
     const gate = loadGate(cfg);
     runUrl = gate.runUrl;
+    leaked = gate.secretScanFailed === true;
     const message = gate.state === "failure" ? loadMessage(cfg) : "";
     const openPr = gate.state === "failure" ? loadOpen(cfg, branch) : false;
     decision = decide({ mode: "push", gate: gate.state, message, openPr });
     console.log(`CI Gate: ${gate.state}${decision.action === "wait" ? "" : ` (${decision.action})`}`);
     if (decision.action !== "wait") break;
   }
-  return { decision, runUrl };
+  return { decision, runUrl, secretScanFailed: leaked };
 }
 
 export function configFromEnv(env) {
@@ -437,20 +449,20 @@ export function main(argv, env = process.env) {
   const cfg = configFromEnv(env);
   if (!cfg.actions) throw new Error("autorevert runs inside GitHub Actions");
   if (cfg.mode === "selftest") return performSelftest(cfg);
-  const { decision, runUrl } = waitForFailure(cfg);
-  if (decision.action === "wait") {
+  const waited = waitForFailure(cfg);
+  if (waited.decision.action === "wait") {
     console.error("::error::CI Gate did not finish before the wait ended");
     return 1;
   }
-  if (decision.action === "skip") {
-    console.log(decision.reason);
+  if (waited.decision.action === "skip") {
+    console.log(waited.decision.reason);
     return 0;
   }
-  if (decision.action !== "revert") {
-    console.error(`::error::${decision.reason}`);
+  if (waited.decision.action !== "revert") {
+    console.error(`::error::${waited.decision.reason}`);
     return 1;
   }
-  return performRevert(cfg, runUrl);
+  return performRevert(cfg, waited.runUrl, waited.secretScanFailed);
 }
 
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
