@@ -16,6 +16,7 @@ test("CI Gate is required on every pull request and in merge_group", () => {
   expect(ci).toMatch(/^on:\n(?:  .*\n)*?  pull_request:\n/m);
   expect(ci).toMatch(/^  push:\n    branches: \[main\]\n/m);
   expect(ci).toMatch(/^  merge_group:\n/m);
+  expect(ci).toMatch(/^ {2}workflow_dispatch:\n/m);
   expect(ci).not.toMatch(/^ {2}paths:/m);
   expect(ci).not.toMatch(/paths-ignore:/);
   expect(ci).not.toMatch(/pull_request_target|workflow_run|id-token:|secrets\./);

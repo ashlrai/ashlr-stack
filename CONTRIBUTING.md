@@ -134,6 +134,8 @@ For a Coverage failure, run `bun scripts/coverage-diagnostic.ts` from the repo r
 
 The full suite (the Bun test matrix, the site build with `astro check`, and Biome lint) runs daily on `main` and on manual dispatch, not on each PR. A red daily run opens a FIX-MAIN issue and agents fix `main` forward. Run the full suite locally before you open anything large, so your change does not turn the daily run red. Its commands are in [STACK.md](STACK.md#commands-the-ci-expects-to-pass).
 
+A red CI Gate on a push to `main` opens an automatic revert pull request. That pull request merges only through the normal merge queue, after CI Gate passes. Re-land the reverted change as a fix pull request. A red daily full suite is not reverted.
+
 Never commit secret values. Use Phantom Secrets placeholders in examples and fixtures; the two secret scans fail closed.
 
 ### Run the gate locally

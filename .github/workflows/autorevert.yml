@@ -1,0 +1,60 @@
+name: Auto-revert
+
+# When CI Gate fails on a push to main, open one revert pull request with the
+# repository GITHUB_TOKEN, dispatch ci.yml on that branch so the required
+# check is attached to the head commit, and enable auto-merge into the queue.
+# The queue starts its own CI run. This file stays separate from ci.yml so the
+# required-check workflow keeps a read-only token and its manual dispatch
+# stays the full suite the release workflow treats as evidence.
+#
+# workflow_dispatch with selftest=true runs the same publish path on an empty
+# commit (revert/selftest-<run_id>) and does not revert main.
+#
+# The job polls the push CI Gate. It does not use a completed-run trigger.
+# Checkout drops credentials; the push uses gh's credential helper.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      selftest:
+        description: Empty-commit proof. Does not revert main.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autorevert-${{ github.repository }}-${{ github.sha }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  revert:
+    name: Revert red main
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.selftest == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Revert a red CI Gate or run the selftest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.selftest == 'true' && 'selftest' || 'push' }}
+        run: node scripts/autorevert.mjs run

@@ -1,0 +1,388 @@
+import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  BOT_MARKER,
+  CI_WORKFLOW,
+  SELFTEST_SUBJECT,
+  assertRevertRef,
+  associatedPullNumbers,
+  decide,
+  fixForwardBody,
+  ghCommandList,
+  hasOpenRevert,
+  interpretGate,
+  isBotRevertMessage,
+  latestPushRun,
+  parentCount,
+  pullNumberFromUrl,
+  pushRefspec,
+  redact,
+  revertBody,
+  revertBranch,
+  revertTitle,
+  safeGitHubUrl,
+  selftestBody,
+  selftestBranch,
+} from "./autorevert.mjs";
+
+const SCRIPT = fileURLToPath(new URL("./autorevert.mjs", import.meta.url));
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const SHA = "a".repeat(40);
+const T = 30000;
+
+const GH_STUB = `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2).join(" ");
+const routesFile = process.env.GH_STUB_ROUTES;
+const log = process.env.GH_STUB_LOG;
+if (log) appendFileSync(log, args + "\\n");
+const routes = JSON.parse(readFileSync(routesFile, "utf8"));
+for (const route of routes) {
+  if (!args.includes(route.match)) continue;
+  let response = route.responses[0];
+  if (route.responses.length > 1) {
+    response = route.responses.shift();
+    writeFileSync(routesFile, JSON.stringify(routes));
+  }
+  if (response.stdout) process.stdout.write(response.stdout);
+  if (response.stderr) process.stderr.write(response.stderr);
+  process.exit(response.status ?? 0);
+}
+process.stderr.write("no route for: " + args + "\\n");
+process.exit(2);
+`;
+
+const GIT_STUB = `import { appendFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+const args = process.argv.slice(2);
+if (process.env.GIT_STUB_LOG) appendFileSync(process.env.GIT_STUB_LOG, args.join(" ") + "\\n");
+if (args.includes("push")) process.exit(0);
+const result = spawnSync("git", args, { encoding: "utf8" });
+process.stdout.write(result.stdout ?? "");
+process.stderr.write(result.stderr ?? "");
+process.exit(result.status ?? 1);
+`;
+
+function json(body: unknown) {
+  return { status: 0, stdout: JSON.stringify(body) };
+}
+
+function gitRepo() {
+  const dir = mkdtempSync(join(tmpdir(), "autorevert-"));
+  const git = (args: string[]) => {
+    const result = spawnSync("git", ["-C", dir, "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" });
+    expect(result.status, result.stderr).toBe(0);
+    return result.stdout.trim();
+  };
+  git(["init", "-b", "main"]);
+  git(["config", "user.name", "Test"]);
+  git(["config", "user.email", "test@example.com"]);
+  writeFileSync(join(dir, "file.txt"), "one\n");
+  git(["add", "file.txt"]);
+  git(["commit", "-m", "first"]);
+  writeFileSync(join(dir, "file.txt"), "two\n");
+  git(["add", "file.txt"]);
+  git(["commit", "-m", "second"]);
+  return { dir, sha: git(["rev-parse", "HEAD"]) };
+}
+
+function fixture(routes: { match: string; responses: { status?: number; stdout?: string; stderr?: string }[] }[]) {
+  const dir = mkdtempSync(join(tmpdir(), "autorevert-stub-"));
+  const ghBin = join(dir, "gh-stub.mjs");
+  const gitBin = join(dir, "git-stub.mjs");
+  const routesFile = join(dir, "routes.json");
+  const ghLog = join(dir, "gh.log");
+  const gitLog = join(dir, "git.log");
+  writeFileSync(ghBin, GH_STUB);
+  writeFileSync(gitBin, GIT_STUB);
+  writeFileSync(routesFile, JSON.stringify(routes));
+  writeFileSync(ghLog, "");
+  writeFileSync(gitLog, "");
+  return { ghBin, gitBin, routesFile, ghLog, gitLog };
+}
+
+function runCli(
+  fx: ReturnType<typeof fixture>,
+  repo: { dir: string; sha: string },
+  env: Record<string, string>,
+) {
+  return spawnSync(process.execPath, [SCRIPT, "run"], {
+    encoding: "utf8",
+    cwd: repo.dir,
+    env: {
+      PATH: process.env.PATH,
+      GITHUB_ACTIONS: "true",
+      GH_TOKEN: "test-token",
+      GH_BIN: fx.ghBin,
+      GIT_BIN: fx.gitBin,
+      GH_STUB_ROUTES: fx.routesFile,
+      GH_STUB_LOG: fx.ghLog,
+      GIT_STUB_LOG: fx.gitLog,
+      REPO: "o/r",
+      SHA: repo.sha,
+      AUTOREVERT_DELAYS: "0",
+      AUTOREVERT_CWD: repo.dir,
+      ...env,
+    },
+  });
+}
+
+const lines = (path: string) => readFileSync(path, "utf8").trim().split("\n").filter(Boolean);
+
+const runPayload = (sha: string, patch: Record<string, unknown> = {}) =>
+  json({
+    workflow_runs: [
+      {
+        id: 10,
+        head_sha: sha,
+        event: "push",
+        status: "completed",
+        conclusion: "failure",
+        html_url: "https://github.com/o/r/actions/runs/10",
+        ...patch,
+      },
+    ],
+  });
+
+const jobs = (conclusion: string, status = "completed") =>
+  json({ jobs: [{ name: "CI Gate", status, conclusion }] });
+
+describe("branch names and the loop guard", () => {
+  test("revert and selftest branches are distinct and reject bad ids", () => {
+    expect(revertBranch(SHA)).toBe(`revert/${SHA}`);
+    expect(selftestBranch("12345")).toBe("revert/selftest-12345");
+    expect(() => revertBranch("abc")).toThrow();
+    expect(() => revertBranch(SHA.toUpperCase())).toThrow();
+    expect(() => selftestBranch("12abc")).toThrow();
+    expect(() => selftestBranch("")).toThrow();
+  });
+
+  test("push refspecs stay on a revert branch", () => {
+    expect(pushRefspec(`revert/${SHA}`)).toBe(`HEAD:refs/heads/revert/${SHA}`);
+    expect(pushRefspec("revert/selftest-9")).toBe("HEAD:refs/heads/revert/selftest-9");
+    for (const ref of ["main", "refs/heads/main", "revert/../main", "revert/selftest-", "-revert/x"]) {
+      expect(() => assertRevertRef(ref)).toThrow();
+      expect(() => pushRefspec(ref)).toThrow();
+    }
+  });
+
+  test("only a Revert subject plus the bot marker is this bot's revert", () => {
+    const marked = `Revert ${SHA}\n\n${BOT_MARKER}\n`;
+    expect(isBotRevertMessage(marked)).toBe(true);
+    expect(isBotRevertMessage(marked.replace(/\n/g, "\r\n"))).toBe(true);
+    expect(isBotRevertMessage(`Revert "feature"\n\nThis reverts commit ${SHA}.\n`)).toBe(false);
+    expect(isBotRevertMessage(`chore: autorevert selftest\n\n${BOT_MARKER}\n`)).toBe(false);
+    expect(isBotRevertMessage("")).toBe(false);
+  });
+
+  test("decide skips a bot revert and an open revert pull request", () => {
+    const marked = `Revert ${SHA}\n\n${BOT_MARKER}\n`;
+    expect(decide({ mode: "push", gate: "failure", message: marked, openPr: false }).action).toBe("skip");
+    expect(decide({ mode: "push", gate: "failure", message: "feat: break", openPr: true })).toMatchObject({
+      action: "skip",
+      reason: "open revert pull request exists",
+    });
+    expect(decide({ mode: "push", gate: "failure", message: "feat: break", openPr: false }).action).toBe("revert");
+    expect(decide({ mode: "push", gate: "success", message: "feat: break", openPr: false }).action).toBe("skip");
+    expect(decide({ mode: "push", gate: "cancelled", message: "feat: break", openPr: false }).action).toBe("skip");
+    expect(decide({ mode: "push", gate: "pending", message: "", openPr: false }).action).toBe("wait");
+    expect(decide({ mode: "selftest", gate: "success", message: "", openPr: false }).action).toBe("selftest");
+    expect(decide({ mode: "other", gate: "failure", message: "", openPr: false }).action).toBe("refuse");
+  });
+
+  test("gate state follows the latest push run's CI Gate job", () => {
+    const run = {
+      id: 2,
+      head_sha: SHA,
+      event: "push",
+      status: "in_progress",
+      html_url: "https://github.com/o/r/actions/runs/2",
+    };
+    expect(latestPushRun({ workflow_runs: [{ ...run, id: 1 }, { ...run, id: 2, event: "schedule" }, run] }, SHA)?.id).toBe(2);
+    expect(latestPushRun({ workflow_runs: [{ ...run, head_sha: "b".repeat(40) }] }, SHA)).toBeNull();
+    expect(interpretGate(null, [])).toEqual({ state: "missing", runUrl: "" });
+    expect(interpretGate(run, []).state).toBe("pending");
+    expect(interpretGate({ ...run, status: "completed" }, []).state).toBe("absent");
+    expect(interpretGate(run, [{ name: "CI Gate", status: "completed", conclusion: "failure" }]).state).toBe("failure");
+    expect(interpretGate(run, [{ name: "CI Gate", status: "completed", conclusion: "success" }]).state).toBe("success");
+    expect(interpretGate(run, [{ name: "OS", status: "completed", conclusion: "failure" }]).state).toBe("pending");
+    expect(safeGitHubUrl("https://github.com/o/r/actions/runs/2")).toContain("/actions/runs/2");
+    expect(safeGitHubUrl("http://github.com/o/r")).toBe("");
+  });
+
+  test("pull request commands cannot target main or carry a bypass flag", () => {
+    const body = revertBody({ sha: SHA, runUrl: "https://github.com/o/r/actions/runs/10" });
+    expect(body).toContain(BOT_MARKER);
+    expect(body).toContain("https://github.com/o/r/actions/runs/10");
+    expect(revertTitle(SHA)).toBe(`Revert ${SHA}`);
+    const commands = ghCommandList({
+      repo: "o/r",
+      branch: `revert/${SHA}`,
+      title: revertTitle(SHA),
+      body,
+      number: 9,
+    });
+    const flat = [...commands.create, ...commands.dispatch, ...commands.merge];
+    expect(flat).toContain(CI_WORKFLOW);
+    expect(commands.dispatch).toContain(`revert/${SHA}`);
+    expect(commands.merge).toContain("--auto");
+    expect(commands.merge).toContain("--squash");
+    expect(commands.create).toContain("main");
+    expect(flat.join(" ")).not.toContain("--admin");
+    expect(flat.join(" ")).not.toContain("--force");
+    expect(() => ghCommandList({ repo: "o/r", branch: "main", title: "t", body: "b", number: 1 })).toThrow();
+    expect(() => ghCommandList({ repo: "o/r", branch: `revert/${SHA}`, title: "t", body: "b", number: 0 })).toThrow();
+    expect(pullNumberFromUrl("https://github.com/o/r/pull/9", "o/r")).toBe(9);
+    expect(() => pullNumberFromUrl("https://github.com/other/r/pull/9", "o/r")).toThrow();
+    expect(hasOpenRevert([{ headRefName: `revert/${SHA}` }], `revert/${SHA}`)).toBe(true);
+    expect(hasOpenRevert([{ headRefName: "revert/selftest-1" }], `revert/${SHA}`)).toBe(false);
+    expect(associatedPullNumbers([{ number: 4 }, { number: 4 }, { number: 0 }, null])).toEqual([4]);
+    expect(parentCount(`${SHA} ${"b".repeat(40)}`)).toBe(1);
+    expect(parentCount(`${SHA} ${"b".repeat(40)} ${"c".repeat(40)}`)).toBe(2);
+    expect(fixForwardBody({ sha: SHA, revertUrl: "https://github.com/o/r/pull/9", runUrl: "https://github.com/o/r/actions/runs/10" })).toContain(
+      "fix pull request",
+    );
+    expect(selftestBody({ runId: "15", runUrl: "https://github.com/o/r/actions/runs/15" })).toContain("revert/selftest-15");
+    expect(selftestBody({ runId: "15", runUrl: "https://github.com/o/r/actions/runs/15" })).not.toContain(BOT_MARKER);
+    expect(redact("bearer TESTSECRET x-access-token:TEST@", "test-token")).not.toContain("TESTSECRET");
+  });
+});
+
+describe("workflow file", () => {
+  const yml = readFileSync(join(ROOT, ".github/workflows/autorevert.yml"), "utf8");
+  const script = readFileSync(SCRIPT, "utf8");
+
+  test("pins checkout, drops credentials, and keeps write scopes on the job", () => {
+    expect(yml).not.toMatch(/pull_request_target|workflow_run|id-token:|secrets\./);
+    expect(yml).not.toMatch(/--admin|--force/);
+    const uses = [...yml.matchAll(/^ {8}uses: (\S+)/gm)].map((match) => match[1] ?? "");
+    expect(uses).toEqual(["actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"]);
+    expect(yml.split("persist-credentials: false").length - 1).toBe(uses.length);
+    const top = yml.split(/^jobs:\n/m)[0] ?? "";
+    expect(top).toMatch(/^ {2}push:\n {4}branches: \[main\]\n/m);
+    expect(top).toMatch(/^ {2}workflow_dispatch:\n/m);
+    expect(top).toContain("selftest:");
+    expect(top).not.toMatch(/^ {2}pull_request:/m);
+    expect(top).toMatch(/permissions:\n {2}contents: read\n/);
+    expect(top).not.toMatch(/contents: write|pull-requests:|actions: write/);
+    const job = yml.split(/^jobs:\n/m)[1] ?? "";
+    expect(job).toMatch(/contents: write\n {6}pull-requests: write\n {6}actions: write\n/);
+    expect(script).toContain('["revert", "--no-edit", cfg.sha]');
+    expect(script).toContain('["commit", "--allow-empty", "-m", SELFTEST_SUBJECT]');
+    expect(script).toContain('export const CI_WORKFLOW = "ci.yml"');
+    expect(script).not.toMatch(/pull_request_target|workflow_run:|id-token:/);
+  });
+});
+
+describe("autorevert run", () => {
+  test("a green CI Gate does not push when another job failed", () => {
+    const repo = gitRepo();
+    const fx = fixture([
+      { match: "workflows/ci.yml/runs", responses: [runPayload(repo.sha)] },
+      { match: "/jobs?", responses: [jobs("success")] },
+    ]);
+    const result = runCli(fx, repo, { MODE: "push" });
+    expect(result.status, result.stderr + result.stdout).toBe(0);
+    expect(lines(fx.gitLog).some((line) => line.includes(" push "))).toBe(false);
+    expect(result.stdout + result.stderr).not.toContain("test-token");
+  }, T);
+
+  test("a bot revert and an open revert pull request do not push", () => {
+    for (const routes of [
+      [
+        { match: "workflows/ci.yml/runs", responses: [runPayload(SHA)] },
+        { match: "/jobs?", responses: [jobs("failure")] },
+        { match: "/commits/", responses: [json({ commit: { message: `Revert ${SHA}\n\n${BOT_MARKER}\n` } })] },
+        { match: "pr list", responses: [json([])] },
+      ],
+      [
+        { match: "workflows/ci.yml/runs", responses: [runPayload(SHA)] },
+        { match: "/jobs?", responses: [jobs("failure")] },
+        { match: "/commits/", responses: [json({ commit: { message: "feat: break\n" } })] },
+        { match: "pr list", responses: [json([{ number: 3, headRefName: `revert/${SHA}` }])] },
+      ],
+    ]) {
+      const repo = gitRepo();
+      const fx = fixture(routes.map((route) => ({ ...route, responses: route.responses })));
+      const result = runCli(fx, repo, { MODE: "push", SHA });
+      expect(result.status, result.stderr + result.stdout).toBe(0);
+      expect(lines(fx.gitLog).some((line) => line.includes(" push "))).toBe(false);
+    }
+  }, T);
+
+  test("a missing CI Gate fails closed without pushing", () => {
+    const repo = gitRepo();
+    const fx = fixture([{ match: "workflows/ci.yml/runs", responses: [json({ workflow_runs: [] })] }]);
+    const result = runCli(fx, repo, { MODE: "push", AUTOREVERT_DELAYS: "0 0" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("did not finish");
+    expect(lines(fx.gitLog).some((line) => line.includes(" push "))).toBe(false);
+    expect(result.stdout + result.stderr).not.toContain("test-token");
+  }, T);
+
+  test("a failed CI Gate reverts, pushes only the revert ref, and queues the pull request", () => {
+    const repo = gitRepo();
+    const branch = `revert/${repo.sha}`;
+    const fx = fixture([
+      { match: "/pulls", responses: [json([{ number: 7 }])] },
+      { match: "/commits/", responses: [json({ commit: { message: "feat: break\n" } })] },
+      { match: "workflows/ci.yml/runs", responses: [runPayload(repo.sha)] },
+      { match: "/jobs?", responses: [jobs("failure")] },
+      { match: "pr list", responses: [json([])] },
+      { match: "auth setup-git", responses: [{ status: 0 }] },
+      { match: "pr create", responses: [{ status: 0, stdout: "https://github.com/o/r/pull/99\n" }] },
+      { match: "workflow run", responses: [{ status: 0 }] },
+      { match: "pr merge", responses: [{ status: 0 }] },
+      { match: "pr comment", responses: [{ status: 0 }] },
+    ]);
+    const result = runCli(fx, repo, { MODE: "push" });
+    expect(result.status, result.stderr + result.stdout).toBe(0);
+    const gitLog = lines(fx.gitLog).join("\n");
+    expect(gitLog).toContain("revert --no-edit");
+    expect(gitLog).toContain(`push origin HEAD:refs/heads/${branch}`);
+    expect(gitLog).not.toContain("--force");
+    const message = spawnSync("git", ["-C", repo.dir, "log", "-1", "--format=%B", branch], { encoding: "utf8" });
+    expect(isBotRevertMessage(message.stdout)).toBe(true);
+    const ghLog = lines(fx.ghLog).join("\n");
+    expect(ghLog).toContain(`workflow run ${CI_WORKFLOW} --repo o/r --ref ${branch}`);
+    expect(ghLog).toContain("pr merge 99 --repo o/r --auto --squash");
+    expect(ghLog).toContain("pr comment 7");
+    expect(ghLog).not.toContain("--admin");
+    expect(ghLog).not.toContain("test-token");
+    expect(result.stdout + result.stderr).not.toContain("test-token");
+  }, T);
+
+  test("selftest pushes an empty commit and does not revert main", () => {
+    const repo = gitRepo();
+    const before = repo.sha;
+    const fx = fixture([
+      { match: "auth setup-git", responses: [{ status: 0 }] },
+      { match: "pr create", responses: [{ status: 0, stdout: "https://github.com/o/r/pull/100\n" }] },
+      { match: "workflow run", responses: [{ status: 0 }] },
+      { match: "pr merge", responses: [{ status: 0 }] },
+    ]);
+    const result = runCli(fx, repo, {
+      MODE: "selftest",
+      RUN_ID: "44",
+      RUN_URL: "https://github.com/o/r/actions/runs/44",
+    });
+    expect(result.status, result.stderr + result.stdout).toBe(0);
+    const main = spawnSync("git", ["-C", repo.dir, "rev-parse", "main"], { encoding: "utf8" }).stdout.trim();
+    expect(main).toBe(before);
+    const subject = spawnSync("git", ["-C", repo.dir, "log", "-1", "--format=%s", "revert/selftest-44"], {
+      encoding: "utf8",
+    }).stdout.trim();
+    expect(subject).toBe(SELFTEST_SUBJECT);
+    const gitLog = lines(fx.gitLog).join("\n");
+    expect(gitLog).toContain("commit --allow-empty -m chore: autorevert selftest");
+    expect(gitLog).toContain("push origin HEAD:refs/heads/revert/selftest-44");
+    const ghLog = lines(fx.ghLog).join("\n");
+    expect(ghLog).toContain("workflow run ci.yml --repo o/r --ref revert/selftest-44");
+    expect(ghLog).toContain("--auto --squash");
+    expect(ghLog).not.toContain("pr comment");
+    expect(ghLog).not.toContain("/pulls");
+  }, T);
+});
