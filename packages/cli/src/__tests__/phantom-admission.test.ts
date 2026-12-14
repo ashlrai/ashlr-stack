@@ -65,7 +65,7 @@ describe("CLI Phantom admission with an inert producer", () => {
           ? "echo not-json"
           : opts.list === "wrongshape"
             ? "echo '[\"OPENAI_API_KEY\"]'"
-            : `cwd=$(pwd -W 2>/dev/null || pwd -P); want=$(cd ${quote(nativeCwd(target))} && (pwd -W 2>/dev/null || pwd -P)); if [ "$cwd" = "$want" ]; then echo ${quote(known)}; else echo '[]'; fi`;
+            : `slash() { printf '%s' "$1" | sed 's|\\\\|/|g'; }; cwd=$(pwd -W 2>/dev/null || pwd -P); want=$(cd ${quote(nativeCwd(target).replaceAll("\\", "/"))} && (pwd -W 2>/dev/null || pwd -P)); if [ "$(slash "$cwd")" = "$(slash "$want")" ]; then echo ${quote(known)}; else echo '[]'; fi`;
     const script = `#!/bin/sh
 printf '%s\\n' "$1" >> ${quote(log)}
 case "$1" in
