@@ -647,91 +647,129 @@ describe("approve and enqueue", () => {
     expect(queueRefsArgs("o/r", 100)).toContain("prefix=refs/heads/gh-readonly-queue/main/pr-100-");
     expect(queueRefFor(JSON.parse(refsView().stdout), 100)).toEqual({ ref: QUEUE_REF, sha: QUEUE_SHA });
     expect(queueRefFor(JSON.parse(refsView("refs/heads/" + QUEUE_REF).stdout), 100)).toEqual({ ref: QUEUE_REF, sha: QUEUE_SHA });
-    expect(queueRefFor(JSON.parse(refsView("gh-readonly-queue/main/pr-1000-" + "f".repeat(40)).stdout), 100)).toBeNull();
-    expect(queueRefFor(JSON.parse(refsView("gh-readonly-queue/main/pr-99-" + "f".repeat(40)).stdout), 100)).toBeNull();
-    expect(queueRefFor(JSON.parse(refsView("gh-readonly-queue/master/pr-100-" + "f".repeat(40)).stdout), 100)).toBeNull();
+    for (const name of [
+      "gh-readonly-queue/main/pr-1000-" + "f".repeat(40),
+      "gh-readonly-queue/main/pr-99-" + "f".repeat(40),
+      "gh-readonly-queue/master/pr-100-" + "f".repeat(40),
+      "gh-readonly-queue/x",
+      "gh-readonly-queue/main/pr-100-zzz",
+    ]) {
+      expect(queueRefFor(JSON.parse(refsView(name).stdout), 100), name).toBeNull();
+    }
     expect(queueRefFor({}, 100)).toBeNull();
     expect(dispatchQueueArgs("o/r", QUEUE_REF)).toEqual(["workflow", "run", "ci.yml", "--repo", "o/r", "--ref", QUEUE_REF]);
-    for (const bad of ["main", "revert/selftest-44", "gh-readonly-queue/master/pr-100-" + "f".repeat(40)]) {
-      expect(() => dispatchQueueArgs("o/r", bad)).toThrow();
+    for (const bad of [
+      "main",
+      "revert/selftest-44",
+      "gh-readonly-queue/x",
+      "gh-readonly-queue/main/pr-100-zzz",
+      "gh-readonly-queue/main/pr-0-" + "f".repeat(40),
+      "gh-readonly-queue/master/pr-100-" + "f".repeat(40),
+      "refs/heads/gh-readonly-queue/main/pr-100-" + "f".repeat(40),
+      QUEUE_REF + ";x",
+    ]) {
+      expect(() => dispatchQueueArgs("o/r", bad), bad).toThrow();
     }
+  });
+
+  test("only a merge_group run or a dispatched run that is queued, running or successful counts as started", () => {
     const ci = (event: string, head = QUEUE_SHA, path = ".github/workflows/ci.yml") => ({ head_sha: head, event, path });
+    const dispatched = (status: string, conclusion: string | null = null) => ({ ...ci("workflow_dispatch"), status, conclusion });
     expect(queueChecksStarted({ workflow_runs: [ci("merge_group")] }, QUEUE_SHA)).toBe(true);
-    expect(queueChecksStarted({ workflow_runs: [ci("workflow_dispatch")] }, QUEUE_SHA)).toBe(true);
+    expect(queueChecksStarted({ workflow_runs: [{ ...ci("merge_group"), status: "completed", conclusion: "failure" }] }, QUEUE_SHA)).toBe(true);
+    for (const status of ["queued", "in_progress", "waiting", "pending", "requested"]) {
+      expect(queueChecksStarted({ workflow_runs: [dispatched(status)] }, QUEUE_SHA), status).toBe(true);
+    }
+    expect(queueChecksStarted({ workflow_runs: [dispatched("completed", "success")] }, QUEUE_SHA)).toBe(true);
+    for (const conclusion of ["failure", "cancelled", "skipped", "timed_out", "startup_failure", null]) {
+      expect(queueChecksStarted({ workflow_runs: [dispatched("completed", conclusion)] }, QUEUE_SHA), String(conclusion)).toBe(false);
+    }
     expect(queueChecksStarted({ workflow_runs: [ci("merge_group", QUEUE_SHA, ".github/workflows/other.yml")] }, QUEUE_SHA)).toBe(false);
     expect(queueChecksStarted({ workflow_runs: [ci("pull_request")] }, QUEUE_SHA)).toBe(false);
+    expect(queueChecksStarted({ workflow_runs: [ci("merge_group", "a".repeat(40))] }, QUEUE_SHA)).toBe(false);
     expect(queueChecksStarted({}, QUEUE_SHA)).toBe(false);
   });
 
-  test("a queued revert with no merge_group run gets ci.yml dispatched once on its queue ref", () => {
-    const repo = gitRepo();
-    const fx = fixture(
+  const dispatchRuns = (...states: [string, string | null][]) =>
+    json({ workflow_runs: states.map(([status, conclusion]) => ({ head_sha: QUEUE_SHA, event: "workflow_dispatch", path: ".github/workflows/ci.yml", status, conclusion })) });
+  const queuedFixture = (runs: ReturnType<typeof json>[], refs = [refsView()]) =>
+    fixture(
       selftestRoutes([
         { match: "pullRequest(number", responses: [queuedView()] },
-        { match: "refPrefix", responses: [refsView()] },
-        { match: "actions/runs?head_sha=" + QUEUE_SHA, responses: [json({ workflow_runs: [] })] },
+        { match: "refPrefix", responses: refs },
+        { match: "actions/runs?head_sha=" + QUEUE_SHA, responses: runs },
         { match: "workflow run", responses: [{ status: 0 }] },
       ]),
     );
-    const result = runCli(fx, repo, selftestEnv);
+  const dispatchLines = (fx: ReturnType<typeof fixture>) => lines(fx.ghLog).filter((line) => line.startsWith("workflow run"));
+  const runQueued = (fx: ReturnType<typeof fixture>, passes: number) =>
+    runCli(fx, gitRepo(), { ...selftestEnv, AUTOREVERT_SETTLE_DELAYS: Array(passes).fill("0").join(" ") });
+
+  test("a queued revert with no merge_group run gets ci.yml dispatched once on its queue ref", () => {
+    const fx = queuedFixture([json({ workflow_runs: [] }), dispatchRuns(["in_progress", null])]);
+    const result = runQueued(fx, 5);
     expect(result.status, result.stderr + result.stdout).toBe(0);
-    const dispatches = lines(fx.ghLog).filter((line) => line.startsWith("workflow run"));
-    expect(dispatches).toEqual(["workflow run ci.yml --repo o/r --ref " + QUEUE_REF]);
+    expect(dispatchLines(fx)).toEqual(["workflow run ci.yml --repo o/r --ref " + QUEUE_REF]);
     expect(result.stdout).toContain("dispatched ci.yml on " + QUEUE_REF);
     expect(result.stdout).toContain("settled: pull 100 in-merge-queue");
   }, T);
 
   test("a queued revert whose queue sha already has a merge_group run is not dispatched", () => {
-    const repo = gitRepo();
-    const fx = fixture(
-      selftestRoutes([
-        { match: "pullRequest(number", responses: [queuedView()] },
-        { match: "refPrefix", responses: [refsView()] },
-        {
-          match: "actions/runs?head_sha=" + QUEUE_SHA,
-          responses: [json({ workflow_runs: [{ head_sha: QUEUE_SHA, event: "merge_group", path: ".github/workflows/ci.yml" }] })],
-        },
-      ]),
-    );
-    const result = runCli(fx, repo, selftestEnv);
+    const fx = queuedFixture([json({ workflow_runs: [{ head_sha: QUEUE_SHA, event: "merge_group", path: ".github/workflows/ci.yml" }] })]);
+    const result = runQueued(fx, 3);
     expect(result.status, result.stderr + result.stdout).toBe(0);
-    expect(lines(fx.ghLog).some((line) => line.startsWith("workflow run"))).toBe(false);
-    expect(result.stdout).toContain("queue checks already started on " + QUEUE_SHA);
+    expect(dispatchLines(fx)).toEqual([]);
+    expect(result.stdout).toContain("queue checks running on " + QUEUE_SHA);
+  }, T);
+
+  test("a failed dispatched run is retried and a running one is left alone", () => {
+    const failed = dispatchRuns(["completed", "failure"]);
+    const fx = queuedFixture([json({ workflow_runs: [] }), failed, failed, dispatchRuns(["completed", "failure"], ["in_progress", null])]);
+    const result = runQueued(fx, 6);
+    expect(result.status, result.stderr + result.stdout).toBe(0);
+    expect(dispatchLines(fx)).toEqual(["workflow run ci.yml --repo o/r --ref " + QUEUE_REF, "workflow run ci.yml --repo o/r --ref " + QUEUE_REF]);
+    expect(result.stdout).toContain("(attempt 2)");
+  }, T);
+
+  test("a cancelled dispatched run is retried, and retries are bounded per queue sha", () => {
+    const cancelled = dispatchRuns(["completed", "cancelled"]);
+    const fx = queuedFixture([json({ workflow_runs: [] }), cancelled]);
+    const result = runQueued(fx, 14);
+    expect(dispatchLines(fx).length).toBe(3);
+    expect(result.stdout).toContain("(attempt 3)");
+    expect(result.stdout).not.toContain("(attempt 4)");
   }, T);
 
   test("a rebuilt merge group with a new queue sha is checked and dispatched again", () => {
-    const repo = gitRepo();
     const nextSha = "b".repeat(40);
     const nextRef = "gh-readonly-queue/main/pr-100-" + "c".repeat(40);
     const fx = fixture(
       selftestRoutes([
         { match: "pullRequest(number", responses: [queuedView()] },
         { match: "refPrefix", responses: [refsView(), refsView(nextRef, nextSha)] },
-        { match: "actions/runs?head_sha=", responses: [json({ workflow_runs: [] })] },
+        { match: "actions/runs?head_sha=" + QUEUE_SHA, responses: [json({ workflow_runs: [] }), dispatchRuns(["in_progress", null])] },
+        {
+          match: "actions/runs?head_sha=" + nextSha,
+          responses: [
+            json({ workflow_runs: [] }),
+            json({ workflow_runs: [{ head_sha: nextSha, event: "workflow_dispatch", path: ".github/workflows/ci.yml", status: "queued", conclusion: null }] }),
+          ],
+        },
         { match: "workflow run", responses: [{ status: 0 }] },
       ]),
     );
-    const result = runCli(fx, repo, selftestEnv);
+    const result = runQueued(fx, 5);
     expect(result.status, result.stderr + result.stdout).toBe(0);
-    expect(lines(fx.ghLog).filter((line) => line.startsWith("workflow run"))).toEqual([
-      "workflow run ci.yml --repo o/r --ref " + QUEUE_REF,
-      "workflow run ci.yml --repo o/r --ref " + nextRef,
-    ]);
+    expect(dispatchLines(fx)).toEqual(["workflow run ci.yml --repo o/r --ref " + QUEUE_REF, "workflow run ci.yml --repo o/r --ref " + nextRef]);
   }, T);
 
-  test("a queue ref of another pull request is never dispatched", () => {
-    const repo = gitRepo();
-    const fx = fixture(
-      selftestRoutes([
-        { match: "pullRequest(number", responses: [queuedView()] },
-        { match: "refPrefix", responses: [refsView("gh-readonly-queue/main/pr-101-" + "f".repeat(40))] },
-        { match: "actions/runs?head_sha=", responses: [json({ workflow_runs: [] })] },
-        { match: "workflow run", responses: [{ status: 0 }] },
-      ]),
-    );
-    const result = runCli(fx, repo, selftestEnv);
-    expect(result.status, result.stderr + result.stdout).toBe(0);
-    expect(lines(fx.ghLog).some((line) => line.startsWith("workflow run"))).toBe(false);
+  test("a queue ref of another pull request or a malformed one is never dispatched", () => {
+    for (const name of ["gh-readonly-queue/main/pr-101-" + "f".repeat(40), "gh-readonly-queue/x"]) {
+      const fx = queuedFixture([json({ workflow_runs: [] })], [refsView(name)]);
+      const result = runQueued(fx, 3);
+      expect(result.status, result.stderr + result.stdout).toBe(0);
+      expect(dispatchLines(fx), name).toEqual([]);
+    }
   }, T);
 
   test("a refused --auto does not stop the settle loop", () => {

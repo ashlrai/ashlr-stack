@@ -480,31 +480,38 @@ export function queueRefsArgs(repo, number, base = QUEUE_BASE) {
 export function queueRefFor(payload, number, base = QUEUE_BASE) {
   const nodes = payload?.data?.repository?.refs?.nodes;
   if (!Array.isArray(nodes) || !Number.isInteger(number) || number < 1) return null;
-  const pattern = new RegExp("^(?:refs/heads/)?gh-readonly-queue/" + base + "/pr-" + number + "-[0-9a-f]{40}$");
+  const pattern = new RegExp("^refs/heads/gh-readonly-queue/" + base + "/pr-" + number + "-[0-9a-f]{40}$");
   for (const node of nodes) {
     const name = String(node?.name ?? "");
     const sha = node?.target?.oid;
-    if (pattern.test(name) && SHA_RE.test(sha ?? "")) {
+    if (pattern.test(name.startsWith("refs/heads/") ? name : "refs/heads/" + name) && SHA_RE.test(sha ?? "")) {
       return { ref: name.startsWith("refs/heads/") ? name.slice(11) : name, sha };
     }
   }
   return null;
 }
 
-/** True when a merge_group or workflow_dispatch ci.yml run already exists on the queue sha. */
+/**
+ * True when checks are running or done on the queue sha: any merge_group ci.yml
+ * run, or a dispatched ci.yml run that is queued, in progress or completed with
+ * success. A failed, cancelled, skipped or timed out dispatch does not count, so
+ * it is retried.
+ */
 export function queueChecksStarted(payload, sha) {
   const rows = Array.isArray(payload) ? payload : payload?.workflow_runs;
   if (!Array.isArray(rows)) return false;
-  return rows.some(
-    (run) =>
-      run?.head_sha === sha &&
-      String(run?.path ?? "").split("@")[0] === ".github/workflows/ci.yml" &&
-      (run.event === "merge_group" || run.event === "workflow_dispatch"),
-  );
+  return rows.some((run) => {
+    if (run?.head_sha !== sha || String(run?.path ?? "").split("@")[0] !== ".github/workflows/ci.yml") return false;
+    if (run.event === "merge_group") return true;
+    if (run.event !== "workflow_dispatch") return false;
+    return run.status !== "completed" || run.conclusion === "success";
+  });
 }
 
+const MAX_QUEUE_DISPATCHES = 3;
+
 export function dispatchQueueArgs(repo, ref, base = QUEUE_BASE) {
-  if (!new RegExp("^gh-readonly-queue/" + base + "/pr-[1-9][0-9]*-[0-9a-f]{40}$").test(ref ?? "")) {
+  if (!new RegExp("^refs/heads/gh-readonly-queue/" + base + "/pr-[1-9][0-9]*-[0-9a-f]{40}$").test("refs/heads/" + (ref ?? ""))) {
     throw new Error("refusing to dispatch outside a merge queue ref");
   }
   return ["workflow", "run", "ci.yml", "--repo", assertRepo(repo), "--ref", ref];
@@ -519,15 +526,19 @@ function settle(cfg, number) {
   let enqueues = 0;
   let last = "no poll";
   let queued = false;
-  const kicked = new Set();
+  // Per queue sha: how many dispatches, and on which pass the last one went out.
+  const kicked = new Map();
+  const reported = new Set();
+  let pass = 0;
   const kickQueueChecks = () => {
+    pass += 1;
     let entry = null;
     try {
       entry = queueRefFor(ghJson(cfg, queueRefsArgs(cfg.repo, number)), number);
     } catch (error) {
       console.log("queue ref read failed: " + error.message);
     }
-    if (!entry || kicked.has(entry.sha)) return;
+    if (!entry) return;
     let started = true;
     try {
       started = queueChecksStarted(ghJson(cfg, headRunsArgs(cfg.repo, entry.sha)), entry.sha);
@@ -535,16 +546,21 @@ function settle(cfg, number) {
       console.log("queue run list failed: " + error.message);
       return;
     }
-    kicked.add(entry.sha);
     if (started) {
-      console.log("queue checks already started on " + entry.sha);
+      if (!reported.has(entry.sha)) console.log("queue checks running on " + entry.sha);
+      reported.add(entry.sha);
       return;
     }
+    // No counting run: none yet, or only failed or cancelled dispatches. Wait two
+    // passes after a dispatch so the run list can catch up, then retry, at most
+    // MAX_QUEUE_DISPATCHES times per queue sha.
+    const seen = kicked.get(entry.sha) ?? { count: 0, pass: 0 };
+    if (seen.count >= MAX_QUEUE_DISPATCHES || (seen.count > 0 && pass - seen.pass < 2)) return;
+    kicked.set(entry.sha, { count: seen.count + 1, pass });
     const dispatched = gh(cfg, dispatchQueueArgs(cfg.repo, entry.ref));
     if (dispatched.status === 0) {
-      console.log("dispatched ci.yml on " + entry.ref + " at " + entry.sha);
+      console.log("dispatched ci.yml on " + entry.ref + " at " + entry.sha + " (attempt " + (seen.count + 1) + ")");
     } else {
-      kicked.delete(entry.sha);
       console.log("dispatch ci.yml on " + entry.ref + " failed: " + redact((dispatched.stderr || dispatched.stdout || "").trim().slice(0, 300), cfg.token));
     }
   };
