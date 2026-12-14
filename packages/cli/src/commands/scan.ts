@@ -96,19 +96,20 @@ export const scanCommand = defineCommand({
     // The shared scanner tolerates broken manifests to collect other signals;
     // the CLI must not present that partial scan as a complete result.
     const manifestPath = join(cwd, "package.json");
+    const manifestLabel = join(requested, "package.json");
     let manifest: string | undefined;
     try {
       manifest = await readFile(manifestPath, "utf8");
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        problem = `Cannot read dependency manifest "${manifestPath}".`;
+        problem = `Cannot read dependency manifest "${manifestLabel}".`;
       }
     }
     if (manifest !== undefined) {
       try {
         JSON.parse(manifest);
       } catch {
-        problem = `Invalid JSON in dependency manifest "${manifestPath}". Fix it and retry the scan.`;
+        problem = `Invalid JSON in dependency manifest "${manifestLabel}". Fix it and retry the scan.`;
       }
     }
     if (problem) {
