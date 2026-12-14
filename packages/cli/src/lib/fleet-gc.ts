@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import type { Dirent } from "node:fs";
+import { type Dirent, mkdtempSync, writeFileSync } from "node:fs";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
 import {
@@ -129,6 +129,18 @@ interface ProcResult {
   timedOut: boolean;
 }
 
+let emptyGitConfigPath: string | undefined;
+
+/** Empty gitconfig. Git for Windows rejects the NUL device as GIT_CONFIG_GLOBAL. */
+export function emptyGitConfigFile(): string {
+  if (emptyGitConfigPath) return emptyGitConfigPath;
+  const dir = mkdtempSync(join(tmpdir(), "fleet-gc-gitconfig-"));
+  const path = join(dir, "gitconfig");
+  writeFileSync(path, "");
+  emptyGitConfigPath = path;
+  return path;
+}
+
 function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const key of ENV_ALLOW) {
@@ -139,7 +151,7 @@ function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   env.GIT_TERMINAL_PROMPT = "0";
   env.GIT_OPTIONAL_LOCKS = "0";
   env.GIT_CONFIG_NOSYSTEM = "1";
-  env.GIT_CONFIG_GLOBAL = "/dev/null";
+  env.GIT_CONFIG_GLOBAL = emptyGitConfigFile();
   return { ...env, ...extra };
 }
 

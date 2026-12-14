@@ -24,6 +24,9 @@ let root: string;
 let env: Record<string, string>;
 let sha: string;
 
+// The release shell runs on ubuntu-latest. Windows has no /bin/bash path.
+const shellTest = test.skipIf(process.platform === "win32");
+
 async function run(argv: string[], input?: string) {
   const child = Bun.spawn(argv, {
     cwd: root,
@@ -74,12 +77,15 @@ beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "stack-release-qualification-"));
   mkdirSync(join(root, "bin"));
   mkdirSync(join(root, "home"));
+  const gitConfig = join(root, "home", "gitconfig");
+  writeFileSync(gitConfig, "");
   // Explicit fixture environment: no host Git config, credentials or signing.
+  // An empty file, not the NUL device: Git for Windows rejects \\.\nul.
   env = {
     PATH: `${join(root, "bin")}:${process.env.PATH}`,
     HOME: join(root, "home"),
     GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_GLOBAL: gitConfig,
     GIT_AUTHOR_NAME: "Fixture",
     GIT_AUTHOR_EMAIL: "fixture@example.invalid",
     GIT_COMMITTER_NAME: "Fixture",
@@ -131,7 +137,10 @@ exit "\${FIXTURE_API_EXIT:-0}"
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-test("main dispatch qualifies the lightweight tag commit, independently of main SHA", async () => {
+shellTest("main dispatch qualifies the lightweight tag commit, independently of main SHA", async () => {
+  expect(env.GIT_CONFIG_GLOBAL.startsWith(join(root, "home"))).toBe(true);
+  expect(readFileSync(env.GIT_CONFIG_GLOBAL, "utf8")).toBe("");
+  expect(env.GIT_CONFIG_GLOBAL).not.toBe("/dev/null");
   expect((await qualify()).status).toBe(0);
   expect(readFileSync(env.GITHUB_OUTPUT, "utf8")).toBe(`sha=${sha}\n`);
   const calls = readFileSync(join(root, "gh-calls"), "utf8");
@@ -140,7 +149,7 @@ test("main dispatch qualifies the lightweight tag commit, independently of main 
   expect(calls).not.toContain("workflow run");
 });
 
-test("annotated tags qualify their peeled commit, not the tag object", async () => {
+shellTest("annotated tags qualify their peeled commit, not the tag object", async () => {
   const tag = await command(
     ["--git-dir=repo.git", "mktag"],
     `object ${sha}\ntype commit\ntag v0.3.2\ntagger Fixture <fixture@example.invalid> 1700000000 +0000\n\nfixture\n`,
@@ -150,7 +159,7 @@ test("annotated tags qualify their peeled commit, not the tag object", async () 
   expect(readFileSync(env.GITHUB_OUTPUT, "utf8")).toBe(`sha=${sha}\n`);
 });
 
-test("version-only and matching tag/version dispatches keep the same qualification", async () => {
+shellTest("version-only and matching tag/version dispatches keep the same qualification", async () => {
   env.INPUT_VERSION = "0.3.2";
   for (const tag of ["", "v0.3.2"]) {
     env.INPUT_TAG = tag;
@@ -165,7 +174,7 @@ for (const patch of [
   { conclusion: "failure" },
   { conclusion: "cancelled" },
 ]) {
-  test(`CI evidence refuses ${JSON.stringify(patch)}`, async () => {
+  shellTest(`CI evidence refuses ${JSON.stringify(patch)}`, async () => {
     evidence([
       {
         event: "workflow_dispatch",
@@ -181,7 +190,7 @@ for (const patch of [
 }
 
 for (const runs of [null, {}, [null]]) {
-  test(`malformed CI evidence refuses ${JSON.stringify(runs)} without dispatching`, async () => {
+  shellTest(`malformed CI evidence refuses ${JSON.stringify(runs)} without dispatching`, async () => {
     evidence(runs);
     expect((await qualify()).status).not.toBe(0);
     expect(readFileSync(env.GITHUB_OUTPUT, "utf8")).toBe("");
@@ -189,7 +198,7 @@ for (const runs of [null, {}, [null]]) {
   });
 }
 
-test("absent full-suite evidence dispatches ci.yml on the tag and accepts that run", async () => {
+shellTest("absent full-suite evidence dispatches ci.yml on the tag and accepts that run", async () => {
   evidence([]);
   writeFileSync(
     join(root, "runs-after.json"),
@@ -214,7 +223,7 @@ test("absent full-suite evidence dispatches ci.yml on the tag and accepts that r
   expect(calls[0]).toContain(`head_sha=${sha}&`);
 });
 
-test("absent full-suite evidence still refuses when the dispatched run never goes green", async () => {
+shellTest("absent full-suite evidence still refuses when the dispatched run never goes green", async () => {
   evidence([]);
   expect((await qualify()).status).not.toBe(0);
   expect(readFileSync(env.GITHUB_OUTPUT, "utf8")).toBe("");
@@ -222,14 +231,14 @@ test("absent full-suite evidence still refuses when the dispatched run never goe
   expect(calls.filter((line) => line.startsWith("workflow run "))).toHaveLength(1);
 });
 
-test("a failed full-suite dispatch refuses before publishing the sha", async () => {
+shellTest("a failed full-suite dispatch refuses before publishing the sha", async () => {
   evidence([]);
   env.FIXTURE_DISPATCH_EXIT = "1";
   expect((await qualify()).status).not.toBe(0);
   expect(readFileSync(env.GITHUB_OUTPUT, "utf8")).toBe("");
 });
 
-test("a full suite that fails after automatic dispatch does not qualify", async () => {
+shellTest("a full suite that fails after automatic dispatch does not qualify", async () => {
   evidence([]);
   writeFileSync(
     join(root, "runs-after.json"),
@@ -250,7 +259,7 @@ test("a full suite that fails after automatic dispatch does not qualify", async 
   expect(calls.split("workflow run").length - 1).toBe(1);
 });
 
-test("a completed unsuccessful full suite is not re-dispatched", async () => {
+shellTest("a completed unsuccessful full suite is not re-dispatched", async () => {
   for (const conclusion of ["failure", "timed_out", "startup_failure", "cancelled", "skipped"]) {
     evidence([
       {
@@ -267,7 +276,7 @@ test("a completed unsuccessful full suite is not re-dispatched", async () => {
   }
 });
 
-test("an in-progress full suite is awaited and not started again", async () => {
+shellTest("an in-progress full suite is awaited and not started again", async () => {
   evidence([
     {
       event: "workflow_dispatch",
@@ -281,13 +290,13 @@ test("an in-progress full suite is awaited and not started again", async () => {
   expect(readFileSync(join(root, "gh-calls"), "utf8")).not.toContain("workflow run");
 });
 
-test("API failures refuse even when their stdout resembles successful evidence", async () => {
+shellTest("API failures refuse even when their stdout resembles successful evidence", async () => {
   env.FIXTURE_API_EXIT = "1";
   expect((await qualify()).status).not.toBe(0);
   expect(readFileSync(env.GITHUB_OUTPUT, "utf8")).toBe("");
 });
 
-test("an object masquerading as a run list cannot qualify", async () => {
+shellTest("an object masquerading as a run list cannot qualify", async () => {
   evidence({
     run: { event: "workflow_dispatch", head_sha: sha, status: "completed", conclusion: "success" },
   });
@@ -295,7 +304,7 @@ test("an object masquerading as a run list cannot qualify", async () => {
   expect(readFileSync(env.GITHUB_OUTPUT, "utf8")).toBe("");
 });
 
-test("missing tags and tags targeting non-commit objects refuse before CI lookup", async () => {
+shellTest("missing tags and tags targeting non-commit objects refuse before CI lookup", async () => {
   await command(["--git-dir=repo.git", "update-ref", "-d", "refs/tags/v0.3.2"]);
   expect((await qualify()).status).not.toBe(0);
   const blob = await command(["--git-dir=repo.git", "hash-object", "-w", "--stdin"], "blob");
@@ -304,7 +313,7 @@ test("missing tags and tags targeting non-commit objects refuse before CI lookup
   expect(readFileSync(join(root, "gh-calls"), "utf8")).toBe("");
 });
 
-test("tag pushes must still match the triggering commit", async () => {
+shellTest("tag pushes must still match the triggering commit", async () => {
   env.GITHUB_EVENT_NAME = "push";
   env.GITHUB_REF = "refs/tags/v0.3.2";
   expect((await qualify()).status).not.toBe(0);
@@ -313,7 +322,7 @@ test("tag pushes must still match the triggering commit", async () => {
   expect((await qualify()).status).toBe(0);
 });
 
-test("invalid dispatch inputs and unsupported OTP refuse before git or API work", async () => {
+shellTest("invalid dispatch inputs and unsupported OTP refuse before git or API work", async () => {
   for (const patch of [
     { INPUT_TAG: "", RELEASE_TAG: "v" },
     { INPUT_VERSION: "0.3.3" },
@@ -334,7 +343,7 @@ test("invalid dispatch inputs and unsupported OTP refuse before git or API work"
   }
 });
 
-test("GitHub release refuses a tag that changed after source qualification", async () => {
+shellTest("GitHub release refuses a tag that changed after source qualification", async () => {
   await command(["init", "checkout"]);
   await command(["-C", "checkout", "fetch", env.REPO_URL, "refs/tags/v0.3.2:refs/tags/v0.3.2"]);
   await command(["-C", "checkout", "checkout", "--detach", sha]);

@@ -2,9 +2,18 @@
 
 ## Unreleased
 
-### Next release (since v0.3.12)
+### Next release (since v0.3.13)
 
-This section records merged work since `v0.3.12`. Check your installed version before relying on these changes.
+This section records merged work since `v0.3.13`. Check your installed version before relying on these changes.
+
+### Included in v0.3.13 (detailed notes)
+
+These notes were listed here before the `v0.3.13` tag and ship in [0.3.13](#0313-2026-12-14). They remain for existing documentation links and are not new changes for the next release.
+
+**Fixed**
+
+- Git fixtures and `fleet-gc` point `GIT_CONFIG_GLOBAL` at an empty file. Git for Windows rejects the NUL device during `git init`.
+- The published-release install smoke reads the latest release asset list before downloading. When that release publishes neither this platform's binary nor its checksum, the smoke prints a notice that the release predates the asset and exits 0. A published binary without its checksum, a bad checksum, a mismatch, a download failure, or an asset-list failure still refuses to run the binary.
 
 ### Included in v0.3.12 (detailed notes)
 
@@ -108,6 +117,15 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 ### Documentation
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
+
+## 0.3.13 (2026-12-14)
+
+Windows release gate can pass before `stack-windows-x64.exe` exists on the latest published release.
+
+### Fixed
+
+- Git fixtures and `fleet-gc` point `GIT_CONFIG_GLOBAL` at an empty file. Git for Windows rejects the NUL device during `git init`.
+- The published-release install smoke reads the latest release asset list first. When neither this platform's binary nor its checksum is published, the smoke reports that the release predates the asset and exits 0. Any other asset-list or checksum failure still refuses to run the binary.
 
 ## 0.3.12 (2026-12-14)
 

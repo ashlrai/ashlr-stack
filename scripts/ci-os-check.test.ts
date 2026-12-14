@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { compileTarget, commitInstallPath, parseSha256Line, releaseAsset, sha256Bytes } from "./ci-install-smoke.mjs";
+import {
+  compileTarget,
+  commitInstallPath,
+  parseLatestReleaseListing,
+  parseSha256Line,
+  releaseAsset,
+  releaseListingPlan,
+  sha256Bytes,
+} from "./ci-install-smoke.mjs";
 import { baseFor, firstTestFailure, firstTscDiagnostic } from "./ci-os-test.mjs";
 
 test("compile targets and the documented install path come from the OS", () => {
@@ -35,6 +43,64 @@ test("the first failing test and the first typecheck error keep file and line", 
     line: "10",
     message: "Type 'string' is not assignable to type 'number'.",
   });
+});
+
+test("release smoke skips when the latest release has neither the binary nor its checksum", () => {
+  const asset = "stack-windows-x64.exe";
+  const listing = parseLatestReleaseListing(
+    0,
+    JSON.stringify({
+      assets: [{ name: "stack-linux-x64" }, { name: "stack-linux-x64.sha256" }],
+    }),
+  );
+  const plan = releaseListingPlan(listing, asset);
+  expect(plan.action).toBe("skip");
+  expect(plan.message).toContain("::notice::");
+  expect(plan.message).toContain("predates this platform's asset");
+  expect(plan.message).toContain(asset);
+});
+
+test("release smoke fails when the binary is published without its checksum", () => {
+  const asset = "stack-windows-x64.exe";
+  const listing = parseLatestReleaseListing(
+    0,
+    JSON.stringify({
+      assets: [{ name: asset }, { name: "stack-linux-x64" }, { name: "stack-linux-x64.sha256" }],
+    }),
+  );
+  const plan = releaseListingPlan(listing, asset);
+  expect(plan.action).toBe("fail");
+  expect(plan.message).toContain("::error::");
+  expect(plan.message).toContain("checksum is missing");
+});
+
+test("release smoke fails when the latest release asset list cannot be read", () => {
+  const asset = "stack-windows-x64.exe";
+  for (const listing of [
+    parseLatestReleaseListing(22, ""),
+    parseLatestReleaseListing(0, "not-json"),
+    parseLatestReleaseListing(0, JSON.stringify({ assets: null })),
+    parseLatestReleaseListing(0, JSON.stringify({ assets: [{ name: "" }] })),
+  ]) {
+    const plan = releaseListingPlan(listing, asset);
+    expect(plan.action).toBe("fail");
+    expect(plan.message).toContain("::error::");
+    expect(plan.message).not.toContain("::notice::");
+  }
+});
+
+test("release smoke keeps verifying when the checksum is published", () => {
+  const asset = "stack-windows-x64.exe";
+  const both = parseLatestReleaseListing(
+    0,
+    JSON.stringify({ assets: [{ name: asset }, { name: `${asset}.sha256` }] }),
+  );
+  const checksumOnly = parseLatestReleaseListing(
+    0,
+    JSON.stringify({ assets: [{ name: `${asset}.sha256` }] }),
+  );
+  expect(releaseListingPlan(both, asset).action).toBe("verify");
+  expect(releaseListingPlan(checksumOnly, asset).action).toBe("verify");
 });
 
 test("scheduled and manual runs test everything, other events need a full base SHA", () => {

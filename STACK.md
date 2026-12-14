@@ -39,12 +39,12 @@ hold list) and the changelog rule are in
 <!-- fresh:begin version-table -->
 | Package | Manifest | Version |
 | --- | --- | --- |
-| `@ashlr/stack-core` | `packages/core/package.json` | 0.3.12 |
-| `@ashlr/stack` | `packages/cli/package.json` | 0.3.12 |
-| `ashlr-stack-mcp` | `packages/mcp/package.json` | 0.3.12 |
+| `@ashlr/stack-core` | `packages/core/package.json` | 0.3.13 |
+| `@ashlr/stack` | `packages/cli/package.json` | 0.3.13 |
+| `ashlr-stack-mcp` | `packages/mcp/package.json` | 0.3.13 |
 | `ashlr-stack-monorepo` (private) | `package.json` | 0.1.0 |
 
-Latest dated CHANGELOG section: `0.3.12 (2026-12-14)`.
+Latest dated CHANGELOG section: `0.3.13 (2026-12-14)`.
 <!-- fresh:end -->
 
 ## Quick orientation
