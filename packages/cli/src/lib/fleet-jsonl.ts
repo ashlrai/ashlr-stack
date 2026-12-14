@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { type FileHandle, open } from "node:fs/promises";
+import { type FileHandle, lstat, open } from "node:fs/promises";
 
 /** One journal row; prompts, tokens and error bodies never qualify as one. */
 export type FleetRow = Record<string, unknown>;
@@ -22,6 +22,11 @@ export interface FleetReadOptions {
 
 /** Bounded public state reads only: regular files, never links, never blocking on pipes. */
 export async function openFleetFile(path: string): Promise<FileHandle> {
+  // O_NOFOLLOW is a no-op on Windows, so a dangling link looks like ENOENT.
+  const info = await lstat(path);
+  if (info.isSymbolicLink()) {
+    throw Object.assign(new Error("Refusing a symlink"), { code: "ELOOP" });
+  }
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     if (!(await file.stat()).isFile()) throw new Error("Not a regular file");
