@@ -4,6 +4,8 @@ Use the channel that matches what you need. Only security vulnerabilities go to 
 
 ## Ask a question
 
+Use [GitHub Discussions](https://github.com/ashlrai/ashlr-stack/discussions) for setup and usage questions.
+
 Open a [new issue](https://github.com/ashlrai/ashlr-stack/issues/new/choose), choose a blank issue, and start the title with "Question:". Only maintainers can add labels, so you do not need to. Questions asked in issues are read by maintainers. Before asking, check the [README](./README.md), [STACK.md](./STACK.md), and [CHANGELOG.md](./CHANGELOG.md) for compatibility notes.
 
 ## Report a bug
