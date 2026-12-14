@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
+import { windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
 import { type Contract, checkHandshake } from "./handshake-conformance.ts";
 import contractJson from "./handshake-contract.v1.json";
 import { INSTALL_STEP, type NextStep } from "./next-step.ts";
@@ -107,16 +108,6 @@ function findCommand(command: string): string | undefined {
   return undefined;
 }
 
-function gitBash(): string | undefined {
-  const fromEnv = process.env.ProgramFiles
-    ? resolve(process.env.ProgramFiles, "Git", "bin", "bash.exe")
-    : "";
-  for (const candidate of [fromEnv, "C:\\Program Files\\Git\\bin\\bash.exe"]) {
-    if (candidate && existsSync(candidate)) return candidate;
-  }
-  return undefined;
-}
-
 export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
   new Promise((resolvePromise) => {
     let stdout = "";
@@ -133,23 +124,9 @@ export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
       return;
     }
     const probeArgs = ["--ashlr-handshake", "--json"];
-    let spawnFile = file;
-    let spawnArgs = probeArgs;
-    if (process.platform === "win32" && !/\.(?:exe|com)$/i.test(file)) {
-      const bash = gitBash();
-      if (bash && !/\.(?:cmd|bat)$/i.test(file)) {
-        spawnFile = bash;
-        spawnArgs = [file, ...probeArgs];
-      } else {
-        const root = process.env.SystemRoot ?? process.env.SYSTEMROOT;
-        if (!root) {
-          done({ kind: "missing" });
-          return;
-        }
-        spawnFile = `${root}\\System32\\cmd.exe`;
-        spawnArgs = ["/d", "/s", "/c", `"${file}" ${probeArgs.join(" ")}`];
-      }
-    }
+    const launch = windowsScriptLaunch(file, probeArgs);
+    const spawnFile = launch?.file ?? file;
+    const spawnArgs = launch?.args ?? probeArgs;
     let child: ReturnType<typeof spawn>;
     try {
       child = spawn(spawnFile, spawnArgs, {
@@ -157,7 +134,7 @@ export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
         stdio: ["ignore", "pipe", "ignore"],
         shell: false,
         windowsHide: true,
-        windowsVerbatimArguments: spawnFile.endsWith("cmd.exe"),
+        ...(launch?.windowsVerbatimArguments ? { windowsVerbatimArguments: true as const } : {}),
         timeout: timeoutMs,
         killSignal: "SIGKILL",
       });

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
-import { phantomSpawnTarget } from "../../../core/src/phantom-process.ts";
+import { phantomSpawnTarget, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
 import { envelope, worst } from "./doctor-envelope.ts";
 
 export const DOCTOR_REPOS = [
@@ -39,7 +39,8 @@ export const runGh: GhRunner = (args, signal) =>
       reject(Object.assign(new Error("gh not found"), { code: "ENOENT" }));
       return;
     }
-    const target = phantomSpawnTarget(binary, args);
+    const planned = phantomSpawnTarget(binary, args);
+    const target = windowsScriptLaunch(planned.file, planned.args) ?? planned;
     execFile(
       target.file,
       target.args,

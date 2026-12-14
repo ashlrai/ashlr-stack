@@ -62,8 +62,19 @@ function doctor(args: string[], code: number, json = true) {
   expect(result.signalCode).toBeUndefined();
   expect(result.exitCode, result.stderr.toString()).toBe(code);
   expect(result.stderr.toString()).toBe("");
-  // Only the scratch project path varies. Preserve every output field and value.
-  const output = result.stdout.toString().replaceAll(home, "<project>");
+  // Only the scratch project path varies, including an 8.3 short name for the
+  // same directory. Preserve every output field and value.
+  const leaf = home.split(/[\\/]/).pop() ?? home;
+  const output = result.stdout
+    .toString()
+    .replaceAll(home, "<project>")
+    .replace(
+      new RegExp(
+        `[A-Za-z]:[\\\\/](?:[^\\s"'\\\\/]+[\\\\/])*${leaf.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+        "g",
+      ),
+      "<project>",
+    );
   if (!json) return output;
   const parsed: unknown = JSON.parse(output);
   expect(checkDoctor(parsed, HANDSHAKE_CONTRACT)).toEqual([]);

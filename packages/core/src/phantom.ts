@@ -1,6 +1,11 @@
 import { spawn } from "node:child_process";
 import { PhantomNotInstalledError, StackError } from "./errors.ts";
-import { phantomEnv, phantomSpawnTarget, resolvePhantomBinary } from "./phantom-process.ts";
+import {
+  phantomEnv,
+  phantomSpawnTarget,
+  resolvePhantomBinary,
+  windowsScriptLaunch,
+} from "./phantom-process.ts";
 
 /**
  * Thin wrapper around the `phantom` CLI. Stack never stores secrets locally —
@@ -35,7 +40,22 @@ export function completionForClose(
 }
 
 let cachedInstalled: boolean | undefined;
-let spawnImpl: typeof spawn = spawn;
+
+/** Real launches dispatch shebangs. A test spawn stub sees the phantom argv unchanged. */
+function spawnPhantom(
+  file: string,
+  args: readonly string[],
+  options: Parameters<typeof spawn>[2],
+): ReturnType<typeof spawn> {
+  const launch = windowsScriptLaunch(file, args);
+  if (!launch) return spawn(file, args, options);
+  return spawn(launch.file, launch.args, {
+    ...options,
+    ...(launch.windowsVerbatimArguments ? { windowsVerbatimArguments: true as const } : {}),
+  });
+}
+
+let spawnImpl: typeof spawn = spawnPhantom as typeof spawn;
 
 /**
  * `phantom --version` as three states. A timeout is not cached, because a slow
@@ -436,7 +456,7 @@ export function __resetPhantomCache(): void {
  * without a real subprocess; call with no argument to restore the real one.
  */
 export function __setPhantomSpawn(impl?: typeof spawn): void {
-  spawnImpl = impl ?? spawn;
+  spawnImpl = impl ?? (spawnPhantom as typeof spawn);
 }
 
 /**

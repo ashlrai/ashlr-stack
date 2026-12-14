@@ -256,9 +256,96 @@ export function phantomSpawnTarget(
   if (platform === "win32" && /\.(?:cmd|bat)$/i.test(binary)) {
     return { ...windowsBatchArgv(binary, args), windowsVerbatimArguments: true };
   }
-  if (platform === "win32" && process.platform === "win32" && !/\.(?:exe|cmd|bat)$/i.test(binary)) {
-    const bash = windowsGitBash();
-    if (bash && existsSync(binary)) return { file: bash, args: [binary, ...args] };
-  }
   return { file: binary, args: [...args] };
+}
+
+/**
+ * CreateProcess will not run a shebang. Dispatch to the interpreter the
+ * script names, or to Git bash for a shell script. Callers that stub spawn
+ * keep the original argv; only a real launch uses this.
+ */
+export function windowsScriptLaunch(
+  script: string,
+  args: readonly string[],
+): { file: string; args: string[]; windowsVerbatimArguments?: true } | undefined {
+  if (process.platform !== "win32") return undefined;
+  if (/\.(?:exe|com)$/i.test(script)) return undefined;
+  if (/\.(?:cmd|bat)$/i.test(script)) {
+    return { ...windowsBatchArgv(script, args), windowsVerbatimArguments: true };
+  }
+  const host = shebangHost(script);
+  if (!host) return undefined;
+  return { file: host.file, args: [...host.prefix, script, ...args] };
+}
+
+/** First PATH hit for a bare command. An extensionless shebang comes before PATHEXT. */
+export function resolvePathCommand(
+  command: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  if (command.includes("/") || command.includes("\\")) return command;
+  const paths = pathApi(process.platform);
+  const names =
+    process.platform === "win32"
+      ? [command, ...pathextSuffixes(env.PATHEXT).map((ext) => `${command}${ext}`)]
+      : [command];
+  for (const dir of (env.PATH ?? env.Path ?? "").split(paths.delimiter)) {
+    if (!dir) continue;
+    for (const name of names) {
+      const candidate = paths.resolve(dir, name);
+      try {
+        if (statSync(candidate).isFile()) return candidate;
+      } catch {
+        // Keep looking.
+      }
+    }
+  }
+  return undefined;
+}
+
+function pathextSuffixes(pathext = ".COM;.EXE;.BAT;.CMD"): string[] {
+  const out: string[] = [];
+  for (const raw of pathext.split(";")) {
+    const ext = raw.trim();
+    if (!ext) continue;
+    out.push(ext.startsWith(".") ? ext : `.${ext}`);
+  }
+  return out;
+}
+
+function readShebang(file: string): string[] | undefined {
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, "r");
+    const buf = Buffer.alloc(256);
+    const n = readSync(fd, buf, 0, buf.length, 0);
+    const line = buf.subarray(0, n).toString("utf8").split(/\r?\n/, 1)[0] ?? "";
+    if (!line.startsWith("#!")) return undefined;
+    const parts = line
+      .slice(2)
+      .trim()
+      .split(/\s+/)
+      .filter((part) => part.length > 0);
+    return parts.length > 0 ? parts : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+function shebangHost(file: string): { file: string; prefix: string[] } | undefined {
+  const parts = readShebang(file);
+  if (!parts) return undefined;
+  const [command, ...rest] = parts;
+  if (!command) return undefined;
+  if (command === "/usr/bin/env" || command === "/bin/env") {
+    const name = rest.find((part) => part !== "-S" && !part.startsWith("-"));
+    const resolved = name ? resolvePathCommand(name) : undefined;
+    if (resolved) return { file: resolved, prefix: [] };
+  }
+  if (existsSync(command)) return { file: command, prefix: rest };
+  const bash = windowsGitBash();
+  if (bash) return { file: bash, prefix: [] };
+  return undefined;
 }
