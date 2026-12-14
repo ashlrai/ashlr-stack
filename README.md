@@ -146,7 +146,7 @@ The npm command in [Get started](#get-started) installs the CLI. To also install
 
 npm / bun registry:
 
-> Verified November 15, 2026: npm serves 0.3.10 for all three Stack packages, each declaring Node.js 20 or newer, and the [v0.3.10 GitHub release](https://github.com/ashlrai/ashlr-stack/releases/tag/v0.3.10) provides macOS/Linux arm64/x64 binaries and checksum sidecars. Check `npm view @ashlr/stack-core version`, `npm view @ashlr/stack version` and `npm view ashlr-stack-mcp version` for current versions. This checkout declares the source version shown above; a source version alone does not establish publication. Source development uses Bun.
+> Verified December 7, 2026: npm serves 0.3.10 for all three Stack packages, each declaring Node.js 20 or newer, and the [v0.3.10 GitHub release](https://github.com/ashlrai/ashlr-stack/releases/tag/v0.3.10) provides macOS/Linux arm64/x64 binaries and checksum sidecars. Check `npm view @ashlr/stack-core version`, `npm view @ashlr/stack version` and `npm view ashlr-stack-mcp version` for current versions. This checkout declares the source version shown above; a source version alone does not establish publication. Source development uses Bun.
 
 The `0.1.0` version in the root `package.json` is for the private monorepo workspace. The published packages declare their versions in the manifests under `packages/cli`, `packages/core`, and `packages/mcp`.
 
