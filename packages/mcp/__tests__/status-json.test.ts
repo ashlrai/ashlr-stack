@@ -4,11 +4,12 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { withFixturePath } from "./_fixture-env.ts";
 
 const SERVER_SRC = join(import.meta.dir, "..", "src", "server.ts");
 const CLI_SRC = join(import.meta.dir, "..", "..", "cli", "src", "index.ts");
@@ -27,23 +28,22 @@ beforeAll(async () => {
     '[stack]\nversion = "1"\n\n[services.openai]\nprovider = "openai"\nsecrets = ["OPENAI_API_KEY"]\n',
   );
   writeFileSync(join(project, ".stack.local.toml"), '[stack]\nproject_id = "stk_mcp00001"\n');
-  const launcher = join(bin, "stack");
-  writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" "${CLI_SRC}" "$@"\n`);
-  chmodSync(launcher, 0o755);
 
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [SERVER_SRC],
     cwd: project,
-    env: {
-      // No phantom on PATH: keeps the result independent of the host.
-      PATH: [dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
-      HOME: home,
-      STACK_BIN: launcher,
-      STACK_NO_UPDATE_CHECK: "1",
-      STACK_TELEMETRY: "0",
-      DO_NOT_TRACK: "1",
-    },
+    env: withFixturePath(
+      {
+        // No phantom on PATH: keeps the result independent of the host.
+        HOME: home,
+        STACK_BIN: CLI_SRC,
+        STACK_NO_UPDATE_CHECK: "1",
+        STACK_TELEMETRY: "0",
+        DO_NOT_TRACK: "1",
+      },
+      [dirname(process.execPath)],
+    ),
   });
   client = new Client({ name: "status-json-test", version: "0.0.1" });
   await client.connect(transport);

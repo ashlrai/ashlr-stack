@@ -6,6 +6,10 @@
 
 This section records merged work since `v0.3.13`. Check your installed version before relying on these changes.
 
+**Fixed**
+
+- `STACK_BIN` set to a `.js`, `.mjs`, `.cjs`, or `.ts` file runs with the current runtime. Windows cannot start a shebang script, so the MCP server was reporting that the CLI was missing.
+
 ### Included in v0.3.13 (detailed notes)
 
 These notes were listed here before the `v0.3.13` tag and ship in [0.3.13](#0313-2026-12-14). They remain for existing documentation links and are not new changes for the next release.
