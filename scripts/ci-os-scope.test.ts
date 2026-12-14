@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { commitSha, isInstallRelevant, isOsSensitive, runOsLegs, runWindowsInstall } from "./ci-os-scope.mjs";
+import { commitSha, isInstallRelevant, isOsSensitive, runForeignOsLegs, runOsLegs, runWindowsInstall } from "./ci-os-scope.mjs";
 
 test("docs-only diffs skip macOS and the Windows install smoke", () => {
   expect(runOsLegs("pull_request", ["README.md", "docs/guide.md"])).toBe(false);
@@ -9,7 +9,8 @@ test("docs-only diffs skip macOS and the Windows install smoke", () => {
   expect(runWindowsInstall("merge_group", ["README.md"])).toBe(false);
   expect(runWindowsInstall("push", ["README.md"])).toBe(false);
   expect(runWindowsInstall("push", ["packages/cli/src/index.ts"])).toBe(true);
-  expect(runWindowsInstall("pull_request", ["README.md"], "release-please--branches--main")).toBe(true);
+  expect(runWindowsInstall("pull_request", ["packages/cli/src/index.ts"])).toBe(false);
+  expect(runWindowsInstall("merge_group", ["packages/cli/src/index.ts"])).toBe(false);
   expect(runWindowsInstall("schedule", null)).toBe(true);
   expect(isInstallRelevant("packages/cli/src/index.ts")).toBe(true);
   expect(isInstallRelevant("packages/core/src/errors.ts")).toBe(true);
@@ -64,4 +65,15 @@ test("only a 40-character commit SHA is accepted", () => {
   const source = readFileSync(new URL("./ci-os-scope.mjs", import.meta.url), "utf8");
   expect(source).toContain('"--end-of-options"');
   expect(source).not.toContain("${base}...HEAD");
+});
+
+test("macOS and Windows legs never run on pull_request or merge_group", () => {
+  for (const event of ["pull_request", "merge_group"]) {
+    expect(runForeignOsLegs(event, [".github/workflows/ci.yml"])).toBe(false);
+    expect(runForeignOsLegs(event, null)).toBe(false);
+  }
+  expect(runForeignOsLegs("schedule", null)).toBe(true);
+  expect(runForeignOsLegs("workflow_dispatch", [])).toBe(true);
+  expect(runForeignOsLegs("push", [".github/workflows/ci.yml"])).toBe(true);
+  expect(runForeignOsLegs("push", ["README.md"])).toBe(false);
 });
