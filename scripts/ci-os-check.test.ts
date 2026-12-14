@@ -6,10 +6,8 @@ import { delimiter, join } from "node:path";
 import {
   compileTarget,
   commitInstallPath,
-  parseLatestReleaseListing,
   parseSha256Line,
   releaseAsset,
-  releaseListingPlan,
   sha256Bytes,
 } from "./ci-install-smoke.mjs";
 import { baseFor, firstTestFailure, firstTscDiagnostic, shouldRunTests } from "./ci-os-test.mjs";
@@ -49,98 +47,6 @@ test("the first failing test and the first typecheck error keep file and line", 
   });
 });
 
-function assetListing(names: string[]) {
-  return parseLatestReleaseListing(0, JSON.stringify({ assets: names.map((name) => ({ name })) }));
-}
-
-function companionNames() {
-  const names: string[] = [];
-  for (const platform of ["linux", "darwin"]) {
-    for (const arch of ["x64", "arm64"]) {
-      const name = releaseAsset(platform, arch);
-      names.push(name, `${name}.sha256`);
-    }
-  }
-  return names;
-}
-
-test("release smoke skips only the Windows bootstrap when every other platform asset is published", () => {
-  const asset = releaseAsset("win32", "x64");
-  const plan = releaseListingPlan(assetListing(companionNames()), asset);
-  expect(plan.action).toBe("skip");
-  expect(plan.message).toContain("::notice::");
-  expect(plan.message).toContain("predates this platform's asset");
-  expect(plan.message).toContain(asset);
-});
-
-test("release smoke fails closed on an empty asset list", () => {
-  expect(releaseListingPlan(assetListing([]), releaseAsset("win32", "x64")).action).toBe("fail");
-  expect(releaseListingPlan(assetListing([]), releaseAsset("linux", "x64")).action).toBe("fail");
-});
-
-test("release smoke fails when the linux or mac asset itself is absent", () => {
-  const names = companionNames().filter((name) => !name.startsWith("stack-linux-x64"));
-  expect(releaseListingPlan(assetListing(names), releaseAsset("linux", "x64")).action).toBe("fail");
-  const macNames = companionNames().filter((name) => !name.startsWith("stack-darwin-arm64"));
-  expect(releaseListingPlan(assetListing(macNames), releaseAsset("darwin", "arm64")).action).toBe("fail");
-});
-
-test("release smoke fails the Windows bootstrap when one linux or darwin asset is missing", () => {
-  const names = companionNames().filter((name) => name !== "stack-linux-arm64" && name !== "stack-linux-arm64.sha256");
-  const plan = releaseListingPlan(assetListing(names), releaseAsset("win32", "x64"));
-  expect(plan.action).toBe("fail");
-  expect(plan.message).not.toContain("::notice::");
-});
-
-test("release smoke fails a case-mismatched Windows asset instead of skipping", () => {
-  const names = [...companionNames(), "Stack-Windows-X64.exe"];
-  const plan = releaseListingPlan(assetListing(names), releaseAsset("win32", "x64"));
-  expect(plan.action).toBe("fail");
-});
-
-test("release smoke fails when the binary is published without its checksum", () => {
-  const asset = "stack-windows-x64.exe";
-  const listing = parseLatestReleaseListing(
-    0,
-    JSON.stringify({
-      assets: [{ name: asset }, { name: "stack-linux-x64" }, { name: "stack-linux-x64.sha256" }],
-    }),
-  );
-  const plan = releaseListingPlan(listing, asset);
-  expect(plan.action).toBe("fail");
-  expect(plan.message).toContain("::error::");
-  expect(plan.message).toContain("checksum is missing");
-});
-
-test("release smoke fails when the latest release asset list cannot be read", () => {
-  const asset = "stack-windows-x64.exe";
-  for (const listing of [
-    parseLatestReleaseListing(22, ""),
-    parseLatestReleaseListing(0, "not-json"),
-    parseLatestReleaseListing(0, JSON.stringify({ assets: null })),
-    parseLatestReleaseListing(0, JSON.stringify({ assets: [{ name: "" }] })),
-  ]) {
-    const plan = releaseListingPlan(listing, asset);
-    expect(plan.action).toBe("fail");
-    expect(plan.message).toContain("::error::");
-    expect(plan.message).not.toContain("::notice::");
-  }
-});
-
-test("release smoke keeps verifying when the checksum is published", () => {
-  const asset = "stack-windows-x64.exe";
-  const both = parseLatestReleaseListing(
-    0,
-    JSON.stringify({ assets: [{ name: asset }, { name: `${asset}.sha256` }] }),
-  );
-  const checksumOnly = parseLatestReleaseListing(
-    0,
-    JSON.stringify({ assets: [{ name: `${asset}.sha256` }] }),
-  );
-  expect(releaseListingPlan(both, asset).action).toBe("verify");
-  expect(releaseListingPlan(checksumOnly, asset).action).toBe("verify");
-});
-
 // The stub is a curl executable. Windows resolves curl.exe, so this process check runs on Unix.
 test.skipIf(process.platform === "win32")("a release smoke refusal exits nonzero", () => {
   const dir = mkdtempSync(join(tmpdir(), "stack-smoke-curl-"));
@@ -151,7 +57,7 @@ test.skipIf(process.platform === "win32")("a release smoke refusal exits nonzero
 const args = process.argv.slice(2);
 const index = args.indexOf("--output");
 if (index < 0 || !args[index + 1]) process.exit(2);
-fs.writeFileSync(args[index + 1], '{"assets":[]}');
+fs.writeFileSync(args[index + 1], "not-a-checksum");
 `,
   );
   const curl = join(dir, "curl");
