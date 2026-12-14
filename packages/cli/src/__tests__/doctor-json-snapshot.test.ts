@@ -62,23 +62,37 @@ function doctor(args: string[], code: number, json = true) {
   expect(result.signalCode).toBeUndefined();
   expect(result.exitCode, result.stderr.toString()).toBe(code);
   expect(result.stderr.toString()).toBe("");
-  // Only the scratch project path varies, including an 8.3 short name for the
-  // same directory. Preserve every output field and value.
-  const leaf = home.split(/[\\/]/).pop() ?? home;
-  const output = result.stdout
-    .toString()
-    .replaceAll(home, "<project>")
-    .replace(
-      new RegExp(
-        `[A-Za-z]:[\\\\/](?:[^\\s"'\\\\/]+[\\\\/])*${leaf.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
-        "g",
-      ),
-      "<project>",
-    );
-  if (!json) return output;
-  const parsed: unknown = JSON.parse(output);
+  // Only the scratch project path varies. JSON escapes backslashes, and Windows
+  // may spell the same directory with an 8.3 short name. Preserve every field.
+  const output = scrubProjectPath(result.stdout.toString(), home);
+  if (!json) return output.replaceAll("\\", "/");
+  const parsed: unknown = forwardSlashes(JSON.parse(output));
   expect(checkDoctor(parsed, HANDSHAKE_CONTRACT)).toEqual([]);
   return parsed;
+}
+
+function forwardSlashes(value: unknown): unknown {
+  if (typeof value === "string") return value.replaceAll("\\", "/");
+  if (Array.isArray(value)) return value.map(forwardSlashes);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, forwardSlashes(entry)]),
+    );
+  }
+  return value;
+}
+
+function scrubProjectPath(text: string, project: string): string {
+  const leaf = project.split(/[\\/]/).pop() ?? project;
+  const leafRe = leaf.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const separator = "(?:\\\\\\\\|/|\\\\)";
+  return text
+    .replaceAll(project, "<project>")
+    .replaceAll(project.replaceAll("\\", "\\\\"), "<project>")
+    .replace(
+      new RegExp(`[A-Za-z]:${separator}(?:[^\\s"'\\\\/]+${separator})*${leafRe}`, "g"),
+      "<project>",
+    );
 }
 
 function ecosystem(healthy = false) {
