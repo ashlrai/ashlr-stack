@@ -62,9 +62,24 @@ test("JSON distinguishes no samples from unavailable or malformed data without l
 test("CLI uses Locus and emits a single JSON document", async () => {
   const home = await mkdtemp(join(tmpdir(), "fleet-latency-"));
   try {
-    await writeFile(join(home, "locus"), '#!/bin/sh\n[ "$1 $2 $3 $4" = "exec -- gh api" ] || exit 2\necho "[]"\n', { mode: 0o755 });
+    const stub = `const head = process.argv.slice(2, 6).join(" ");
+if (head !== "exec -- gh api") process.exit(2);
+console.log("[]");
+`;
+    if (process.platform === "win32") {
+      const js = join(home, "locus.js");
+      await writeFile(js, stub);
+      await writeFile(join(home, "locus.cmd"), `@echo off\r\n"${process.execPath}" "${js}" %*\r\n`);
+    } else {
+      await writeFile(
+        join(home, "locus"),
+        `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(join(home, "locus.js"))} "$@"\n`,
+        { mode: 0o755 },
+      );
+      await writeFile(join(home, "locus.js"), stub);
+    }
     const child = Bun.spawn([process.execPath, "run", "packages/cli/src/index.ts", "fleet-latency", "--json"], {
-      env: { HOME: home, PATH: home }, stdout: "pipe", stderr: "pipe",
+      env: { HOME: home, PATH: home, Path: home }, stdout: "pipe", stderr: "pipe",
     });
     const output = await new Response(child.stdout).text();
     expect(await child.exited).toBe(0);
