@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
-import { isAbsolute, join, resolve as resolvePath } from "node:path";
+import { statSync } from "node:fs";
+import { delimiter, resolve } from "node:path";
+import { phantomSpawnTarget, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
 import { envelope, worst } from "./doctor-envelope.ts";
 
 export const DOCTOR_REPOS = [
@@ -15,62 +16,43 @@ export const DOCTOR_REPOS = [
 const REPO_TIMEOUT_MS = 5000;
 export type GhRunner = (args: string[], signal: AbortSignal) => Promise<string>;
 
-function quoteCmdArg(arg: string): string {
-  if (arg.length === 0) return '""';
-  if (!/[\s"&|<>^%]/.test(arg)) return arg;
-  return `"${arg.replaceAll('"', '""')}"`;
-}
-
-/** Node's default `.cmd` spawn re-quotes arguments. Build the cmd line ourselves. */
-function ghInvocation(args: string[]): { file: string; args: string[]; verbatim: boolean } {
-  if (process.platform !== "win32") return { file: "gh", args, verbatim: false };
-  const pathValue = process.env.PATH ?? process.env.Path ?? "";
-  const exts = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
-    .split(";")
-    .map((ext) => ext.trim())
-    .filter((ext) => ext.length > 0)
-    .map((ext) => (ext.startsWith(".") ? ext : `.${ext}`));
-  for (const rawDir of pathValue.split(";")) {
-    if (!rawDir) continue;
-    const dir = isAbsolute(rawDir) ? rawDir : resolvePath(rawDir);
-    for (const ext of exts) {
-      const candidate = join(dir, `gh${ext}`);
+function findGh(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const names = process.platform === "win32" ? ["gh", "gh.exe", "gh.cmd", "gh.bat"] : ["gh"];
+  for (const dir of (env.PATH ?? env.Path ?? "").split(delimiter)) {
+    if (!dir) continue;
+    for (const name of names) {
+      const candidate = resolve(dir, name);
       try {
-        if (!statSync(candidate).isFile()) continue;
+        if (statSync(candidate).isFile()) return candidate;
       } catch {
-        continue;
+        // Keep looking.
       }
-      if (/\.(?:cmd|bat)$/i.test(candidate)) {
-        const comspec =
-          process.env.ComSpec ??
-          process.env.COMSPEC ??
-          (existsSync("C:\\Windows\\System32\\cmd.exe")
-            ? "C:\\Windows\\System32\\cmd.exe"
-            : "cmd.exe");
-        const line = [quoteCmdArg(candidate), ...args.map(quoteCmdArg)].join(" ");
-        return { file: comspec, args: ["/d", "/s", "/c", line], verbatim: true };
-      }
-      return { file: candidate, args, verbatim: false };
     }
   }
-  return { file: "gh", args, verbatim: false };
+  return undefined;
 }
 
 export const runGh: GhRunner = (args, signal) =>
-  new Promise((resolve, reject) => {
-    const invocation = ghInvocation(args);
+  new Promise((resolvePromise, reject) => {
+    const binary = findGh();
+    if (!binary) {
+      reject(Object.assign(new Error("gh not found"), { code: "ENOENT" }));
+      return;
+    }
+    const planned = phantomSpawnTarget(binary, args);
+    const target = windowsScriptLaunch(planned.file, planned.args) ?? planned;
     execFile(
-      invocation.file,
-      invocation.args,
+      target.file,
+      target.args,
       {
         signal,
         timeout: REPO_TIMEOUT_MS,
         maxBuffer: 1024 * 1024,
-        windowsVerbatimArguments: invocation.verbatim,
+        ...(target.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
       },
       (err, stdout) => {
         if (err) reject(err);
-        else resolve(stdout);
+        else resolvePromise(stdout);
       },
     );
   });

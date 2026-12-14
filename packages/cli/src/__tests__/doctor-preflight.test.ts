@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
+import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 
 /** `stack doctor` with the opt-in STACK_PHANTOM_PREFLIGHT, against a fake phantom. */
 
@@ -64,7 +64,7 @@ esac
       CI: "1",
       STACK_NO_UPDATE_CHECK: "1",
       STACK_NO_TELEMETRY: "1",
-      PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
+      PATH: prependPath(bin),
       ...env,
     },
     timeout: 30_000,

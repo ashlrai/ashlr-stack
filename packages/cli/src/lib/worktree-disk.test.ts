@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectWorktreeDisk, measureWorktree } from "./worktree-disk.ts";
@@ -95,9 +95,22 @@ test("does not follow symlinks and marks inaccessible directories incomplete", a
     await writeFile(join(hidden, "file"), "data");
     await symlink(dir, join(dir, "loop"));
     expect((await measureWorktree(dir)).complete).toBe(true);
-    await chmod(hidden, 0);
-    // chmod(0) does not revoke the owner's read on Windows, so the walk stays complete.
-    expect((await measureWorktree(dir)).complete).toBe(process.platform === "win32");
+    const denied = Object.assign(new Error("EACCES"), { code: "EACCES" });
+    expect(
+      (
+        await measureWorktree(dir, {
+          readdir: async (current) => {
+            if (current === hidden) throw denied;
+            return readdir(current);
+          },
+        })
+      ).complete,
+    ).toBe(false);
+    // chmod(0) revokes directory reads on POSIX. Windows keeps the owner able to read.
+    if (process.platform !== "win32") {
+      await chmod(hidden, 0);
+      expect((await measureWorktree(dir)).complete).toBe(false);
+    }
     expect(await measureWorktree(join(dir, "absent"))).toEqual({ bytes: 0, complete: false });
   } finally {
     await chmod(hidden, 0o700);

@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
+import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 
 const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 
@@ -53,7 +53,13 @@ function runRemove(cwd: string, args: string[], phantom: { removable: string[] }
     encoding: "utf8",
     cwd,
     env: {
-      PATH: [binDir(phantom), dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter),
+      PATH: prependPath(
+        binDir(phantom),
+        prependPath(
+          dirname(process.execPath),
+          process.platform === "win32" ? (process.env.PATH ?? "") : "/usr/bin:/bin",
+        ),
+      ),
       HOME: tmp("stack-remove-home-"),
       NO_COLOR: "1",
       CI: "1",

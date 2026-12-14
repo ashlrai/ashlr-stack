@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { resolvePathCommand, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
 
 const exec = promisify(execFile);
 const PACKAGE = "@ashlr/stack";
@@ -10,10 +11,13 @@ export type UpgradeRunner = (command: string, args: string[]) => Promise<string>
 // Never forward subprocess output: npm diagnostics can contain credentials.
 const run: UpgradeRunner = async (command, args) => {
   try {
-    const result = await exec(command, args, {
+    const found = resolvePathCommand(command) ?? command;
+    const launch = windowsScriptLaunch(found, args);
+    const result = await exec(launch?.file ?? found, launch?.args ?? args, {
       timeout: command === "npm" ? 120_000 : 15_000,
       maxBuffer: 1024 * 1024,
       env: { ...process.env, STACK_NO_UPDATE_CHECK: "1" },
+      ...(launch?.windowsVerbatimArguments ? { windowsVerbatimArguments: true as const } : {}),
     });
     return result.stdout.trim();
   } catch {

@@ -100,7 +100,10 @@ describe("doctor --install", () => {
       expect(r.plan.steps[0]?.detail).toContain("Node 22.15+");
       expect(r.plan.steps[1]?.outcome).toBe("planned");
     }
-    expect(installEnvelope(r).status).toBe(process.platform === "win32" ? "warn" : "fail");
+    const blocked = r.plan.steps.some(
+      (step) => step.outcome === "blocked" || step.outcome === "failed",
+    );
+    expect(installEnvelope(r).status).toBe(blocked ? "fail" : "warn");
   });
 
   test("installed and current tools are not planned; locus 0.5.0 counts as outdated", async () => {

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { statSync } from "node:fs";
+import { delimiter, resolve } from "node:path";
+import { windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
 import { type Contract, checkHandshake } from "./handshake-conformance.ts";
 import contractJson from "./handshake-contract.v1.json";
 import { INSTALL_STEP, type NextStep } from "./next-step.ts";
@@ -81,88 +82,61 @@ export function probeEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEn
   return out;
 }
 
-const WINDOWS_CMD = "C:\\Windows\\System32\\cmd.exe";
-
-/**
- * A Windows `shell: true` spawn runs `cmd.exe` even when the command is absent,
- * and that process exits 1. Resolve PATHEXT first so a missing tool stays missing,
- * and start `.cmd` / `.bat` shims through an absolute `cmd.exe` (the probe PATH
- * often contains only the fixture directory).
- */
-function quoteCmdArg(arg: string): string {
-  if (arg.length === 0) return '""';
-  if (!/[\s"&|<>^%]/.test(arg)) return arg;
-  return `"${arg.replaceAll('"', '""')}"`;
-}
-
-function windowsProbeTarget(command: string): {
-  file: string;
-  args: string[];
-  verbatim: boolean;
-} | null {
-  const env = process.env;
-  const exts = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+function commandCandidates(command: string): string[] {
+  if (process.platform !== "win32") return [command];
+  const exts = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
     .split(";")
-    .map((raw) => raw.trim())
+    .map((ext) => ext.trim())
     .filter((ext) => ext.length > 0)
     .map((ext) => (ext.startsWith(".") ? ext : `.${ext}`));
-  const pathValue = env.PATH ?? env.Path ?? "";
-  for (const rawDir of pathValue.split(";")) {
-    if (!rawDir) continue;
-    const dir = isAbsolute(rawDir) ? rawDir : resolve(rawDir);
-    for (const ext of exts) {
-      const candidate = join(dir, `${command}${ext}`);
+  return [command, ...exts.map((ext) => `${command}${ext}`)];
+}
+
+/** First PATH hit. A missing name is absent, not a shell exit code. */
+function findCommand(command: string): string | undefined {
+  for (const dir of (process.env.PATH ?? process.env.Path ?? "").split(delimiter)) {
+    if (!dir) continue;
+    for (const name of commandCandidates(command)) {
+      const candidate = resolve(dir, name);
       try {
-        if (!statSync(candidate).isFile()) continue;
+        if (statSync(candidate).isFile()) return candidate;
       } catch {
-        continue;
+        // Keep looking.
       }
-      if (/\.(?:cmd|bat)$/i.test(candidate)) {
-        const comspec =
-          env.ComSpec ?? env.COMSPEC ?? (existsSync(WINDOWS_CMD) ? WINDOWS_CMD : undefined);
-        if (!comspec) return null;
-        const line = [quoteCmdArg(candidate), "--ashlr-handshake", "--json"].join(" ");
-        return { file: comspec, args: ["/d", "/s", "/c", line], verbatim: true };
-      }
-      return { file: candidate, args: ["--ashlr-handshake", "--json"], verbatim: false };
     }
   }
-  return null;
+  return undefined;
 }
 
 export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
-  new Promise((resolve) => {
+  new Promise((resolvePromise) => {
     let stdout = "";
     let settled = false;
     const done = (r: ProbeRun) => {
       if (!settled) {
         settled = true;
-        resolve(r);
+        resolvePromise(r);
       }
     };
-    let file = command;
-    let args = ["--ashlr-handshake", "--json"];
-    let verbatim = false;
-    if (process.platform === "win32") {
-      const target = windowsProbeTarget(command);
-      if (!target) {
-        done({ kind: "missing" });
-        return;
-      }
-      file = target.file;
-      args = target.args;
-      verbatim = target.verbatim;
+    const file = findCommand(command);
+    if (!file) {
+      done({ kind: "missing" });
+      return;
     }
+    const probeArgs = ["--ashlr-handshake", "--json"];
+    const launch = windowsScriptLaunch(file, probeArgs);
+    const spawnFile = launch?.file ?? file;
+    const spawnArgs = launch?.args ?? probeArgs;
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(file, args, {
+      child = spawn(spawnFile, spawnArgs, {
         env: probeEnv(),
         stdio: ["ignore", "pipe", "ignore"],
         shell: false,
         windowsHide: true,
+        ...(launch?.windowsVerbatimArguments ? { windowsVerbatimArguments: true as const } : {}),
         timeout: timeoutMs,
         killSignal: "SIGKILL",
-        ...(verbatim ? { windowsVerbatimArguments: true as const } : {}),
       });
     } catch {
       done({ kind: "missing" });

@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
+import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 
 const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 const quote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
@@ -57,6 +57,9 @@ describe("CLI Phantom admission with an inert producer", () => {
     } = {},
   ): void {
     const known = JSON.stringify((opts.names ?? ["OPENAI_API_KEY"]).map((name) => ({ name })));
+    // exec() realpaths the spawn cwd. Git bash still reports that directory
+    // as a POSIX $PWD, so the identity is the unique temp directory name.
+    const project = basename(root);
     const list =
       opts.list === "failed"
         ? "exit 9"
@@ -64,7 +67,7 @@ describe("CLI Phantom admission with an inert producer", () => {
           ? "echo not-json"
           : opts.list === "wrongshape"
             ? "echo '[\"OPENAI_API_KEY\"]'"
-            : `case "$PWD" in *${basename(root)}/target|*${basename(root)}/target/*) echo ${quote(known)};; *) echo '[]';; esac`;
+            : `case "$PWD" in *${project}/target|*${project}/target/*|*${project}\\\\target|*${project}\\\\target\\\\*) echo ${quote(known)};; *) echo '[]';; esac`;
     const script = `#!/bin/sh
 printf '%s\\n' "$1" >> ${quote(log)}
 case "$1" in
@@ -97,7 +100,7 @@ esac
           cwd,
           stdio: ["ignore", "pipe", "pipe"],
           env: {
-            PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
+            PATH: prependPath(bin),
             HOME: join(root, "home"),
             USERPROFILE: join(root, "home"),
             STACK_REGISTRY_DIR: join(root, "registry"),

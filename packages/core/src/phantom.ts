@@ -1,6 +1,12 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { PhantomNotInstalledError, StackError } from "./errors.ts";
-import { phantomEnv, phantomSpawnTarget, resolvePhantomBinary } from "./phantom-process.ts";
+import {
+  nativeCwd,
+  phantomEnv,
+  phantomSpawnTarget,
+  resolvePhantomBinary,
+  windowsScriptLaunch,
+} from "./phantom-process.ts";
 
 /**
  * Thin wrapper around the `phantom` CLI. Stack never stores secrets locally —
@@ -47,7 +53,30 @@ export function windowsExitSignal(code: number | null): NodeJS.Signals | null {
 }
 
 let cachedInstalled: boolean | undefined;
-let spawnImpl: typeof spawn = spawn;
+
+/** Real launches dispatch shebangs. A test spawn stub sees the phantom argv unchanged. */
+function spawnPhantom(
+  file: string,
+  args: readonly string[],
+  options: Parameters<typeof spawn>[2],
+): ReturnType<typeof spawn> {
+  const launch = windowsScriptLaunch(file, args);
+  if (!launch) return spawn(file, args, options);
+  return spawn(launch.file, launch.args, {
+    ...options,
+    ...(launch.windowsVerbatimArguments ? { windowsVerbatimArguments: true as const } : {}),
+  });
+}
+
+let spawnImpl: typeof spawn = spawnPhantom as typeof spawn;
+
+/** Tests only. The parent ends the child it spawned. Call with no argument to clear. */
+let phantomKillArm: ((child: ChildProcess, args: readonly string[]) => void) | undefined;
+export function __armPhantomKill(
+  arm?: (child: ChildProcess, args: readonly string[]) => void,
+): void {
+  phantomKillArm = arm;
+}
 
 /**
  * `phantom --version` as three states. A timeout is not cached, because a slow
@@ -102,9 +131,10 @@ export async function exec(args: string[], opts: ExecOptions = {}): Promise<Phan
     // the foreground group so the TTY keeps working.
     const useGroup = hasTimeout && !opts.interactive && process.platform !== "win32";
     const target = phantomSpawnTarget(binary, args);
+    const cwd = opts.cwd === undefined ? undefined : nativeCwd(opts.cwd);
     const child = spawnImpl(target.file, target.args, {
       env,
-      cwd: opts.cwd,
+      cwd,
       stdio: opts.interactive ? "inherit" : ["pipe", "pipe", "pipe"],
       // npm and bun global installs on Windows are phantom.cmd. CreateProcess
       // cannot start those shims. Quote them through cmd.exe /e:ON /v:OFF /d /c.
@@ -113,6 +143,13 @@ export async function exec(args: string[], opts: ExecOptions = {}): Promise<Phan
       ...(target.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
       ...(useGroup ? { detached: true } : {}),
     });
+    let sentKill: NodeJS.Signals | null = null;
+    const kill = child.kill.bind(child) as ChildProcess["kill"];
+    child.kill = ((signal?: NodeJS.Signals | number) => {
+      sentKill = typeof signal === "string" ? signal : "SIGTERM";
+      return kill(signal);
+    }) as ChildProcess["kill"];
+    phantomKillArm?.(child, args);
 
     let stdout = "";
     let stderr = "";
@@ -218,8 +255,9 @@ export async function exec(args: string[], opts: ExecOptions = {}): Promise<Phan
       // Node reports a killed Git bash child as status 143, not SIGTERM.
       // A native phantom.exe that exits 143 keeps that numeric status.
       const bashLauncher = /(?:^|[\\/])bash(?:\.exe)?$/i.test(target.file);
-      const mapped = signal ?? (bashLauncher ? windowsExitSignal(code) : null);
-      settle(mapped && signal === null ? null : code, mapped);
+      const fromBash = bashLauncher ? windowsExitSignal(code) : null;
+      const mapped = signal ?? fromBash ?? (sentKill !== null && code !== 0 ? sentKill : null);
+      settle(mapped !== null && signal === null ? null : code, mapped);
     });
   });
 }
@@ -454,7 +492,7 @@ export function __resetPhantomCache(): void {
  * without a real subprocess; call with no argument to restore the real one.
  */
 export function __setPhantomSpawn(impl?: typeof spawn): void {
-  spawnImpl = impl ?? spawn;
+  spawnImpl = impl ?? (spawnPhantom as typeof spawn);
 }
 
 /**

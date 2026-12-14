@@ -192,12 +192,14 @@ test("partial and unavailable sources stay null and never leak errors, and other
 });
 
 // The Locus stand-in is a shell script. Windows PATH lookup will not run it.
-test.skipIf(process.platform === "win32")("CLI routes through Locus and `stack fleet slo --json` emits one JSON document", async () => {
-  const home = await mkdtemp(join(tmpdir(), "fleet-slo-"));
-  try {
-    await writeFile(
-      join(home, "locus"),
-      `#!/bin/sh
+test.skipIf(process.platform === "win32")(
+  "CLI routes through Locus and `stack fleet slo --json` emits one JSON document",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "fleet-slo-"));
+    try {
+      await writeFile(
+        join(home, "locus"),
+        `#!/bin/sh
 [ "$1 $2 $3 $4" = "exec -- gh api" ] || exit 2
 case "$5" in
 graphql) printf '%s\\n' '${JSON.stringify(openPulls(2, ["CONFLICTING", "MERGEABLE"]))}' ;;
@@ -205,58 +207,60 @@ graphql) printf '%s\\n' '${JSON.stringify(openPulls(2, ["CONFLICTING", "MERGEABL
 *) exit 3 ;;
 esac
 `,
-      { mode: 0o755 },
-    );
-    const cli = async (...args: string[]) => {
-      const child = Bun.spawn([process.execPath, "run", "packages/cli/src/index.ts", ...args], {
-        env: { HOME: home, PATH: home, STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0" },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [stdout, stderr] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ]);
-      expect(await child.exited).toBe(0);
-      expect(stderr).toBe("");
-      return stdout;
-    };
-    for (const argv of [
-      ["fleet", "slo", "--json"],
-      ["fleet-slo", "--json"],
-    ]) {
-      const report = JSON.parse(await cli(...argv));
-      expect(report.schemaVersion).toBe(1);
-      expect(report.targets.mergeWithinSeconds).toBe(300);
-      expect(report.repos).toHaveLength(DOCTOR_REPOS.length);
-      expect(
-        report.repos.every(
-          (r: { status: string; openPrCount: number; conflictingPrCount: number }) =>
-            r.status === "ok" && r.openPrCount === 2 && r.conflictingPrCount === 1,
-        ),
-      ).toBe(true);
+        { mode: 0o755 },
+      );
+      const cli = async (...args: string[]) => {
+        const child = Bun.spawn([process.execPath, "run", "packages/cli/src/index.ts", ...args], {
+          env: { HOME: home, PATH: home, STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0" },
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [stdout, stderr] = await Promise.all([
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ]);
+        expect(await child.exited).toBe(0);
+        expect(stderr).toBe("");
+        return stdout;
+      };
+      for (const argv of [
+        ["fleet", "slo", "--json"],
+        ["fleet-slo", "--json"],
+      ]) {
+        const report = JSON.parse(await cli(...argv));
+        expect(report.schemaVersion).toBe(1);
+        expect(report.targets.mergeWithinSeconds).toBe(300);
+        expect(report.repos).toHaveLength(DOCTOR_REPOS.length);
+        expect(
+          report.repos.every(
+            (r: { status: string; openPrCount: number; conflictingPrCount: number }) =>
+              r.status === "ok" && r.openPrCount === 2 && r.conflictingPrCount === 1,
+          ),
+        ).toBe(true);
+      }
+      const [human, sloHelp, flatHelp, fleetHelp, rootHelp, fleetJson, bash, zsh, fish] =
+        await Promise.all([
+          cli("fleet", "slo"),
+          cli("fleet", "slo", "--help"),
+          cli("fleet-slo", "--help"),
+          cli("fleet", "--help"),
+          cli("--help"),
+          cli("fleet", "--json"),
+          cli("completion", "bash"),
+          cli("completion", "zsh"),
+          cli("completion", "fish"),
+        ]);
+      expect(human).toContain("ashlrai/phantom: ok");
+      expect(sloHelp).toContain("--json");
+      expect(flatHelp).toContain("fleet-slo");
+      expect(fleetHelp).toContain("slo");
+      expect(rootHelp).toContain("fleet-slo");
+      // The parent report still runs when no subcommand is given.
+      expect(fleetJson).toContain('"schemaVersion":1');
+      for (const script of [bash, zsh, fish]) expect(script).toContain("fleet-slo");
+    } finally {
+      await rm(home, { recursive: true, force: true });
     }
-    const [human, sloHelp, flatHelp, fleetHelp, rootHelp, fleetJson, bash, zsh, fish] =
-      await Promise.all([
-        cli("fleet", "slo"),
-        cli("fleet", "slo", "--help"),
-        cli("fleet-slo", "--help"),
-        cli("fleet", "--help"),
-        cli("--help"),
-        cli("fleet", "--json"),
-        cli("completion", "bash"),
-        cli("completion", "zsh"),
-        cli("completion", "fish"),
-      ]);
-    expect(human).toContain("ashlrai/phantom: ok");
-    expect(sloHelp).toContain("--json");
-    expect(flatHelp).toContain("fleet-slo");
-    expect(fleetHelp).toContain("slo");
-    expect(rootHelp).toContain("fleet-slo");
-    // The parent report still runs when no subcommand is given.
-    expect(fleetJson).toContain('"schemaVersion":1');
-    for (const script of [bash, zsh, fish]) expect(script).toContain("fleet-slo");
-  } finally {
-    await rm(home, { recursive: true, force: true });
-  }
-}, 20000);
+  },
+  20000,
+);

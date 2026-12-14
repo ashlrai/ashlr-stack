@@ -10,6 +10,7 @@ const PATH_MODULES = new Set([
   "packages/cli/src/commands/open.ts",
   "packages/cli/src/lib/doctor-fix.ts",
   "packages/cli/src/lib/doctor-install.ts",
+  "packages/cli/src/lib/fleet-gc.ts",
   "packages/mcp/src/cwd.ts",
   "packages/mcp/src/stack-bin.ts",
 ]);

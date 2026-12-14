@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { verificationHintFor, webhookStubFor, wirePhantomForRecipe } from "../ai/phantom-wire.ts";
 import { type Recipe, readRecipe, writeRecipe } from "../ai/recipe.ts";
@@ -2819,7 +2819,7 @@ describe("ai/phantom-wire", () => {
       `#!/bin/sh
 case "$1" in --version) echo "phantom 0.0.0"; exit 0;; esac
 for a in "$@"; do printf '%s\\0' "$a" >> "${argvLog}"; done
-printf '%s' "$(pwd -P)" > "${cwdLog}"
+if command -v pwd >/dev/null && pwd -W >/dev/null 2>&1; then printf '%s' "$(pwd -W)"; else printf '%s' "$(pwd -P)"; fi > "${cwdLog}"
 echo "[]"
 `,
     );
@@ -5684,22 +5684,32 @@ echo "[]"
     expect(harness.callsTo("add")).toEqual([]);
   });
 
-  it.skipIf(process.platform === "win32")(
-    "returns stub paths with a backslash-containing cwd preserved exactly",
-    async () => {
-      // A literal backslash is a legal POSIX filename character; resolve() must
-      // not strip or escape it in the stub path handed back to the caller.
-      const projectDir = join(harness.dir, "proj\\dir");
-      mkdirSync(projectDir);
+  it("returns stub paths with a backslash-containing cwd preserved exactly", async () => {
+    // A literal backslash is a legal POSIX filename, so the stub path keeps
+    // that byte. On Windows a backslash is a separator, so the same contract
+    // is a cwd with spaces and mixed separators, preserved byte for byte.
+    const projectDir =
+      process.platform === "win32"
+        ? join(harness.dir, "proj dir").replace(/\\([^\\]+)$/, "/$1")
+        : join(harness.dir, "proj\\dir");
+    mkdirSync(process.platform === "win32" ? resolve(projectDir) : projectDir);
 
-      const result = await wirePhantomForRecipe(STRIPE_RECIPE, { cwd: projectDir });
-      expect(result.webhooks).toEqual([join(projectDir, ".stack/webhooks/stripe.ts")]);
+    const result = await wirePhantomForRecipe(STRIPE_RECIPE, { cwd: projectDir });
+    const expected =
+      process.platform === "win32"
+        ? resolve(projectDir, ".stack", "webhooks", "stripe.ts")
+        : join(projectDir, ".stack/webhooks/stripe.ts");
+    expect(result.webhooks).toEqual([expected]);
+    if (process.platform === "win32") {
+      expect(result.webhooks[0]).toContain("proj dir");
+      expect(result.webhooks[0]).toBe(expected);
+    } else {
       expect(result.webhooks[0]).toContain("\\");
-      expect(readFileSync(result.webhooks[0]!, "utf-8")).toContain("stripe-signature");
-      expect(result.missing).toContain("stripe:STRIPE_SECRET_KEY");
-      expect(harness.callsTo("add")).toEqual([]);
-    },
-  );
+    }
+    expect(readFileSync(result.webhooks[0]!, "utf-8")).toContain("stripe-signature");
+    expect(result.missing).toContain("stripe:STRIPE_SECRET_KEY");
+    expect(harness.callsTo("add")).toEqual([]);
+  });
 });
 
 describe("webhookStubFor — placeholder inside parentheses", () => {

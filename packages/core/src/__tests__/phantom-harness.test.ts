@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   PhantomTimeoutError,
+  __armPhantomKill,
   __resetPhantomCache,
   addSecret,
   assertProjectInitialized,
@@ -26,6 +27,7 @@ describe("phantom wrapper against the fake harness", () => {
   });
 
   afterEach(() => {
+    __armPhantomKill();
     h.cleanup();
   });
 
@@ -112,11 +114,18 @@ describe("phantom wrapper against the fake harness", () => {
     const original = readFileSync(bin, "utf8");
     writeFileSync(
       bin,
-      `#!/bin/sh\ncase "$1" in --version) echo fixture;; *) ${process.platform === "win32" ? "exit 143" : "kill -TERM $$"};; esac\n`,
+      '#!/bin/sh\ncase "$1" in --version) echo fixture;; *) while :; do :; done;; esac\n',
     );
+    // The parent kills the child it spawned. A shell `kill -TERM $$` does not
+    // surface as SIGTERM when Git bash is the process Node started.
+    __armPhantomKill((child, args) => {
+      if (args[0] === "--version") return;
+      setImmediate(() => child.kill("SIGTERM"));
+    });
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
       code: "PHANTOM_EXEC_FAILED",
     });
+    __armPhantomKill();
     writeFileSync(h.vaultPath, JSON.stringify({ NEW_KEY: "foreign" }));
     writeFileSync(bin, original);
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
@@ -129,13 +138,14 @@ describe("phantom wrapper against the fake harness", () => {
     await addSecret("NEW_KEY", "same");
     const bin = join(h.dir, "phantom");
     const original = readFileSync(bin, "utf8");
-    writeFileSync(
-      bin,
-      `#!/bin/sh\n${process.platform === "win32" ? "exit 143" : "kill -TERM $$"}\n`,
-    );
+    writeFileSync(bin, "#!/bin/sh\nwhile :; do :; done\n");
+    __armPhantomKill((child) => {
+      setImmediate(() => child.kill("SIGTERM"));
+    });
     const result = await exec(["remove", "NEW_KEY"], { allowFailure: true });
     expect(result).toMatchObject({ code: 1, signal: "SIGTERM", completion: "signal" });
     expect(await removeSecret("NEW_KEY")).toBe(false);
+    __armPhantomKill();
     writeFileSync(bin, original);
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
       code: "PHANTOM_SECRET_EXISTS",
@@ -147,14 +157,16 @@ describe("phantom wrapper against the fake harness", () => {
     await addSecret("NEW_KEY", "same");
     const bin = join(h.dir, "phantom");
     const original = readFileSync(bin, "utf8");
-    writeFileSync(
-      bin,
-      `#!/bin/sh\necho 'already protected' >&2\n${process.platform === "win32" ? "exit 143" : "kill -TERM $$"}\n`,
-    );
+    writeFileSync(bin, "#!/bin/sh\necho 'already protected' >&2\nwhile :; do :; done\n");
+    __armPhantomKill((child, args) => {
+      if (args[0] === "--version") return;
+      setImmediate(() => child.kill("SIGTERM"));
+    });
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
       code: "PHANTOM_EXEC_FAILED",
       message: "Phantom add did not complete; secret storage is unconfirmed.",
     });
+    __armPhantomKill();
     writeFileSync(bin, original);
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
       code: "PHANTOM_SECRET_EXISTS",

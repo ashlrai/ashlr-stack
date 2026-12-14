@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
+import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 import { buildStatusReport } from "../commands/status.ts";
 
 const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
@@ -95,7 +95,13 @@ function runStatus(cwd: string, args: string[], vault: VaultMode | false) {
     encoding: "utf8",
     cwd,
     env: {
-      PATH: [binDir(vault), dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter),
+      PATH: prependPath(
+        binDir(vault),
+        prependPath(
+          dirname(process.execPath),
+          process.platform === "win32" ? (process.env.PATH ?? "") : "/usr/bin:/bin",
+        ),
+      ),
       HOME: home,
       NO_COLOR: "1",
       CI: "1",

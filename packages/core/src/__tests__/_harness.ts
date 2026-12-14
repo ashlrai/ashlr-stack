@@ -40,6 +40,10 @@ export function writeShimmedExecutable(
   return binPath;
 }
 
+export function prependPath(dir: string, base = process.env.PATH ?? ""): string {
+  return base.length > 0 ? `${dir}${delimiter}${base}` : dir;
+}
+
 function gitBash(): string {
   const fromEnv = process.env.ProgramFiles
     ? join(process.env.ProgramFiles, "Git", "bin", "bash.exe")

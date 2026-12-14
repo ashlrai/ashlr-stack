@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyConfig, readConfig, writeConfig } from "../config.ts";
-import { addSecret } from "../phantom.ts";
+import { __armPhantomKill, addSecret } from "../phantom.ts";
 import { addService } from "../pipeline.ts";
 import type { Provider } from "../providers/_base.ts";
 import { providers } from "../providers/index.ts";
@@ -44,6 +44,7 @@ describe("project metadata before provider contact", () => {
   });
 
   afterEach(() => {
+    __armPhantomKill();
     Reflect.deleteProperty(providers, "preflightfixture");
     h.cleanup();
     rmSync(cwd, { recursive: true, force: true });
@@ -83,14 +84,20 @@ describe("project metadata before provider contact", () => {
   test("signal-terminated storage never commits pipeline configuration", async () => {
     writeFileSync(
       join(h.dir, "phantom"),
-      `#!/bin/sh
-case "$1" in
- --version) echo fixture;;
- status) echo '{"schema_version":1,"inspection":"metadata-only","initialized":true}';;
- *) ${process.platform === "win32" ? "exit 143" : "kill -TERM $$"};;
-esac
-`,
+      [
+        "#!/bin/sh",
+        'case "$1" in',
+        "--version) echo fixture;;",
+        'status) echo \'{"schema_version":1,"inspection":"metadata-only","initialized":true}\';;',
+        "*) while :; do :; done;;",
+        "esac",
+        "",
+      ].join("\n"),
     );
+    __armPhantomKill((child, args) => {
+      if (args[0] === "--version" || args[0] === "status") return;
+      setImmediate(() => child.kill("SIGTERM"));
+    });
     await expect(addService({ providerName: "preflightfixture", cwd })).rejects.toMatchObject({
       code: "ADD_SERVICE_ROLLED_BACK",
     });
@@ -102,13 +109,19 @@ esac
     await addSecret("NEW_KEY", "synthetic", cwd);
     writeFileSync(
       join(h.dir, "phantom"),
-      `#!/bin/sh
-case "$1" in
- status) echo '{"schema_version":1,"inspection":"metadata-only","initialized":true}';;
- *) echo 'already protected' >&2; ${process.platform === "win32" ? "exit 143" : "kill -TERM $$"};;
-esac
-`,
+      [
+        "#!/bin/sh",
+        'case "$1" in',
+        'status) echo \'{"schema_version":1,"inspection":"metadata-only","initialized":true}\';;',
+        "*) echo 'already protected' >&2; while :; do :; done;;",
+        "esac",
+        "",
+      ].join("\n"),
     );
+    __armPhantomKill((child, args) => {
+      if (args[0] === "--version" || args[0] === "status") return;
+      setImmediate(() => child.kill("SIGTERM"));
+    });
     await expect(addService({ providerName: "preflightfixture", cwd })).rejects.toMatchObject({
       code: "ADD_SERVICE_ROLLED_BACK",
     });

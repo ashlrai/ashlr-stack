@@ -190,7 +190,12 @@ async function runProc(
   try {
     let file = bin;
     let argv = args;
-    if (
+    // CreateProcess will not run a script. A .cjs stand-in uses the current
+    // runtime. A shebang uses Git bash when that binary is installed.
+    if (process.platform === "win32" && /\.[cm]?js$/i.test(bin)) {
+      file = process.execPath;
+      argv = [bin, ...args];
+    } else if (
       process.platform === "win32" &&
       isShebang(bin) &&
       existsSync("C:\\Program Files\\Git\\bin\\bash.exe")
@@ -621,10 +626,13 @@ function heldJob(state: FleetState, job: string, lineText: string, repoName: str
 
 /** True when any lsof "n" record is the path itself or sits underneath it. */
 function lsofHolds(lsofText: string, path: string): boolean {
+  // lsof records use the host separator. Compare both as forward slashes.
+  const text = lsofText.replaceAll("\\", "/");
+  const normalized = path.replaceAll("\\", "/");
   return (
-    lsofText.includes(`n${path}/`) ||
-    lsofText.includes(`n${path}\n`) ||
-    lsofText.endsWith(`n${path}`)
+    text.includes(`n${normalized}/`) ||
+    text.includes(`n${normalized}\n`) ||
+    text.endsWith(`n${normalized}`)
   );
 }
 
