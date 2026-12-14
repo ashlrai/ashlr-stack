@@ -8,7 +8,8 @@ test("compile targets and the documented install path come from the OS", () => {
   expect(compileTarget("win32", "x64")).toBe("bun-windows-x64");
   expect(compileTarget("linux", "mips")).toBe("");
   expect(commitInstallPath("linux", "/home/runner")).toBe("/home/runner/.ashlr/bin/stack");
-  expect(commitInstallPath("win32", "C:\\Users\\runner")).toMatch(/stack\.exe$/);
+  expect(commitInstallPath("darwin", "/Users/runner")).toBe("/Users/runner/.ashlr/bin/stack");
+  expect(commitInstallPath("win32", "C:\\Users\\runner")).toBe("C:\\Users\\runner\\.local\\bin\\stack.exe");
   expect(releaseAsset("win32", "x64")).toBe("stack-windows-x64.exe");
   expect(releaseAsset("linux", "x64")).toBe("stack-linux-x64");
   expect(parseSha256Line("")).toBe("");
