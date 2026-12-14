@@ -85,7 +85,7 @@ Build, test and run instructions for agents are in [STACK.md](./STACK.md#agent-q
 
 ## Red main
 
-When CI Gate fails on a push to `main`, `.github/workflows/autorevert.yml` opens a revert pull request (`revert/<sha>`) with the repository `GITHUB_TOKEN` and queues it through the normal merge queue. CI Gate has to pass on that pull request, including the queue run, before it merges. Re-land the change as a new fix pull request. The workflow does not revert its own revert, and it does not open a second pull request while `revert/<sha>` is still open. A red daily full suite still files a FIX-MAIN issue and is not reverted. After this workflow is on `main`, `gh workflow run autorevert.yml --repo ashlrai/ashlr-stack -f selftest=true` runs the same steps with an empty commit on `revert/selftest-<run_id>`.
+When CI Gate fails on a push to `main`, `.github/workflows/autorevert.yml` opens a revert pull request (`revert/<sha>`) with the repository `GITHUB_TOKEN` and enables auto-merge. GitHub holds the checks of a bot-opened pull request as `action_required`, so the workflow approves them, waits for the required checks, and calls `enqueuePullRequest` if auto-merge has not queued it. CI Gate has to pass on that pull request, including the queue run, before it merges. Re-land the change as a new fix pull request. The workflow does not revert its own revert, and it does not open a second pull request while `revert/<sha>` is still open. A red daily full suite still files a FIX-MAIN issue and is not reverted. After this workflow is on `main`, `gh workflow run autorevert.yml --repo ashlrai/ashlr-stack -f selftest=true` runs the same steps with an empty commit on `revert/selftest-<run_id>`.
 
 ## Docs freshness
 

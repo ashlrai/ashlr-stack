@@ -2,14 +2,18 @@
 // Open a revert pull request when CI Gate fails on a push to main.
 //
 // The repository GITHUB_TOKEN pushes the branch and opens the pull request.
-// That token does not start pull-request workflows on its own, so this script
-// dispatches ci.yml on the new branch. CI Gate already runs on that event and
-// keeps the check name the ruleset requires. Auto-merge then enters the
-// merge queue; the queue starts its own run.
+// GitHub holds the pull_request runs of a pull request opened with that token
+// as action_required, so this script then settles it: enable auto-merge
+// (the first attempt), approve every pending run on the head sha, wait for
+// the required checks, and, if auto-merge has not put the pull request in the
+// merge queue, call enqueuePullRequest with the same token and log the
+// response. Runs started by workflow_dispatch do not count toward a pull
+// request, so none is started.
 //
 // A selftest mode does the same steps with an empty commit on
 // revert/selftest-<run_id> and does not revert main.
 //
+
 // Usage: node scripts/autorevert.mjs run
 //
 // Env:
@@ -20,6 +24,7 @@
 //   RUN_ID          numeric run id used for the selftest branch
 //   RUN_URL         link to this run, used in the selftest body
 //   AUTOREVERT_DELAYS   seconds between CI Gate polls
+//   AUTOREVERT_SETTLE_DELAYS   seconds before each approve and enqueue poll
 //   GH_BIN GIT_BIN  executables (tests point these at stubs)
 //   GITHUB_ACTIONS  must be "true" (tests set it; a laptop shell cannot push)
 
@@ -75,9 +80,9 @@ export function isBotRevertMessage(message) {
   return text.split("\n").some((line) => line.trim() === BOT_MARKER);
 }
 
-export function parseDelays(value) {
+export function parseDelays(value, max = 40) {
   const parts = String(value ?? "").trim().split(/[\s,]+/).filter(Boolean);
-  if (parts.length === 0 || parts.length > 40) throw new Error("delay list must have 1 to 40 entries");
+  if (parts.length === 0 || parts.length > max) throw new Error("delay list must have 1 to " + max + " entries");
   return parts.map((part) => {
     if (!/^\d+$/.test(part)) throw new Error("delay must be whole seconds");
     const seconds = Number(part);
@@ -167,9 +172,9 @@ export function selftestBody({ runId, runUrl }) {
   return [
     `Empty-commit proof for \`${branch}\`.`,
     "",
-    link ? `Dispatching run: ${link}` : "Dispatching run: (no run url)",
+    link ? `Run: ${link}` : "Run: (no run url)",
     "",
-    "This does not revert main. It checks that CI Gate attaches to a branch created with the repository token and that auto-merge can enter the queue.",
+    "This does not revert main. It checks that a pull request opened with the repository token gets its checks approved, runs CI Gate, and enters the merge queue.",
   ].join("\n");
 }
 
@@ -225,12 +230,71 @@ function assertSafeGh(args) {
   }
 }
 
+export const DEFAULT_SETTLE_DELAYS =
+  "0 10 10 10 10 10 15 15 15 15 15 15 30 30 30 30 30 30 30 30 " + Array(30).fill("60").join(" ");
+const MAX_ENQUEUE_TRIES = 8;
+
+const PULL_QUERY =
+  "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id state merged headRefOid mergeStateStatus isInMergeQueue mergeQueueEntry{state position}}}}";
+const ENQUEUE_MUTATION =
+  "mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){mergeQueueEntry{id state position}}}";
+
+export function pullStateArgs(number, repo) {
+  if (!Number.isInteger(number) || number < 1) throw new Error("pull number must be positive");
+  const [owner, name] = assertRepo(repo).split("/");
+  return ["api", "graphql", "--raw-field", "query=" + PULL_QUERY, "--raw-field", "owner=" + owner, "--raw-field", "name=" + name, "--field", "number=" + number];
+}
+
+export function enqueueArgs(pullId) {
+  if (!/^[A-Za-z0-9_=-]+$/.test(pullId ?? "")) throw new Error("pull request node id missing");
+  return ["api", "graphql", "--raw-field", "query=" + ENQUEUE_MUTATION, "--raw-field", "id=" + pullId];
+}
+
+export function headRunsArgs(repo, headSha) {
+  return ["api", "repos/" + assertRepo(repo) + "/actions/runs?head_sha=" + assertSha(headSha) + "&per_page=100"];
+}
+
+export function approveRunArgs(repo, runId) {
+  if (!Number.isInteger(runId) || runId < 1) throw new Error("run id must be a positive integer");
+  return ["api", "-X", "POST", "repos/" + assertRepo(repo) + "/actions/runs/" + runId + "/approve"];
+}
+
+/** Run ids on headSha that wait for approval: action_required, or status waiting. */
+export function runsNeedingApproval(payload, headSha) {
+  const rows = Array.isArray(payload) ? payload : payload?.workflow_runs;
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter(
+      (run) =>
+        run?.head_sha === headSha &&
+        Number.isInteger(run?.id) &&
+        (run.status === "waiting" || run.conclusion === "action_required"),
+    )
+    .map((run) => run.id);
+}
+
+/**
+ * One settle step from the GraphQL pull request: done (merged or queued),
+ * stop (closed or conflicting), enqueue (nothing left to wait for), or wait.
+ * UNSTABLE is a pull request whose only red checks are not required.
+ */
+export function settleDecision(pull) {
+  if (!pull) return { action: "wait", reason: "pull request not readable" };
+  if (pull.merged === true || pull.state === "MERGED") return { action: "done", reason: "merged" };
+  if (pull.state === "CLOSED") return { action: "stop", reason: "closed" };
+  if (pull.isInMergeQueue === true) return { action: "done", reason: "in-merge-queue" };
+  if (pull.mergeStateStatus === "DIRTY") return { action: "stop", reason: "conflicts" };
+  if (["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(pull.mergeStateStatus)) {
+    return { action: "enqueue", reason: "checks-green" };
+  }
+  return { action: "wait", reason: String(pull.mergeStateStatus ?? "unknown").toLowerCase() };
+}
+
 export function ghCommandList({ repo, branch, title, body, number }) {
   if (!Number.isInteger(number) || number < 1) throw new Error("pull number must be positive");
   const safeRepo = assertRepo(repo);
   const safeBranch = assertRevertRef(branch);
   const create = ["pr", "create", "--repo", safeRepo, "--base", "main", "--head", safeBranch, "--title", title, "--body", body];
-  const dispatch = ["workflow", "run", CI_WORKFLOW, "--repo", safeRepo, "--ref", safeBranch];
   const merge = [
     "pr", "merge", String(number),
     "--repo", safeRepo,
@@ -239,8 +303,8 @@ export function ghCommandList({ repo, branch, title, body, number }) {
     "--subject", title,
     "--body", body,
   ];
-  for (const command of [create, dispatch, merge]) assertSafeGh(command);
-  return { create, dispatch, merge };
+  for (const command of [create, merge]) assertSafeGh(command);
+  return { create, merge };
 }
 
 function spawn(bin, args, cwd, token) {
@@ -348,9 +412,12 @@ function publish(cfg, branch, title, body) {
   ).stdout.trim();
   const number = pullNumberFromUrl(created, cfg.repo);
   const commands = ghCommandList({ repo: cfg.repo, branch, title, body, number });
-  must(gh(cfg, commands.dispatch), "gh workflow run", cfg.token);
-  must(gh(cfg, commands.merge), "gh pr merge", cfg.token);
-  console.log(`opened ${created} on ${branch} and enabled auto-merge`);
+  const merge = gh(cfg, commands.merge);
+  if (merge.status === 0) console.log("opened " + created + " on " + branch + " and enabled auto-merge");
+  else {
+    const detail = redact((merge.stderr || merge.stdout || "").trim().slice(0, 300), cfg.token);
+    console.log("opened " + created + " on " + branch + "; auto-merge not enabled: " + detail);
+  }
   return { number, url: created.split("\n").pop() };
 }
 
@@ -372,6 +439,63 @@ function commentOnOriginal(cfg, createdNumber, revertUrl, runUrl) {
   }
 }
 
+/**
+ * A pull request opened with GITHUB_TOKEN gets its pull_request runs held as
+ * action_required. Approve them, wait for the required checks, and if
+ * auto-merge has not queued the pull request, call enqueuePullRequest.
+ */
+function settle(cfg, number) {
+  let enqueues = 0;
+  let last = "no poll";
+  for (const delay of cfg.settleDelays) {
+    if (delay > 0) sleepSync(delay);
+    let pull = null;
+    try {
+      pull = ghJson(cfg, pullStateArgs(number, cfg.repo))?.data?.repository?.pullRequest ?? null;
+    } catch (error) {
+      console.log("pull request read failed: " + error.message);
+    }
+    const decision = settleDecision(pull);
+    last = decision.reason;
+    if (decision.action === "done") {
+      console.log("settled: pull " + number + " " + decision.reason);
+      return { ok: true, result: decision.reason, enqueues };
+    }
+    if (decision.action === "stop") {
+      console.log("stopped: pull " + number + " " + decision.reason);
+      return { ok: false, result: decision.reason, enqueues };
+    }
+    if (SHA_RE.test(pull?.headRefOid ?? "")) {
+      let pending = [];
+      try {
+        pending = runsNeedingApproval(ghJson(cfg, headRunsArgs(cfg.repo, pull.headRefOid)), pull.headRefOid);
+      } catch (error) {
+        console.log("run list failed: " + error.message);
+      }
+      for (const id of pending) {
+        const approved = gh(cfg, approveRunArgs(cfg.repo, id));
+        const detail = redact((approved.stderr || approved.stdout || "").trim().slice(0, 300), cfg.token);
+        console.log(approved.status === 0 ? "approved run " + id : "approve run " + id + " failed: " + detail);
+      }
+    }
+    if (decision.action === "enqueue" && enqueues < MAX_ENQUEUE_TRIES) {
+      enqueues += 1;
+      const queued = gh(cfg, enqueueArgs(pull.id));
+      const text = redact((queued.status === 0 ? queued.stdout : queued.stderr || queued.stdout || "").trim().slice(0, 1000), cfg.token);
+      console.log("enqueuePullRequest " + (queued.status === 0 ? "response: " : "failed: ") + text);
+    }
+  }
+  console.log("timeout: pull " + number + " not queued, last state " + last);
+  return { ok: false, result: "timeout", enqueues };
+}
+
+function settleExit(cfg, number) {
+  const settled = settle(cfg, number);
+  if (settled.ok) return 0;
+  console.error("::error::revert pull request " + number + " did not reach the merge queue: " + settled.result);
+  return 1;
+}
+
 function performRevert(cfg, runUrl, leaked) {
   const branch = revertBranch(cfg.sha);
   const title = revertTitle(cfg.sha);
@@ -386,7 +510,7 @@ function performRevert(cfg, runUrl, leaked) {
   if (!isBotRevertMessage(message)) throw new Error("revert commit is missing the bot marker");
   const published = publish(cfg, branch, title, body);
   commentOnOriginal(cfg, published.number, published.url, runUrl);
-  return 0;
+  return settleExit(cfg, published.number);
 }
 
 function performSelftest(cfg) {
@@ -398,8 +522,8 @@ function performSelftest(cfg) {
   must(git(cfg, ["commit", "--allow-empty", "-m", SELFTEST_SUBJECT]), "git commit", cfg.token);
   const subject = gitText(cfg, ["log", "-1", "--format=%s"]);
   if (subject !== SELFTEST_SUBJECT) throw new Error("selftest subject drifted");
-  publish(cfg, branch, title, body);
-  return 0;
+  const published = publish(cfg, branch, title, body);
+  return settleExit(cfg, published.number);
 }
 
 function waitForFailure(cfg) {
@@ -434,6 +558,7 @@ export function configFromEnv(env) {
     runId: mode === "selftest" ? String(env.RUN_ID || env.GITHUB_RUN_ID || "") : "",
     runUrl: env.RUN_URL || "",
     delays: parseDelays(env.AUTOREVERT_DELAYS || DEFAULT_DELAYS),
+    settleDelays: parseDelays(env.AUTOREVERT_SETTLE_DELAYS || DEFAULT_SETTLE_DELAYS, 80),
     ghBin: env.GH_BIN || "gh",
     gitBin: env.GIT_BIN || "git",
     cwd: env.AUTOREVERT_CWD || process.cwd(),
