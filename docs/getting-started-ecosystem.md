@@ -24,20 +24,20 @@ This guide sets up the tools side by side. Phantom (`phm`), Locus (`locus`), Sta
 
 | Tool | Published | Reviewed source | Check |
 |---|---|---|---|
-| Phantom `@ashlr/phantom` | 3.29.15 | 3.29.15 | `npm view @ashlr/phantom version` |
-| Locus `locus-cli` | 0.5.0 | 0.5.1 | `npm view locus-cli version` |
+| Phantom `@ashlr/phantom` | 4.0.0 | 4.0.0 | `npm view @ashlr/phantom version` |
+| Locus `locus-cli` | 0.7.2 | 0.7.2 | `npm view locus-cli version` |
 | Stack `@ashlr/stack` | 0.3.14 | <!-- fresh:begin version-pin -->0.3.15<!-- fresh:end --> | `npm view @ashlr/stack version` |
 | Stack MCP `ashlr-stack-mcp` | 0.3.14 | <!-- fresh:begin version-pin -->0.3.15<!-- fresh:end --> | `npm view ashlr-stack-mcp version` |
 
 The Stack publication rows were last checked against the npm registry on December 14, 2026 (0.3.14, each package declaring Node.js 20 or newer); the deeper archive, provenance and consumer verification below covers 0.3.6. The other tool rows and walkthrough observations remain historical; check their current registry versions and installed help before setup.
 
-The Phantom observations below are from the October 25 run: `phm fleet receipt` (the published 3.29.15 answered `unknown fleet subcommand: receipt`) and `--ashlr-handshake` on `phm` were not in that build. The locus 0.5.0 npm build has a known `locus --version` loop; see the locus README. To try the newer features, build from source as shown below.
+Registry check, December 14, 2026: npm serves `@ashlr/phantom` 4.0.0 (Node.js 22.15 or newer) and `locus-cli` 0.7.2. In a clean install, `phm --version` printed 4.0.0 and `phm --ashlr-handshake` answered with version 4.0.0. The locus walkthrough below is from the October 25 run on source 0.5.1; check `locus --help` on your installed version.
 
 ## 1. Phantom
 
 ```bash
 npm install -g @ashlr/phantom   # Node.js 22.15+ and Git
-phm --version                   # 3.29.15
+phm --version                   # 4.0.0
 phm doctor                      # pass / warn / fail table; a fresh install shows warnings and suggests `ashlr onboard`
 phm help                        # topics; `phm help <topic>` for one table
 ```
