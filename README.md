@@ -57,7 +57,7 @@ irm https://stack.ashlr.ai/install.ps1 | iex
 
 Agents: read [llms.txt](https://stack.ashlr.ai/llms.txt) (short index) and [llms-full.txt](https://stack.ashlr.ai/llms-full.txt) (full reference). In this repo those files are [packages/site/public/llms.txt](packages/site/public/llms.txt) and [packages/site/public/llms-full.txt](packages/site/public/llms-full.txt).
 
-These four commands are read-only. They need no account and no API key. They print JSON and write nothing. Node.js 20 or newer is what the published 0.3.10 packages declare. More copy-paste blocks: [docs/examples.md](docs/examples.md).
+These four commands are read-only. They need no account and no API key. They print JSON and write nothing. Node.js 20 or newer is what the published 0.3.14 packages declare. More copy-paste blocks: [docs/examples.md](docs/examples.md).
 
 ```bash
 npx -y -p @ashlr/stack stack providers --json
@@ -146,7 +146,7 @@ The npm command in [Get started](#get-started) installs the CLI. To also install
 
 npm / bun registry:
 
-> Verified December 7, 2026: npm serves 0.3.10 for all three Stack packages, each declaring Node.js 20 or newer, and the [v0.3.10 GitHub release](https://github.com/ashlrai/ashlr-stack/releases/tag/v0.3.10) provides macOS/Linux arm64/x64 binaries and checksum sidecars. Check `npm view @ashlr/stack-core version`, `npm view @ashlr/stack version` and `npm view ashlr-stack-mcp version` for current versions. This checkout declares the source version shown above; a source version alone does not establish publication. Source development uses Bun.
+> Verified December 14, 2026: npm serves 0.3.14 for all three Stack packages, each declaring Node.js 20 or newer, and the [v0.3.14 GitHub release](https://github.com/ashlrai/ashlr-stack/releases/tag/v0.3.14) provides macOS and Linux arm64 and x64 binaries, a Windows x64 binary, and a checksum sidecar for each. Check `npm view @ashlr/stack-core version`, `npm view @ashlr/stack version` and `npm view ashlr-stack-mcp version` for current versions. This checkout declares the source version shown above; a source version alone does not establish publication. Source development uses Bun.
 
 The `0.1.0` version in the root `package.json` is for the private monorepo workspace. The published packages declare their versions in the manifests under `packages/cli`, `packages/core`, and `packages/mcp`.
 
