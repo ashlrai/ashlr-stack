@@ -1,4 +1,8 @@
 import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import {
   compileTarget,
   commitInstallPath,
@@ -45,19 +49,53 @@ test("the first failing test and the first typecheck error keep file and line", 
   });
 });
 
-test("release smoke skips when the latest release has neither the binary nor its checksum", () => {
-  const asset = "stack-windows-x64.exe";
-  const listing = parseLatestReleaseListing(
-    0,
-    JSON.stringify({
-      assets: [{ name: "stack-linux-x64" }, { name: "stack-linux-x64.sha256" }],
-    }),
-  );
-  const plan = releaseListingPlan(listing, asset);
+function assetListing(names: string[]) {
+  return parseLatestReleaseListing(0, JSON.stringify({ assets: names.map((name) => ({ name })) }));
+}
+
+function companionNames() {
+  const names: string[] = [];
+  for (const platform of ["linux", "darwin"]) {
+    for (const arch of ["x64", "arm64"]) {
+      const name = releaseAsset(platform, arch);
+      names.push(name, `${name}.sha256`);
+    }
+  }
+  return names;
+}
+
+test("release smoke skips only the Windows bootstrap when every other platform asset is published", () => {
+  const asset = releaseAsset("win32", "x64");
+  const plan = releaseListingPlan(assetListing(companionNames()), asset);
   expect(plan.action).toBe("skip");
   expect(plan.message).toContain("::notice::");
   expect(plan.message).toContain("predates this platform's asset");
   expect(plan.message).toContain(asset);
+});
+
+test("release smoke fails closed on an empty asset list", () => {
+  expect(releaseListingPlan(assetListing([]), releaseAsset("win32", "x64")).action).toBe("fail");
+  expect(releaseListingPlan(assetListing([]), releaseAsset("linux", "x64")).action).toBe("fail");
+});
+
+test("release smoke fails when the linux or mac asset itself is absent", () => {
+  const names = companionNames().filter((name) => !name.startsWith("stack-linux-x64"));
+  expect(releaseListingPlan(assetListing(names), releaseAsset("linux", "x64")).action).toBe("fail");
+  const macNames = companionNames().filter((name) => !name.startsWith("stack-darwin-arm64"));
+  expect(releaseListingPlan(assetListing(macNames), releaseAsset("darwin", "arm64")).action).toBe("fail");
+});
+
+test("release smoke fails the Windows bootstrap when one linux or darwin asset is missing", () => {
+  const names = companionNames().filter((name) => name !== "stack-linux-arm64" && name !== "stack-linux-arm64.sha256");
+  const plan = releaseListingPlan(assetListing(names), releaseAsset("win32", "x64"));
+  expect(plan.action).toBe("fail");
+  expect(plan.message).not.toContain("::notice::");
+});
+
+test("release smoke fails a case-mismatched Windows asset instead of skipping", () => {
+  const names = [...companionNames(), "Stack-Windows-X64.exe"];
+  const plan = releaseListingPlan(assetListing(names), releaseAsset("win32", "x64"));
+  expect(plan.action).toBe("fail");
 });
 
 test("release smoke fails when the binary is published without its checksum", () => {
@@ -101,6 +139,35 @@ test("release smoke keeps verifying when the checksum is published", () => {
   );
   expect(releaseListingPlan(both, asset).action).toBe("verify");
   expect(releaseListingPlan(checksumOnly, asset).action).toBe("verify");
+});
+
+// The stub is a curl executable. Windows resolves curl.exe, so this process check runs on Unix.
+test.skipIf(process.platform === "win32")("a release smoke refusal exits nonzero", () => {
+  const dir = mkdtempSync(join(tmpdir(), "stack-smoke-curl-"));
+  const stub = join(dir, "curl-stub.js");
+  writeFileSync(
+    stub,
+    `const fs = require("node:fs");
+const args = process.argv.slice(2);
+const index = args.indexOf("--output");
+if (index < 0 || !args[index + 1]) process.exit(2);
+fs.writeFileSync(args[index + 1], '{"assets":[]}');
+`,
+  );
+  const curl = join(dir, "curl");
+  writeFileSync(curl, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(stub)} "$@"\n`);
+  chmodSync(curl, 0o755);
+  try {
+    const result = spawnSync(process.execPath, [join(import.meta.dir, "ci-install-smoke.mjs"), "release"], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH ?? ""}` },
+    });
+    expect(result.status).toBe(1);
+    expect(`${result.stdout}${result.stderr}`).toContain("::error::");
+    expect(`${result.stdout}${result.stderr}`).not.toContain("::notice::");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("scheduled and manual runs test everything, other events need a full base SHA", () => {

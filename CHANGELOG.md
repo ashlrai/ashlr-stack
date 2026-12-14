@@ -13,7 +13,7 @@ These notes were listed here before the `v0.3.13` tag and ship in [0.3.13](#0313
 **Fixed**
 
 - Git fixtures and `fleet-gc` point `GIT_CONFIG_GLOBAL` at an empty file. Git for Windows rejects the NUL device during `git init`.
-- The published-release install smoke reads the latest release asset list before downloading. When that release publishes neither this platform's binary nor its checksum, the smoke prints a notice that the release predates the asset and exits 0. A published binary without its checksum, a bad checksum, a mismatch, a download failure, or an asset-list failure still refuses to run the binary.
+- The published-release install smoke reads the latest release asset list before downloading. It skips only for `stack-windows-x64.exe` when every Linux and macOS binary and checksum from that mapping is already published, so the first Windows release is not blocked by its own missing asset. An empty list, a renamed or case-mismatched name, a missing Linux or Darwin asset, or any other platform whose own asset is absent still refuses to run the binary.
 
 ### Included in v0.3.12 (detailed notes)
 
@@ -125,7 +125,7 @@ Windows release gate can pass before `stack-windows-x64.exe` exists on the lates
 ### Fixed
 
 - Git fixtures and `fleet-gc` point `GIT_CONFIG_GLOBAL` at an empty file. Git for Windows rejects the NUL device during `git init`.
-- The published-release install smoke reads the latest release asset list first. When neither this platform's binary nor its checksum is published, the smoke reports that the release predates the asset and exits 0. Any other asset-list or checksum failure still refuses to run the binary.
+- The published-release install smoke reads the latest release asset list first. It skips only for `stack-windows-x64.exe` when every Linux and macOS binary and checksum is already published. Any other missing, renamed, or mismatched asset still refuses to run the binary.
 
 ## 0.3.12 (2026-12-14)
 

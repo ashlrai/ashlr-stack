@@ -47,18 +47,50 @@ export function parseLatestReleaseListing(status, stdout) {
   return { ok: true, names };
 }
 
+/** Asset names releaseAsset() produces for the published non-Windows hosts. */
+function companionReleaseAssets() {
+  const names = [];
+  for (const platform of ["linux", "darwin"]) {
+    for (const arch of ["x64", "arm64"]) {
+      const name = releaseAsset(platform, arch);
+      if (name) names.push(name);
+    }
+  }
+  return names;
+}
+
 /**
- * Skip only when this platform's binary and checksum are both absent.
- * Every other listing, including an unreadable one, stays fail closed.
+ * Skip only to bootstrap the first release that publishes the Windows asset.
+ * Remove this skip once a published release contains stack-windows-x64.exe.
+ * The skip runs only when the requested asset is releaseAsset("win32", "x64")
+ * and the listing has every other platform binary from releaseAsset() plus its
+ * .sha256. An empty list, a renamed or case-mismatched name, a missing Linux
+ * or Darwin asset, or a Linux or macOS runner whose own asset is absent fails.
  */
 export function releaseListingPlan(listing, asset) {
   if (!listing || listing.ok !== true || !Array.isArray(listing.names)) {
     return { action: "fail", message: "::error::could not read the latest release asset list" };
   }
+  const names = listing.names;
   const checksum = `${asset}.sha256`;
-  const hasBinary = listing.names.includes(asset);
-  const hasChecksum = listing.names.includes(checksum);
-  if (!hasBinary && !hasChecksum) {
+  const hasBinary = names.includes(asset);
+  const hasChecksum = names.includes(checksum);
+  const windowsAsset = releaseAsset("win32", "x64");
+  const windowsChecksum = `${windowsAsset}.sha256`;
+  const companions = companionReleaseAssets();
+  const companionsComplete = companions.every((name) => names.includes(name) && names.includes(`${name}.sha256`));
+  const caseMismatch = names.some((name) => {
+    const folded = name.toLowerCase();
+    const exact = name === windowsAsset || name === windowsChecksum;
+    return !exact && (folded === windowsAsset.toLowerCase() || folded === windowsChecksum.toLowerCase());
+  });
+  if (
+    asset === windowsAsset &&
+    !hasBinary &&
+    !hasChecksum &&
+    companionsComplete &&
+    !caseMismatch
+  ) {
     return {
       action: "skip",
       message: `::notice::the latest release predates this platform's asset (${asset})`,
@@ -104,6 +136,8 @@ function readLatestReleaseListing(dir) {
     "curl",
     [
       "--proto",
+      "=https",
+      "--proto-redir",
       "=https",
       "--tlsv1.2",
       "--fail",
@@ -185,41 +219,36 @@ function installVerifiedRelease(home) {
     const plan = releaseListingPlan(readLatestReleaseListing(dir), asset);
     if (plan.action === "skip") {
       console.log(plan.message);
-      return;
-    }
-    if (plan.action !== "verify") {
+    } else if (plan.action !== "verify") {
       refuse(plan.message);
-      return;
+    } else {
+      const sha = curlTo(`${base}.sha256`, shaPath);
+      const expected = sha.status === 0 ? parseSha256Line(readFileSync(shaPath, "utf8")) : "";
+      if (sha.status !== 0 || !expected) {
+        refuse(
+          sha.status !== 0
+            ? "::error::release checksum is missing; refusing to download the binary"
+            : "::error::release checksum is not a sha256; refusing to download the binary",
+        );
+      } else {
+        const bin = curlTo(base, binPath);
+        if (bin.status !== 0) {
+          refuse("::error::release binary download failed");
+        } else if (sha256Bytes(readFileSync(binPath)) !== expected) {
+          refuse("::error::release checksum mismatch; refusing to run the binary");
+        } else {
+          const outfile = commitInstallPath(process.platform, home);
+          mkdirSync(dirname(outfile), { recursive: true });
+          copyFileSync(binPath, outfile);
+          if (process.platform !== "win32") chmodSync(outfile, 0o755);
+          const providers = spawnSync("stack", ["providers", "--json"], {
+            stdio: "inherit",
+            env: withPath([dirname(outfile)]),
+          });
+          if (providers.status !== 0) exitCode = providers.status ?? 1;
+        }
+      }
     }
-    const sha = curlTo(`${base}.sha256`, shaPath);
-    if (sha.status !== 0) {
-      refuse("::error::release checksum is missing; refusing to download the binary");
-      return;
-    }
-    const expected = parseSha256Line(readFileSync(shaPath, "utf8"));
-    if (!expected) {
-      refuse("::error::release checksum is not a sha256; refusing to download the binary");
-      return;
-    }
-    const bin = curlTo(base, binPath);
-    if (bin.status !== 0) {
-      refuse("::error::release binary download failed");
-      return;
-    }
-    const actual = sha256Bytes(readFileSync(binPath));
-    if (actual !== expected) {
-      refuse("::error::release checksum mismatch; refusing to run the binary");
-      return;
-    }
-    const outfile = commitInstallPath(process.platform, home);
-    mkdirSync(dirname(outfile), { recursive: true });
-    copyFileSync(binPath, outfile);
-    if (process.platform !== "win32") chmodSync(outfile, 0o755);
-    const providers = spawnSync("stack", ["providers", "--json"], {
-      stdio: "inherit",
-      env: withPath([dirname(outfile)]),
-    });
-    if (providers.status !== 0) exitCode = providers.status ?? 1;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

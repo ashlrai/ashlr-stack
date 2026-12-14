@@ -1,14 +1,14 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type FleetGcReport,
   collectFleetGc,
-  emptyGitConfigFile,
+  openEmptyGitConfig,
   parseWorktreePorcelain,
 } from "./fleet-gc.ts";
 
@@ -157,11 +157,13 @@ const collect = (fx: Fx, extra: Partial<Parameters<typeof collectFleetGc>[0]> = 
     }),
   );
 
-test("git global config is an empty file, not the NUL device", () => {
-  const path = emptyGitConfigFile();
-  expect(path).not.toBe("/dev/null");
-  expect(path).not.toBe(devNull);
-  expect(readFileSync(path, "utf8")).toBe("");
+test("git global config is an empty file that is removed after use", () => {
+  const opened = openEmptyGitConfig();
+  expect(opened.path).not.toBe("/dev/null");
+  expect(opened.path).not.toBe(devNull);
+  expect(readFileSync(opened.path, "utf8")).toBe("");
+  opened.close();
+  expect(existsSync(opened.path)).toBe(false);
 });
 
 test("parseWorktreePorcelain parses -z records", () => {
