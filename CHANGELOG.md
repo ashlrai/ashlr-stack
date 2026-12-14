@@ -10,6 +10,7 @@ This section records merged work since `v0.3.13`. Check your installed version b
 
 - `STACK_BIN` set to a `.js`, `.mjs`, `.cjs`, or `.ts` file runs with the current runtime. Windows cannot start a shebang script, so the MCP server was reporting that the CLI was missing.
 - Doc links in `llms.txt` use forward slashes. A Windows build kept backslashes from the directory walk, so `/docs/quickstart` did not match.
+- `stack scan` resolves a relative `--path` before reading it. A directory name with leading or trailing spaces can be scanned on Windows.
 
 ### Included in v0.3.13 (detailed notes)
 
