@@ -197,38 +197,41 @@ test("unavailable or malformed sources never become zero or leak errors, and oth
 });
 
 // The Locus stand-in is a shell script. Windows PATH lookup will not run it.
-test.skipIf(process.platform === "win32")("CLI uses Locus, emits one JSON document, renders tagless rows and registers help/completion", async () => {
-  const home = await mkdtemp(join(tmpdir(), "fleet-lag-"));
-  try {
-    await writeFile(
-      join(home, "locus"),
-      `#!/bin/sh\n[ "$1 $2 $3 $4" = "exec -- gh api" ] || exit 2\ncase "$5" in\ngraphql) printf '%s\\n' '${JSON.stringify(metadata([]))}' ;;\n*/pulls\\?*) echo '[]' ;;\n*) exit 3 ;;\nesac\n`,
-      { mode: 0o755 },
-    );
-    const cli = async (...args: string[]) => {
-      const child = Bun.spawn([process.execPath, "run", "packages/cli/src/index.ts", ...args], {
-        env: { HOME: home, PATH: home, STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0" },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [stdout, stderr] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ]);
-      expect(await child.exited).toBe(0);
-      expect(stderr).toBe("");
-      return stdout;
-    };
-    const report = JSON.parse(await cli("fleet-lag", "--json"));
-    expect(report.schemaVersion).toBe(1);
-    expect(report.repos).toHaveLength(DOCTOR_REPOS.length);
-    expect(report.repos.every((r: { status: string }) => r.status === "no-tags")).toBe(true);
-    expect(await cli("fleet-lag")).toContain("ashlrai/ashlr-stack: no-tags");
-    expect(await cli("fleet-lag", "--help")).toContain("--json");
-    expect(await cli("--help")).toContain("fleet-lag");
-    for (const shell of ["bash", "zsh", "fish"])
-      expect(await cli("completion", shell)).toContain("fleet-lag");
-  } finally {
-    await rm(home, { recursive: true, force: true });
-  }
-});
+test.skipIf(process.platform === "win32")(
+  "CLI uses Locus, emits one JSON document, renders tagless rows and registers help/completion",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "fleet-lag-"));
+    try {
+      await writeFile(
+        join(home, "locus"),
+        `#!/bin/sh\n[ "$1 $2 $3 $4" = "exec -- gh api" ] || exit 2\ncase "$5" in\ngraphql) printf '%s\\n' '${JSON.stringify(metadata([]))}' ;;\n*/pulls\\?*) echo '[]' ;;\n*) exit 3 ;;\nesac\n`,
+        { mode: 0o755 },
+      );
+      const cli = async (...args: string[]) => {
+        const child = Bun.spawn([process.execPath, "run", "packages/cli/src/index.ts", ...args], {
+          env: { HOME: home, PATH: home, STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0" },
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [stdout, stderr] = await Promise.all([
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ]);
+        expect(await child.exited).toBe(0);
+        expect(stderr).toBe("");
+        return stdout;
+      };
+      const report = JSON.parse(await cli("fleet-lag", "--json"));
+      expect(report.schemaVersion).toBe(1);
+      expect(report.repos).toHaveLength(DOCTOR_REPOS.length);
+      expect(report.repos.every((r: { status: string }) => r.status === "no-tags")).toBe(true);
+      expect(await cli("fleet-lag")).toContain("ashlrai/ashlr-stack: no-tags");
+      expect(await cli("fleet-lag", "--help")).toContain("--json");
+      expect(await cli("--help")).toContain("fleet-lag");
+      for (const shell of ["bash", "zsh", "fish"])
+        expect(await cli("completion", shell)).toContain("fleet-lag");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  },
+);

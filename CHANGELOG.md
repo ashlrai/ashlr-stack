@@ -2,9 +2,13 @@
 
 ## Unreleased
 
-### Next release (since v0.3.13)
+### Next release (since v0.3.14)
 
-This section records merged work since `v0.3.13`. Check your installed version before relying on these changes.
+This section records merged work since `v0.3.14`. Check your installed version before relying on these changes.
+
+### Included in v0.3.14 (detailed notes)
+
+These notes were listed here before the `v0.3.14` tag and ship in [0.3.14](#0314-2026-12-14). They remain for existing documentation links and are not new changes for the next release.
 
 **Fixed**
 
@@ -12,6 +16,7 @@ This section records merged work since `v0.3.13`. Check your installed version b
 - Doc links in `llms.txt` use forward slashes. A Windows build kept backslashes from the directory walk, so `/docs/quickstart` did not match.
 - `stack scan` resolves a relative `--path` before reading it. A directory name with leading or trailing spaces can be scanned on Windows.
 - The Windows and macOS CI path gate includes `fleet-gc`, so a change to its process spawn runs those legs.
+- `fleet-gc` on Windows starts a script stand-in. A shebang runs through Git bash when that binary is installed, and a `.cjs` file runs with the current runtime. A merged RESULT PR stays a collect-candidate. lsof path checks accept Windows separators.
 
 ### Included in v0.3.13 (detailed notes)
 
@@ -126,6 +131,16 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 ### Documentation
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
+
+## 0.3.14 (2026-12-14)
+
+The v0.3.13 release was refused by CI. This release fixes that Windows fleet-gc classification, the Biome formatting that blocked lint, and the MCP registry test that failed on macOS and in coverage because `devNull` was not imported.
+
+### Fixed
+
+- `fleet-gc` on Windows runs a gh or lsof script stand-in, so a merged RESULT PR is a collect-candidate instead of being preserved.
+- lsof hold checks treat `\` and `/` as the same separator.
+- The MCP registry git fixture compares its empty config with `devNull` only after importing it.
 
 ## 0.3.13 (2026-12-14)
 

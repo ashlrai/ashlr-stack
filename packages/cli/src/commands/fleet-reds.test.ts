@@ -756,42 +756,46 @@ test("invalid run metadata is unknown, and infrastructure failures can have no j
 });
 
 // The Locus stand-in is a shell script. Windows PATH lookup will not run it.
-test.skipIf(process.platform === "win32")("CLI uses Locus, emits one JSON document by default and registers help and completions", async () => {
-  const home = await mkdtemp(join(tmpdir(), "fleet-reds-"));
-  try {
-    await writeFile(
-      join(home, "locus"),
-      `#!/bin/sh\n[ "$1 $2 $3" = "exec -- gh" ] || exit 2\ncase "$4 $5" in\n"api "*) echo '{"default_branch":"main"}' ;;\n"run list") echo '[]' ;;\n*) exit 3 ;;\nesac\n`,
-      { mode: 0o755 },
-    );
-    const cli = async (...args: string[]) => {
-      const child = Bun.spawn([process.execPath, "packages/cli/src/index.ts", ...args], {
-        env: { HOME: home, PATH: home, STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0" },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [stdout, stderr] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ]);
-      expect(await child.exited).toBe(0);
-      expect(stderr).toBe("");
-      return stdout;
-    };
-    for (const args of [[], ["--json"]]) {
-      const report = JSON.parse(await cli("fleet-reds", ...args));
-      expect(report.schemaVersion).toBe(1);
-      expect(report.repos).toHaveLength(7);
-      expect(report.repos.every((r: { status: string }) => r.status === "ok")).toBe(true);
+test.skipIf(process.platform === "win32")(
+  "CLI uses Locus, emits one JSON document by default and registers help and completions",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "fleet-reds-"));
+    try {
+      await writeFile(
+        join(home, "locus"),
+        `#!/bin/sh\n[ "$1 $2 $3" = "exec -- gh" ] || exit 2\ncase "$4 $5" in\n"api "*) echo '{"default_branch":"main"}' ;;\n"run list") echo '[]' ;;\n*) exit 3 ;;\nesac\n`,
+        { mode: 0o755 },
+      );
+      const cli = async (...args: string[]) => {
+        const child = Bun.spawn([process.execPath, "packages/cli/src/index.ts", ...args], {
+          env: { HOME: home, PATH: home, STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0" },
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [stdout, stderr] = await Promise.all([
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ]);
+        expect(await child.exited).toBe(0);
+        expect(stderr).toBe("");
+        return stdout;
+      };
+      for (const args of [[], ["--json"]]) {
+        const report = JSON.parse(await cli("fleet-reds", ...args));
+        expect(report.schemaVersion).toBe(1);
+        expect(report.repos).toHaveLength(7);
+        expect(report.repos.every((r: { status: string }) => r.status === "ok")).toBe(true);
+      }
+      expect(await cli("fleet-reds", "--help")).toContain("--json");
+      expect(await cli("--help")).toContain("fleet-reds");
+      for (const shell of ["bash", "zsh", "fish"])
+        expect(await cli("completion", shell)).toContain("fleet-reds");
+    } finally {
+      await rm(home, { recursive: true, force: true });
     }
-    expect(await cli("fleet-reds", "--help")).toContain("--json");
-    expect(await cli("--help")).toContain("fleet-reds");
-    for (const shell of ["bash", "zsh", "fish"])
-      expect(await cli("completion", shell)).toContain("fleet-reds");
-  } finally {
-    await rm(home, { recursive: true, force: true });
-  }
-}, 30000); // Seven CLI subprocesses include root help, which loads every command.
+  },
+  30000,
+); // Seven CLI subprocesses include root help, which loads every command.
 
 test("an unmarked TAP failure in a job log is included in the reported failures", async () => {
   const tap = [

@@ -71,14 +71,16 @@ test("collection fixtures preserve repository metadata when CI is unavailable", 
 });
 
 // The Locus stand-in is a shell script. Windows PATH lookup will not run it.
-test.skipIf(process.platform === "win32")("CLI routes GitHub through Locus and emits exactly one JSON document", async () => {
-  const home = await mkdtemp(join(tmpdir(), "stack-fleet-cli-"));
-  try {
-    await writeFile(join(home, "slots.json"), slots);
-    await writeFile(join(home, "dispatchd.log"), tick);
-    await writeFile(
-      join(home, "locus"),
-      `#!/bin/sh
+test.skipIf(process.platform === "win32")(
+  "CLI routes GitHub through Locus and emits exactly one JSON document",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "stack-fleet-cli-"));
+    try {
+      await writeFile(join(home, "slots.json"), slots);
+      await writeFile(join(home, "dispatchd.log"), tick);
+      await writeFile(
+        join(home, "locus"),
+        `#!/bin/sh
 [ "$1 $2 $3" = "exec -- gh" ] || exit 2
 if [ "$4" = api ]; then
   echo '{"data":{"repository":{"defaultBranchRef":{"name":"main"},"pullRequests":{"totalCount":2}}}}'
@@ -86,33 +88,34 @@ else
   echo '[{"status":"completed","conclusion":"success"}]'
 fi
 `,
-      { mode: 0o755 },
-    );
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        "run",
-        "packages/cli/src/index.ts",
-        "fleet",
-        "--json",
-        "--queue",
-        home,
-        "--log",
-        join(home, "dispatchd.log"),
-      ],
-      {
-        env: { HOME: home, PATH: home },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    const output = await new Response(child.stdout).text();
-    expect(await child.exited).toBe(0);
-    const report = JSON.parse(output);
-    expect(report.schemaVersion).toBe(1);
-    expect(report.repos.every((repo: { ci: string }) => repo.ci === "success")).toBe(true);
-    expect(report.lanes[0]).toEqual({ lane: "codex-personal", target: 10, running: 3 });
-  } finally {
-    await rm(home, { recursive: true, force: true });
-  }
-});
+        { mode: 0o755 },
+      );
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          "run",
+          "packages/cli/src/index.ts",
+          "fleet",
+          "--json",
+          "--queue",
+          home,
+          "--log",
+          join(home, "dispatchd.log"),
+        ],
+        {
+          env: { HOME: home, PATH: home },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      const output = await new Response(child.stdout).text();
+      expect(await child.exited).toBe(0);
+      const report = JSON.parse(output);
+      expect(report.schemaVersion).toBe(1);
+      expect(report.repos.every((repo: { ci: string }) => repo.ci === "success")).toBe(true);
+      expect(report.lanes[0]).toEqual({ lane: "codex-personal", target: 10, running: 3 });
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  },
+);
