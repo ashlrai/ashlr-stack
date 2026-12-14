@@ -48,9 +48,19 @@ export function cliBinFromPackageJson(pkgJsonPath: string): string | undefined {
   }
 }
 
+/** JavaScript and TypeScript bins. Windows cannot execute a shebang script. */
+const SCRIPT_EXTENSION = /\.[cm]?[jt]s$/;
+
+function commandFor(bin: string, source: StackCommand["source"]): StackCommand {
+  return SCRIPT_EXTENSION.test(bin)
+    ? { command: process.execPath, prefixArgs: [bin], source }
+    : { command: bin, prefixArgs: [], source };
+}
+
 /**
  * Resolution order:
- *   1. STACK_BIN env var (explicit override always wins),
+ *   1. STACK_BIN env var (explicit override always wins). A script file runs
+ *      with the current runtime, same as the package bin below.
  *   2. the @ashlr/stack dependency's bin, run with the current runtime
  *      (process.execPath) so it needs no PATH entry or exec bit,
  *   3. `stack` on PATH.
@@ -59,14 +69,10 @@ export function resolveStackCommand(
   env: NodeJS.ProcessEnv = process.env,
   findPackageJson: () => string | undefined = resolveCliPackageJson,
 ): StackCommand {
-  if (env.STACK_BIN) return { command: env.STACK_BIN, prefixArgs: [], source: "env" };
+  if (env.STACK_BIN) return commandFor(env.STACK_BIN, "env");
   const pkgJson = findPackageJson();
   const bin = pkgJson ? cliBinFromPackageJson(pkgJson) : undefined;
-  if (bin) {
-    return /\.[cm]?[jt]s$/.test(bin)
-      ? { command: process.execPath, prefixArgs: [bin], source: "package" }
-      : { command: bin, prefixArgs: [], source: "package" };
-  }
+  if (bin) return commandFor(bin, "package");
   return { command: "stack", prefixArgs: [], source: "path" };
 }
 

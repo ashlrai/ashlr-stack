@@ -18,6 +18,7 @@ import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts"
 import { shouldRelaySignal } from "../commands/exec.ts";
 
 const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const unixDescribe = process.platform === "win32" ? describe.skip : describe;
 
 const created: string[] = [];
 afterEach(() => {
@@ -30,7 +31,7 @@ function tmp(prefix: string): string {
   return d;
 }
 
-describe("shared executable fixture", () => {
+unixDescribe("shared executable fixture", () => {
   test("executes a linked mjs target with literal arguments", () => {
     const dir = tmp("stack-shim-js-");
     const script = `#!${process.execPath}\nconsole.log(JSON.stringify(process.argv.slice(2)));\n`;
@@ -93,7 +94,7 @@ function runExec(args: string[], cwd: string) {
   return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", code: r.status ?? 0 };
 }
 
-describe("stack exec stdout", () => {
+unixDescribe("stack exec stdout", () => {
   test("stdout carries only the wrapped command's output", () => {
     const cwd = tmp("stack-exec-proj-");
     writeFileSync(join(cwd, ".stack.toml"), '[stack]\nversion = "1"\n');
@@ -124,7 +125,7 @@ describe("stack exec stdout", () => {
   });
 });
 
-describe("stack exec exit status", () => {
+unixDescribe("stack exec exit status", () => {
   function project(): string {
     const cwd = tmp("stack-exec-sig-");
     writeFileSync(join(cwd, ".stack.toml"), '[stack]\nversion = "1"\n');

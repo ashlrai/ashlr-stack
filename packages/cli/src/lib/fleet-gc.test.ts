@@ -1,10 +1,16 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
-import { type FleetGcReport, collectFleetGc, parseWorktreePorcelain } from "./fleet-gc.ts";
+import {
+  type FleetGcReport,
+  collectFleetGc,
+  openEmptyGitConfig,
+  parseWorktreePorcelain,
+} from "./fleet-gc.ts";
 
 // Every test builds a real git repo and worktrees. In the full suite (thousands
 // of tests, daily CI schedule) the default 5s budget is exceeded under load and
@@ -150,6 +156,15 @@ const collect = (fx: Fx, extra: Partial<Parameters<typeof collectFleetGc>[0]> = 
       ...extra,
     }),
   );
+
+test("git global config is an empty file that is removed after use", () => {
+  const opened = openEmptyGitConfig();
+  expect(opened.path).not.toBe("/dev/null");
+  expect(opened.path).not.toBe(devNull);
+  expect(readFileSync(opened.path, "utf8")).toBe("");
+  opened.close();
+  expect(existsSync(opened.path)).toBe(false);
+});
 
 test("parseWorktreePorcelain parses -z records", () => {
   const text =

@@ -45,6 +45,14 @@ test('missing binary falls back and explicit override still wins', () => {
   });
 });
 
+test('a script STACK_BIN runs through the current runtime', () => {
+  const f = fixture();
+  writeFileSync(f.bin, 'console.log("fixture")');
+  assert.deepEqual(resolveStackCommand({ STACK_BIN: f.bin }, () => f.pkg), {
+    command: process.execPath, prefixArgs: [f.bin], source: 'env',
+  });
+});
+
 test.skipIf(process.platform === 'win32')('symlinked regular script remains supported', () => {
   const f = fixture();
   const target = join(f.root, 'actual.js');

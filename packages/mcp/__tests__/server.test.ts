@@ -8,7 +8,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -276,14 +276,17 @@ describe("MCP server runtime", () => {
 
 describe("MCP CLI completion", () => {
   test.each([
-    { label: "completed success", script: "echo inert; exit 0", isError: false },
-    { label: "completed failure", script: "echo inert; exit 9", isError: true },
-    { label: "signal termination", script: "echo inert; kill -TERM $$", isError: true },
-  ])("$label is reported truthfully", async ({ script, isError }) => {
+    { label: "completed success", body: 'console.log("inert"); process.exit(0);', isError: false },
+    { label: "completed failure", body: 'console.log("inert"); process.exit(9);', isError: true },
+    {
+      label: "signal termination",
+      body: 'console.log("inert"); process.kill(process.pid, "SIGTERM");',
+      isError: true,
+    },
+  ])("$label is reported truthfully", async ({ body, isError }) => {
     const root = mkdtempSync(join(tmpdir(), "stack-mcp-completion-"));
-    const fake = join(root, "stack");
-    writeFileSync(fake, `#!/bin/sh\n${script}\n`);
-    chmodSync(fake, 0o700);
+    const fake = join(root, "stack.cjs");
+    writeFileSync(fake, `${body}\n`);
     const fixtureClient = new Client({ name: "inert-completion-test", version: "0.0.1" });
     const fixtureTransport = new StdioClientTransport({
       command: "node", args: [SERVER_PATH],

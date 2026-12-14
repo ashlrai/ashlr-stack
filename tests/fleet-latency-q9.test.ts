@@ -59,7 +59,8 @@ test("JSON distinguishes no samples from unavailable or malformed data without l
   expect(report.repos[1]?.status).toBe("unavailable");
 });
 
-test("CLI uses Locus and emits a single JSON document", async () => {
+// The Locus stand-in is a shell script. Windows PATH lookup will not run it.
+test.skipIf(process.platform === "win32")("CLI uses Locus and emits a single JSON document", async () => {
   const home = await mkdtemp(join(tmpdir(), "fleet-latency-"));
   try {
     await writeFile(join(home, "locus"), '#!/bin/sh\n[ "$1 $2 $3 $4" = "exec -- gh api" ] || exit 2\necho "[]"\n', { mode: 0o755 });

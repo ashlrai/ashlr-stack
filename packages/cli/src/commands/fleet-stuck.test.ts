@@ -187,8 +187,10 @@ function cli(...args: string[]) {
   }
 }
 
+// The Locus stand-in is a shell script. Windows PATH lookup will not run it.
+const cliTest = test.skipIf(process.platform === "win32");
 for (const args of [["fleet-stuck"], ["fleet-stuck", "--json"]]) {
-  test(`CLI ${args.join(" ")} routes through Locus and emits JSON`, () => {
+  cliTest(`CLI ${args.join(" ")} routes through Locus and emits JSON`, () => {
     const report = JSON.parse(cli(...args));
     expect(report.repos).toHaveLength(DOCTOR_REPOS.length);
     expect(report.repos.every((r: { status: string }) => r.status === "ok")).toBe(true);
@@ -199,7 +201,7 @@ for (const args of [
   ["--help"],
   ...["bash", "zsh", "fish"].map((shell) => ["completion", shell]),
 ]) {
-  test(`CLI ${args.join(" ")} registers fleet-stuck`, () => {
+  cliTest(`CLI ${args.join(" ")} registers fleet-stuck`, () => {
     const output = cli(...args);
     expect(output).toContain("fleet-stuck");
     if (args[0] === "fleet-stuck") expect(output).toContain("--json");

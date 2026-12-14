@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import type { Dirent } from "node:fs";
+import { type Dirent, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
 import {
@@ -129,7 +129,20 @@ interface ProcResult {
   timedOut: boolean;
 }
 
-function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+/** Empty gitconfig for one git invocation. Git for Windows rejects the NUL device. */
+export function openEmptyGitConfig(): { path: string; close: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), "fleet-gc-gitconfig-"));
+  const path = join(dir, "gitconfig");
+  writeFileSync(path, "");
+  return {
+    path,
+    close: () => {
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+function cleanEnv(gitConfig: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const key of ENV_ALLOW) {
     const value = process.env[key];
@@ -139,7 +152,7 @@ function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   env.GIT_TERMINAL_PROMPT = "0";
   env.GIT_OPTIONAL_LOCKS = "0";
   env.GIT_CONFIG_NOSYSTEM = "1";
-  env.GIT_CONFIG_GLOBAL = "/dev/null";
+  env.GIT_CONFIG_GLOBAL = gitConfig;
   return { ...env, ...extra };
 }
 
@@ -150,10 +163,11 @@ async function runProc(
   timeoutMs: number,
   maxBuffer: number,
 ): Promise<ProcResult> {
+  const gitConfig = openEmptyGitConfig();
   try {
     const { stdout } = await execFileAsync(bin, args, {
       cwd,
-      env: cleanEnv(),
+      env: cleanEnv(gitConfig.path),
       timeout: timeoutMs,
       maxBuffer,
     });
@@ -165,6 +179,8 @@ async function runProc(
       stdout: typeof e.stdout === "string" ? e.stdout : "",
       timedOut: e.killed === true,
     };
+  } finally {
+    gitConfig.close();
   }
 }
 

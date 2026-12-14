@@ -169,7 +169,9 @@ test("CLI exits 0 with one JSON document, validates hours, and registers help an
         encoding: "utf8",
         timeout: 10000,
         env: {
+          // Windows homedir() reads USERPROFILE, not HOME.
           HOME: home,
+          USERPROFILE: home,
           PATH: process.env.PATH,
           STACK_NO_UPDATE_CHECK: "1",
           STACK_TELEMETRY: "0",
