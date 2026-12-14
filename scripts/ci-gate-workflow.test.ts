@@ -120,8 +120,8 @@ test("OS gates report beside CI Gate and do not join its needs", () => {
   expect(job("install-smoke-linux")).toContain("needs.classify.outputs.run_os == 'true'");
   expect(job("gate-windows")).toContain("needs: [classify, os-windows, install-smoke-windows]");
   expect(job("install-smoke-windows")).toContain("run_windows_install == 'true'");
-  expect(job("os-windows")).toContain("timeout-minutes: 12");
-  expect(job("install-smoke-windows")).toContain("timeout-minutes: 2");
+  expect(job("os-windows")).toContain("timeout-minutes: 13");
+  expect(job("install-smoke-windows")).toContain("timeout-minutes: 3");
   expect(job("os-windows")).toContain("deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}");
   expect(job("os-windows")).not.toContain("run_os");
   expect(job("gate-macos")).toContain("needs: [classify, os-macos, install-smoke-macos]");

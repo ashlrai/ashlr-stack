@@ -21,6 +21,12 @@ const run: UpgradeRunner = async (command, args) => {
   }
 };
 
+function absoluteInstallRoot(value: string): boolean {
+  if (process.platform === "win32")
+    return /^[A-Za-z]:[\\/]/.test(value) || value.startsWith("\\\\");
+  return value.startsWith("/");
+}
+
 export function isReleaseVersion(version: unknown): version is string {
   return typeof version === "string" && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version);
 }
@@ -46,16 +52,15 @@ export async function installUpgrade(
   if (!isReleaseVersion(current) || !isReleaseVersion(latest)) {
     throw new Error("Upgrade requires stable release versions.");
   }
-  if (process.platform === "win32")
-    throw new Error("Applying upgrades requires a Unix npm install.");
   const root = await runner("npm", ["root", "--global"]);
-  if (!root.startsWith("/")) throw new Error("npm did not return an absolute global root.");
+  if (!absoluteInstallRoot(root)) throw new Error("npm did not return an absolute global root.");
   const target = join(root, PACKAGE);
   if (!(await lstat(target)).isDirectory()) {
     throw new Error("Applying upgrades requires an npm global install, not a linked package.");
   }
   const prefix = await runner("npm", ["prefix", "--global"]);
-  if (!prefix.startsWith("/")) throw new Error("npm did not return an absolute global prefix.");
+  if (!absoluteInstallRoot(prefix))
+    throw new Error("npm did not return an absolute global prefix.");
   if (
     (await realpath(join(prefix, "bin/stack"))) !== join(await realpath(target), "dist/index.js")
   ) {

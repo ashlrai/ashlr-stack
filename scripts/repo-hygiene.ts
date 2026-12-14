@@ -31,15 +31,35 @@ const EXAMPLE_CAP = 10;
 // Process / git helpers
 // ---------------------------------------------------------------------------
 
+function commandInvocation(cmd: string): { file: string; argsPrefix: string[] } {
+  if (process.platform !== "win32" || /[\\/]/.test(cmd)) return { file: cmd, argsPrefix: [] };
+  const bash = "C:\\Program Files\\Git\\bin\\bash.exe";
+  for (const dir of (process.env.PATH ?? "").split(";")) {
+    if (!dir) continue;
+    const exe = join(dir, `${cmd}.exe`);
+    if (existsSync(exe)) return { file: exe, argsPrefix: [] };
+    const plain = join(dir, cmd);
+    if (existsSync(plain) && existsSync(bash)) return { file: bash, argsPrefix: [plain] };
+    for (const ext of [".cmd", ".bat"]) {
+      const bat = join(dir, `${cmd}${ext}`);
+      if (!existsSync(bat)) continue;
+      const root = process.env.SystemRoot ?? "C:\\Windows";
+      return { file: join(root, "System32", "cmd.exe"), argsPrefix: ["/d", "/s", "/c", bat] };
+    }
+  }
+  return { file: cmd, argsPrefix: [] };
+}
+
 function run(
   cmd: string,
   args: string[],
   opts: { cwd?: string; timeoutMs?: number } = {},
 ): Promise<string> {
+  const invocation = commandInvocation(cmd);
   return new Promise((resolvePromise, reject) => {
     execFile(
-      cmd,
-      args,
+      invocation.file,
+      [...invocation.argsPrefix, ...args],
       {
         cwd: opts.cwd,
         timeout: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,

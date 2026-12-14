@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { delimiter } from "node:path";
 import {
   extractExports,
   extractMarkdownLinks,
@@ -201,7 +202,7 @@ test("CLI counts code markers without counting markers in non-code files", async
     await writeFile(gh, "#!/bin/sh\necho public\n");
     await chmod(gh, 0o755);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -237,7 +238,7 @@ test("CLI excludes untracked source markers from the tracked-source count", asyn
     await chmod(join(bin, "gh"), 0o755);
     const count = () => {
       const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+        env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
         encoding: "utf8",
       });
       expect(result.status).toBe(0);
@@ -278,7 +279,7 @@ test("CLI counts a HACK marker in an eligible code file toward the TODO count", 
     await writeFile(gh, "#!/bin/sh\necho public\n");
     await chmod(gh, 0o755);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -308,7 +309,7 @@ test("CLI counts each supported marker in a tracked source file", async () => {
     await writeFile(gh, "#!/bin/sh\necho public\n");
     await chmod(gh, 0o755);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -340,7 +341,7 @@ test("CLI reports zero unused import files for a clean fixture", async () => {
     await chmod(join(bin, "gh"), 0o755);
     const md = join(dir, "report.md");
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json", "--md", md], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -380,7 +381,7 @@ test("CLI excludes private, unknown and failed visibility checks from JSON and M
     await chmod(gh, 0o755);
     const md = join(dir, "report.md");
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json", "--md", md], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -572,7 +573,7 @@ test("CLI reports zero markers when a repository has no tracked source files", a
     await writeFile(gh, "#!/bin/sh\necho public\n");
     await chmod(gh, 0o755);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -613,7 +614,7 @@ test("CLI reports a zero TODO count for a fixture repo with no markers", async (
     await writeFile(gh, "#!/bin/sh\necho public\n");
     await chmod(gh, 0o755);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
       encoding: "utf8",
     });
     expect(result.status).toBe(0);

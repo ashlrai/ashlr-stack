@@ -37,9 +37,14 @@ describe("shared executable fixture", () => {
     const executable = writeShimmedExecutable(dir, "locus", script, "mjs");
     expect(lstatSync(executable).isSymbolicLink()).toBe(true);
     expect(readlinkSync(executable)).toBe(join(dir, "locus.mjs"));
-    expect(statSync(join(dir, "locus.mjs")).mode & 0o777).toBe(0o700);
+    if (process.platform !== "win32")
+      expect(statSync(join(dir, "locus.mjs")).mode & 0o777).toBe(0o700);
     const args = ["a b", 'quote"and\\slash', "line\nbreak", "$(literal)"];
-    const result = spawnSync(executable, args, { encoding: "utf8" });
+    const result = spawnSync(
+      process.platform === "win32" ? process.execPath : executable,
+      process.platform === "win32" ? [join(dir, "locus.mjs"), ...args] : args,
+      { encoding: "utf8" },
+    );
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual(args);
   });
@@ -55,8 +60,13 @@ describe("shared executable fixture", () => {
     expect(writeShimmedExecutable(dir, "other", script)).toBe(fallback);
     expect(lstatSync(fallback).isFile()).toBe(true);
     expect(readFileSync(fallback, "utf8")).toBe(script);
-    expect(statSync(fallback).mode & 0o777).toBe(0o700);
-    const result = spawnSync(fallback, ["literal argument", "$(literal)"], { encoding: "utf8" });
+    if (process.platform !== "win32") expect(statSync(fallback).mode & 0o777).toBe(0o700);
+    const shellArgs = ["literal argument", "$(literal)"];
+    const bash = "C:\\Program Files\\Git\\bin\\bash.exe";
+    const result =
+      process.platform === "win32"
+        ? spawnSync(bash, [fallback, ...shellArgs], { encoding: "utf8" })
+        : spawnSync(fallback, shellArgs, { encoding: "utf8" });
     expect(result.status).toBe(0);
     expect(result.stdout).toBe("literal argument\n$(literal)\n");
   });

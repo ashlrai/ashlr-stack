@@ -503,7 +503,7 @@ jobs:
   os-windows:
     name: Typecheck + affected tests (windows)
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 13
     steps:
       - name: Keep LF endings
         shell: bash
@@ -684,7 +684,7 @@ jobs:
     needs: classify
     if: always() && needs.classify.result == 'success' && needs.classify.outputs.run_windows_install == 'true'
     runs-on: windows-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
