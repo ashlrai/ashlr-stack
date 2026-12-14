@@ -87,7 +87,7 @@ describe("project metadata before provider contact", () => {
 case "$1" in
  --version) echo fixture;;
  status) echo '{"schema_version":1,"inspection":"metadata-only","initialized":true}';;
- *) kill -TERM $$;;
+ *) ${process.platform === "win32" ? "exit 143" : "kill -TERM $$"};;
 esac
 `,
     );
@@ -105,7 +105,7 @@ esac
       `#!/bin/sh
 case "$1" in
  status) echo '{"schema_version":1,"inspection":"metadata-only","initialized":true}';;
- *) echo 'already protected' >&2; kill -TERM $$;;
+ *) echo 'already protected' >&2; ${process.platform === "win32" ? "exit 143" : "kill -TERM $$"};;
 esac
 `,
     );

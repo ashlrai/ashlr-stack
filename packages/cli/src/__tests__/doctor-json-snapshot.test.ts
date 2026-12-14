@@ -58,13 +58,16 @@ function redactProject(output: string, project: string): string {
   let text = output;
   for (const form of [...forms]
     .filter((form) => form.length > 1)
-    .sort((a, b) => b.length - a.length))
+    .sort((a, b) => b.length - a.length)) {
     text = text.replaceAll(form, "<project>");
+    // JSON.stringify writes each backslash twice. Replace that form too.
+    text = text.replaceAll(form.replaceAll("\\", "\\\\"), "<project>");
+  }
   text = text.replace(
-    /[A-Za-z]:[/\\](?:[^/\\\r\n"]+[/\\])*stack-doctor-snapshot-[^/\\"]+/g,
+    /[A-Za-z]:(?:\\\\|\/|\\)(?:[^/\\\r\n"]+(?:\\\\|\/|\\))*stack-doctor-snapshot-[^/\\"\r\n]+/g,
     "<project>",
   );
-  return text.replaceAll("<project>\\", "<project>/");
+  return text.replaceAll("<project>\\\\", "<project>/").replaceAll("<project>\\", "<project>/");
 }
 
 function doctor(args: string[], code: number, json = true) {

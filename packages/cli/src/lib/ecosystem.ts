@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { type Contract, checkHandshake } from "./handshake-conformance.ts";
 import contractJson from "./handshake-contract.v1.json";
 import { INSTALL_STEP, type NextStep } from "./next-step.ts";
@@ -89,7 +89,17 @@ const WINDOWS_CMD = "C:\\Windows\\System32\\cmd.exe";
  * and start `.cmd` / `.bat` shims through an absolute `cmd.exe` (the probe PATH
  * often contains only the fixture directory).
  */
-function windowsProbeTarget(command: string): { file: string; args: string[] } | null {
+function quoteCmdArg(arg: string): string {
+  if (arg.length === 0) return '""';
+  if (!/[\s"&|<>^%]/.test(arg)) return arg;
+  return `"${arg.replaceAll('"', '""')}"`;
+}
+
+function windowsProbeTarget(command: string): {
+  file: string;
+  args: string[];
+  verbatim: boolean;
+} | null {
   const env = process.env;
   const exts = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
     .split(";")
@@ -97,8 +107,9 @@ function windowsProbeTarget(command: string): { file: string; args: string[] } |
     .filter((ext) => ext.length > 0)
     .map((ext) => (ext.startsWith(".") ? ext : `.${ext}`));
   const pathValue = env.PATH ?? env.Path ?? "";
-  for (const dir of pathValue.split(";")) {
-    if (!dir || !isAbsolute(dir)) continue;
+  for (const rawDir of pathValue.split(";")) {
+    if (!rawDir) continue;
+    const dir = isAbsolute(rawDir) ? rawDir : resolve(rawDir);
     for (const ext of exts) {
       const candidate = join(dir, `${command}${ext}`);
       try {
@@ -110,10 +121,10 @@ function windowsProbeTarget(command: string): { file: string; args: string[] } |
         const comspec =
           env.ComSpec ?? env.COMSPEC ?? (existsSync(WINDOWS_CMD) ? WINDOWS_CMD : undefined);
         if (!comspec) return null;
-        const quoted = candidate.includes(" ") ? `"${candidate}"` : candidate;
-        return { file: comspec, args: ["/d", "/s", "/c", `${quoted} --ashlr-handshake --json`] };
+        const line = [quoteCmdArg(candidate), "--ashlr-handshake", "--json"].join(" ");
+        return { file: comspec, args: ["/d", "/s", "/c", line], verbatim: true };
       }
-      return { file: candidate, args: ["--ashlr-handshake", "--json"] };
+      return { file: candidate, args: ["--ashlr-handshake", "--json"], verbatim: false };
     }
   }
   return null;
@@ -131,6 +142,7 @@ export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
     };
     let file = command;
     let args = ["--ashlr-handshake", "--json"];
+    let verbatim = false;
     if (process.platform === "win32") {
       const target = windowsProbeTarget(command);
       if (!target) {
@@ -139,6 +151,7 @@ export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
       }
       file = target.file;
       args = target.args;
+      verbatim = target.verbatim;
     }
     let child: ReturnType<typeof spawn>;
     try {
@@ -149,6 +162,7 @@ export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
         windowsHide: true,
         timeout: timeoutMs,
         killSignal: "SIGKILL",
+        ...(verbatim ? { windowsVerbatimArguments: true as const } : {}),
       });
     } catch {
       done({ kind: "missing" });

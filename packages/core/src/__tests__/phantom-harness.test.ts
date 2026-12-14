@@ -112,7 +112,7 @@ describe("phantom wrapper against the fake harness", () => {
     const original = readFileSync(bin, "utf8");
     writeFileSync(
       bin,
-      '#!/bin/sh\ncase "$1" in --version) echo fixture;; *) kill -TERM $$;; esac\n',
+      `#!/bin/sh\ncase "$1" in --version) echo fixture;; *) ${process.platform === "win32" ? "exit 143" : "kill -TERM $$"};; esac\n`,
     );
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
       code: "PHANTOM_EXEC_FAILED",
@@ -129,7 +129,10 @@ describe("phantom wrapper against the fake harness", () => {
     await addSecret("NEW_KEY", "same");
     const bin = join(h.dir, "phantom");
     const original = readFileSync(bin, "utf8");
-    writeFileSync(bin, "#!/bin/sh\nkill -TERM $$\n");
+    writeFileSync(
+      bin,
+      `#!/bin/sh\n${process.platform === "win32" ? "exit 143" : "kill -TERM $$"}\n`,
+    );
     const result = await exec(["remove", "NEW_KEY"], { allowFailure: true });
     expect(result).toMatchObject({ code: 1, signal: "SIGTERM", completion: "signal" });
     expect(await removeSecret("NEW_KEY")).toBe(false);
@@ -144,7 +147,10 @@ describe("phantom wrapper against the fake harness", () => {
     await addSecret("NEW_KEY", "same");
     const bin = join(h.dir, "phantom");
     const original = readFileSync(bin, "utf8");
-    writeFileSync(bin, "#!/bin/sh\necho 'already protected' >&2\nkill -TERM $$\n");
+    writeFileSync(
+      bin,
+      `#!/bin/sh\necho 'already protected' >&2\n${process.platform === "win32" ? "exit 143" : "kill -TERM $$"}\n`,
+    );
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
       code: "PHANTOM_EXEC_FAILED",
       message: "Phantom add did not complete; secret storage is unconfirmed.",

@@ -136,8 +136,18 @@ function existingPhantom(candidate: string, platform: NodeJS.Platform): string |
 }
 
 function windowsGitBash(): string | undefined {
-  if (!existsSync("C:\\Program Files\\Git\\bin\\bash.exe")) return undefined;
-  return "C:\\Program Files\\Git\\bin\\bash.exe";
+  const roots = [
+    process.env.ProgramFiles,
+    process.env["ProgramFiles(x86)"],
+    "C:\\Program Files",
+    "C:\\Program Files (x86)",
+  ];
+  for (const root of roots) {
+    if (!root) continue;
+    const candidate = nodePath.win32.join(root, "Git", "bin", "bash.exe");
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
 }
 
 const BAT_UNQUOTED = new Set("#$*+-./:?@_\\".split(""));

@@ -2833,11 +2833,12 @@ echo "[]"
     expect(argv()).toEqual(["list", "--json"]);
     const recorded = readFileSync(cwdLog, "utf-8");
     expect(recorded).toContain("proj (copy) (1)");
-    const fromMsys = recorded.replace(
-      /^\/([A-Za-z])\//,
-      (_, drive: string) => `${drive.toUpperCase()}:/`,
-    );
-    expect(realpathSync(fromMsys).toLowerCase()).toBe(realpathSync(projectDir).toLowerCase());
+    const tail = (value: string) => {
+      const slash = value.replaceAll("\\", "/").toLowerCase();
+      const at = slash.lastIndexOf("stack-phantom-");
+      return at >= 0 ? slash.slice(at) : slash;
+    };
+    expect(tail(recorded)).toBe(tail(projectDir));
     expect(result.missing).toContain("stripe:STRIPE_SECRET_KEY");
 
     // A parenthesized argv entry is not split, expanded, or quoted.

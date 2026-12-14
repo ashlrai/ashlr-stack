@@ -94,7 +94,7 @@ describe("phantom error formatting — regression guard for formatArgsForError",
   function setupAlwaysFailingPhantom(): { cleanup(): void } {
     const { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } = require("node:fs") as typeof import("node:fs"); // biome-ignore format: Bun parser rejects split typeof import()
     const { tmpdir } = require("node:os") as typeof import("node:os");
-    const { join } = require("node:path") as typeof import("node:path");
+    const { delimiter, join } = require("node:path") as typeof import("node:path");
     const { __resetPhantomCache } = require("../phantom.ts") as typeof import("../phantom.ts");
 
     const dir = mkdtempSync(join(tmpdir(), "stack-phantom-fail-"));
@@ -119,7 +119,7 @@ esac
     }
 
     const previousPath = process.env.PATH ?? "";
-    process.env.PATH = `${dir}:${previousPath}`;
+    process.env.PATH = `${dir}${delimiter}${previousPath}`;
     __resetPhantomCache();
 
     return {

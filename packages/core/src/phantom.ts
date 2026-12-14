@@ -215,7 +215,10 @@ export async function exec(args: string[], opts: ExecOptions = {}): Promise<Phan
     // `close` waits for stdio to drain, so normal runs keep full output.
     // A timed out run has already settled from the timer.
     child.on("close", (code, signal) => {
-      const mapped = signal ?? windowsExitSignal(code);
+      // Node reports a killed Git bash child as status 143, not SIGTERM.
+      // A native phantom.exe that exits 143 keeps that numeric status.
+      const bashLauncher = /(?:^|[\\/])bash(?:\.exe)?$/i.test(target.file);
+      const mapped = signal ?? (bashLauncher ? windowsExitSignal(code) : null);
       settle(mapped && signal === null ? null : code, mapped);
     });
   });
