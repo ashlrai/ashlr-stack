@@ -69,6 +69,7 @@ test("secret scans and Tier-1 tests still run on pull requests", () => {
   const shape = job("secret-shape");
   expect(shape).toContain("scrub.pl --check --allow-fixtures");
   expect(shape).toContain('git fetch --no-tags origin "${BASE_SHA}"');
+  expect(shape).toContain('git diff --no-color --no-ext-diff --no-textconv --text "${base}"');
   const scan = job("secret-scan");
   expect(scan).toContain('git fetch --no-tags origin "$base"');
   expect(scan).not.toMatch(/\n\s+ref:/);
