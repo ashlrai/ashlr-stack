@@ -2,14 +2,6 @@
 
 ## Unreleased
 
-### Next release (since v0.3.14)
-
-This section records merged work since `v0.3.14`. Check your installed version before relying on these changes.
-
-**Changed**
-
-- The published-release install smoke no longer reads the release asset list or skips a missing Windows asset. `v0.3.14` publishes `stack-windows-x64.exe`, so every platform now downloads its asset and checksum and refuses to run the binary when either is missing or does not match.
-
 ### Included in v0.3.14 (detailed notes)
 
 These notes were listed here before the `v0.3.14` tag and ship in [0.3.14](#0314-2026-12-14). They remain for existing documentation links and are not new changes for the next release.
@@ -144,6 +136,20 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 ### Documentation
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
+
+## 0.3.15 (2026-12-14)
+
+Release tooling and CI only; the CLI, core and MCP code is unchanged from 0.3.14.
+
+### Changed
+
+- Release binaries get GitHub build provenance attestations (#1654).
+- The published-release install smoke no longer reads the release asset list or skips a missing Windows asset. `v0.3.14` publishes `stack-windows-x64.exe`, so every platform now downloads its asset and checksum and refuses to run the binary when either is missing or does not match (#1652).
+- Prod deploy and publish require the full gate green on the exact SHA, and the merge queue and auto-revert paths were hardened (#1645, #1647, #1648, #1649, #1651, #1655).
+
+### Documentation
+
+- README and docs site point at the published 0.3.14 packages (#1653).
 
 ## 0.3.14 (2026-12-14)
 
