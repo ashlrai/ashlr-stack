@@ -8,6 +8,11 @@ This section records merged work since `v0.3.13`. Check your installed version b
 
 **Fixed**
 
+- On Windows, `stack doctor --ecosystem` reports a command as missing when it is not on PATH. Starting every probe through `cmd.exe` turned "not recognized" into an exit code, so a missing tool looked installed. A `.cmd` probe is quoted for `cmd.exe`, including names that contain `&`.
+- Linux install smoke follows the same path gate as the job. A closed gate skips that job, and the Linux OS gate accepts the skip.
+- A fleet-act audit file that is a symlink is refused before the append. `O_NOFOLLOW` does not apply on Windows, and following the link wrote through it.
+- Worktree disk totals use the file size when the filesystem does not report allocated blocks. Windows `stat` leaves `blocks` empty, so the total was not a number.
+- An extensionless Phantom script on Windows runs through Git bash, and exit statuses 130, 137, and 143 are reported as signals. A killed `phantom add` was exiting 0 through `cmd.exe` and was treated as success.
 - `STACK_BIN` set to a `.js`, `.mjs`, `.cjs`, or `.ts` file runs with the current runtime. Windows cannot start a shebang script, so the MCP server was reporting that the CLI was missing.
 - Doc links in `llms.txt` use forward slashes. A Windows build kept backslashes from the directory walk, so `/docs/quickstart` did not match.
 - `stack scan` resolves a relative `--path` before reading it. A directory name with leading or trailing spaces can be scanned on Windows.

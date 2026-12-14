@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { type UpgradeRunner, installUpgrade } from "../lib/upgrade-install.ts";
 
 let prefix: string;
@@ -128,10 +128,7 @@ console.log(process.argv.includes("--version")
   ? JSON.stringify({ version: ${JSON.stringify(version)} }) : "Commands: upgrade");
 `;
     await writeFile(join(target, "dist/index.js"), cli("0.2.0"));
-    const npm = join(prefix, "bin/npm");
-    await writeFile(
-      npm,
-      `#!/usr/bin/env node
+    const npmScript = `#!/usr/bin/env node
 const fs = require("node:fs");
 const path = require("node:path");
 const args = process.argv.slice(2);
@@ -143,11 +140,18 @@ else {
   fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({ name: "@ashlr/stack", version: "0.3.0" }));
   fs.writeFileSync(path.join(directory, "dist/index.js"), ${JSON.stringify(cli("0.3.0"))});
 }
-`,
-      { mode: 0o755 },
-    );
+`;
+    if (process.platform === "win32") {
+      await writeFile(join(prefix, "bin/npm.cjs"), npmScript);
+      await writeFile(
+        join(prefix, "bin/npm.cmd"),
+        `@echo off\r\n"${process.execPath}" "%~dp0npm.cjs" %*\r\nexit /b %ERRORLEVEL%\r\n`,
+      );
+    } else {
+      await writeFile(join(prefix, "bin/npm"), npmScript, { mode: 0o755 });
+    }
     const originalPath = process.env.PATH;
-    process.env.PATH = `${join(prefix, "bin")}:${originalPath}`;
+    process.env.PATH = `${join(prefix, "bin")}${delimiter}${originalPath}`;
     try {
       if (rollback) {
         await expect(installUpgrade("0.2.0", "0.3.0")).rejects.toThrow("restored and verified");

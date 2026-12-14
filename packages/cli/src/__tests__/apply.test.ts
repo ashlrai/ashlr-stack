@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writePhantomShim } from "./_phantom-shim.ts";
 
@@ -79,7 +79,7 @@ describe("stack apply", () => {
       const result = runCli(["apply", "preview", flag], dir, {
         HOME: home,
         STACK_REGISTRY_DIR: join(home, "registry"),
-        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
       });
       expect(result.code).toBe(0);
       expect(result.stdout).toContain("neon: NEON_API_KEY");
@@ -166,7 +166,7 @@ esac
     const { stdout, stderr, code } = runCli(["apply", "two-ai"], dir, {
       HOME: home,
       STACK_REGISTRY_DIR: join(home, "registry"),
-      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
     });
     const out = stdout + stderr;
     expect(code).toBe(1);
@@ -234,7 +234,7 @@ await applyCommand.run({ args: { recipeId: "example", noWire: false, noRollback:
       env: {
         ...process.env,
         HOME: home,
-        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
         NO_COLOR: "1",
         CI: "1",
       },

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { mkdir, open } from "node:fs/promises";
+import { lstat, mkdir, open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { defineCommand } from "citty";
@@ -68,13 +68,23 @@ export async function requestFleetAction(
     const queue = options.queue ?? join(homedir(), ".ashlr-runs", "queue");
     await mkdir(queue, { recursive: true, mode: 0o700 });
     // One append per record, no read/modify/write; refuse symlink destinations.
+    // O_NOFOLLOW is a no-op on Windows, and file.stat() follows the link.
+    const auditPath = join(queue, "fleet-act.audit.jsonl");
+    try {
+      const existing = await lstat(auditPath);
+      if (existing.isSymbolicLink() || !existing.isFile())
+        throw new Error("Fleet audit destination must be a regular file.");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
     const file = await open(
-      join(queue, "fleet-act.audit.jsonl"),
+      auditPath,
       constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_NOFOLLOW,
       0o600,
     );
     try {
-      if (!(await file.stat()).isFile())
+      const opened = await lstat(auditPath);
+      if (opened.isSymbolicLink() || !opened.isFile())
         throw new Error("Fleet audit destination must be a regular file.");
       await file.writeFile(`${JSON.stringify(record)}\n`);
       await file.sync();

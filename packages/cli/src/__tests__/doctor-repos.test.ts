@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
+import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 import { DOCTOR_REPOS, type GhRunner, checkRepos, runGh } from "../lib/doctor-repos.ts";
 
 const metadata = JSON.stringify({
@@ -88,12 +89,16 @@ test("a timed out repo preserves metadata and does not hide healthy peers", asyn
 test("CLI emits one JSON envelope without project config; real runner kills hanging gh", async () => {
   const dir = mkdtempSync(join(tmpdir(), "doctor-repos-"));
   try {
-    writeFileSync(
-      join(dir, "gh"),
+    writeShimmedExecutable(
+      dir,
+      "gh",
       `#!/bin/sh\ncase "$1" in\napi) echo '${metadata}' ;;\n*) echo '[{"status":"completed","conclusion":"failure"}]' ;;\nesac\n`,
-      { mode: 0o755 },
     );
-    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, STACK_NO_UPDATE_CHECK: "1" };
+    const env = {
+      ...process.env,
+      PATH: `${dir}${delimiter}${process.env.PATH}`,
+      STACK_NO_UPDATE_CHECK: "1",
+    };
     const result = spawnSync(
       process.execPath,
       [join(import.meta.dir, "../index.ts"), "doctor", "--repos", "--json"],

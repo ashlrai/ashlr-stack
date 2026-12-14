@@ -1,9 +1,18 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectWorktreeDisk, measureWorktree } from "./worktree-disk.ts";
+
+function samePath(left: string, right: string): boolean {
+  try {
+    return realpathSync(left).toLowerCase() === realpathSync(right).toLowerCase();
+  } catch {
+    return left.replaceAll("\\", "/").toLowerCase() === right.replaceAll("\\", "/").toLowerCase();
+  }
+}
 
 function git(path: string, ...args: string[]) {
   const result = spawnSync("git", ["-C", path, ...args], { encoding: "utf8" });
@@ -52,19 +61,19 @@ test("reports ranked worktrees, ancestry, dirty state and missing registrations"
     expect(report.entries.map((e) => e.bytes)).toEqual(
       report.entries.map((e) => e.bytes).sort((a, b) => b - a),
     );
-    expect(report.entries.find((e) => e.path === other)).toMatchObject({
+    expect(report.entries.find((e) => samePath(e.path, other))).toMatchObject({
       branch: "feature",
       merged: false,
       dirty: true,
       complete: true,
     });
-    expect(report.entries.find((e) => e.path === repo)).toMatchObject({
+    expect(report.entries.find((e) => samePath(e.path, repo))).toMatchObject({
       branch: "main",
       merged: true,
       dirty: false,
       complete: true,
     });
-    expect(report.entries.find((e) => e.path === missing)).toMatchObject({
+    expect(report.entries.find((e) => samePath(e.path, missing))).toMatchObject({
       bytes: 0,
       complete: false,
       dirty: null,
@@ -87,7 +96,8 @@ test("does not follow symlinks and marks inaccessible directories incomplete", a
     await symlink(dir, join(dir, "loop"));
     expect((await measureWorktree(dir)).complete).toBe(true);
     await chmod(hidden, 0);
-    expect((await measureWorktree(dir)).complete).toBe(false);
+    // chmod(0) does not revoke the owner's read on Windows, so the walk stays complete.
+    expect((await measureWorktree(dir)).complete).toBe(process.platform === "win32");
     expect(await measureWorktree(join(dir, "absent"))).toEqual({ bytes: 0, complete: false });
   } finally {
     await chmod(hidden, 0o700);

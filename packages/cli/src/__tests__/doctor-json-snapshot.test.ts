@@ -42,6 +42,34 @@ function project(service = "") {
   writeFileSync(join(home, ".stack.local.toml"), '[stack]\nproject_id = "stk_snapshot"\n');
 }
 
+function redactProject(output: string, project: string): string {
+  const forms = new Set<string>();
+  const add = (value: string) => {
+    forms.add(value);
+    forms.add(value.replaceAll("\\", "/"));
+    forms.add(value.replaceAll("/", "\\"));
+  };
+  add(project);
+  try {
+    add(realpathSync.native(project));
+  } catch {
+    // The logical path is enough when the OS cannot canonicalize it.
+  }
+  let text = output;
+  for (const form of [...forms]
+    .filter((form) => form.length > 1)
+    .sort((a, b) => b.length - a.length)) {
+    text = text.replaceAll(form, "<project>");
+    // JSON.stringify writes each backslash twice. Replace that form too.
+    text = text.replaceAll(form.replaceAll("\\", "\\\\"), "<project>");
+  }
+  text = text.replace(
+    /[A-Za-z]:(?:\\\\|\/|\\)(?:[^/\\\r\n"]+(?:\\\\|\/|\\))*stack-doctor-snapshot-[^/\\"\r\n]+/g,
+    "<project>",
+  );
+  return text.replaceAll("<project>\\\\", "<project>/").replaceAll("<project>\\", "<project>/");
+}
+
 function doctor(args: string[], code: number, json = true) {
   const result = Bun.spawnSync([process.execPath, entry, "doctor", ...args], {
     cwd: home,
@@ -63,7 +91,7 @@ function doctor(args: string[], code: number, json = true) {
   expect(result.exitCode, result.stderr.toString()).toBe(code);
   expect(result.stderr.toString()).toBe("");
   // Only the scratch project path varies. Preserve every output field and value.
-  const output = result.stdout.toString().replaceAll(home, "<project>");
+  const output = redactProject(result.stdout.toString(), home);
   if (!json) return output;
   const parsed: unknown = JSON.parse(output);
   expect(checkDoctor(parsed, HANDSHAKE_CONTRACT)).toEqual([]);

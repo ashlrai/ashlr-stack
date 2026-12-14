@@ -39,9 +39,23 @@ test("macOS still skips together when the path gate is closed", () => {
   }).ok).toBe(true);
 });
 
-test("linux has no path gate, so a skip fails closed", () => {
+test("linux install smoke follows the same path gate as the job", () => {
   expect(osGate({ fast: job("success"), "install-smoke-linux": job("success") }).ok).toBe(true);
   expect(osGate({ fast: job("success"), "install-smoke-linux": job("skipped") }).ok).toBe(false);
+  expect(
+    osGate({
+      classify: { result: "success", outputs: { run_os: "false" } },
+      fast: job("success"),
+      "install-smoke-linux": job("skipped"),
+    }).ok,
+  ).toBe(true);
+  expect(
+    osGate({
+      classify: { result: "success", outputs: { run_os: "true" } },
+      fast: job("success"),
+      "install-smoke-linux": job("skipped"),
+    }).ok,
+  ).toBe(false);
 });
 
 test("a failed classify fails the gate", () => {

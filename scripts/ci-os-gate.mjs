@@ -2,7 +2,14 @@
 // gate. A skip passes only when the path gate did not ask for that OS.
 
 function skipAllowed(name, runOs, windowsInstall) {
-  if (name === "os-macos" || name === "install-smoke-macos") return !runOs;
+  if (
+    name === "os-macos" ||
+    name === "install-smoke-macos" ||
+    name === "os-linux" ||
+    name === "install-smoke-linux"
+  ) {
+    return !runOs;
+  }
   if (name === "install-smoke-windows") return !windowsInstall;
   return false;
 }

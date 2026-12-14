@@ -34,6 +34,18 @@ export function completionForClose(
   return signal ? "signal" : code === null ? "unknown" : "exited";
 }
 
+/**
+ * Node on Windows reports a killed child as an exit status, not a signal.
+ * 130, 137, and 143 are the bash conventions for SIGINT, SIGKILL, and SIGTERM.
+ */
+export function windowsExitSignal(code: number | null): NodeJS.Signals | null {
+  if (process.platform !== "win32" || code === null) return null;
+  if (code === 130) return "SIGINT";
+  if (code === 137) return "SIGKILL";
+  if (code === 143) return "SIGTERM";
+  return null;
+}
+
 let cachedInstalled: boolean | undefined;
 let spawnImpl: typeof spawn = spawn;
 
@@ -202,7 +214,13 @@ export async function exec(args: string[], opts: ExecOptions = {}): Promise<Phan
 
     // `close` waits for stdio to drain, so normal runs keep full output.
     // A timed out run has already settled from the timer.
-    child.on("close", (code, signal) => settle(code, signal));
+    child.on("close", (code, signal) => {
+      // Node reports a killed Git bash child as status 143, not SIGTERM.
+      // A native phantom.exe that exits 143 keeps that numeric status.
+      const bashLauncher = /(?:^|[\\/])bash(?:\.exe)?$/i.test(target.file);
+      const mapped = signal ?? (bashLauncher ? windowsExitSignal(code) : null);
+      settle(mapped && signal === null ? null : code, mapped);
+    });
   });
 }
 

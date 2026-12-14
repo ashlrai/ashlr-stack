@@ -78,7 +78,7 @@ describe("recommend → apply e2e", () => {
 
     // 2) Simulate `--save` — freeze the recipe to TOML under the project cwd.
     const path = await writeRecipe(recipe, projectDir);
-    expect(path).toContain(".stack/recipes/postgres-database-e2e.toml");
+    expect(path.replaceAll("\\", "/")).toContain(".stack/recipes/postgres-database-e2e.toml");
     expect(existsSync(path)).toBe(true);
 
     // 3) Simulate `stack apply <id>` reading the TOML back.
