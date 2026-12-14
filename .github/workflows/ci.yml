@@ -78,7 +78,7 @@ jobs:
 
   test:
     name: Test + typecheck (Bun ${{ matrix.bun }})
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -183,7 +183,7 @@ jobs:
 
   site:
     name: Site build (astro check + build)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -257,7 +257,7 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/'))
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -428,12 +428,15 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           # Exact dependency keys: a missing or extra job fails closed.
           printf '%s' "$NEEDS" | jq -e --argjson exp "[\"fast\", \"lint\", \"secret-scan\", \"secret-shape\", \"site\", \"test\"]" '(keys | sort) == $exp' > /dev/null || { echo "::error::gate dependency inventory changed"; exit 1; }
           full=false
-          if [ "$EVENT" = "schedule" ] || [ "$EVENT" = "workflow_dispatch" ]; then full=true; fi
+          # A dispatch on a merge queue ref stands in for the missing merge_group
+          # run of a GITHUB_TOKEN enqueue, so it takes the same fast path.
+          if [ "$EVENT" = "schedule" ] || { [ "$EVENT" = "workflow_dispatch" ] && [ "${REF#refs/heads/gh-readonly-queue/}" = "$REF" ]; }; then full=true; fi
           bad="$(printf '%s' "$NEEDS" | jq -r --argjson full "$full" 'to_entries[] | select(.value.result != "success") | select(($full | not) and (.key == "test" or .key == "site" or .key == "lint") and .value.result == "skipped" | not) | "\(.key)=\(.value.result)"')"
           if [ -n "$bad" ]; then echo "::error::CI Gate: $bad"; exit 1; fi
           echo "CI Gate passed ($EVENT)"
