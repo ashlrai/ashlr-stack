@@ -1,6 +1,29 @@
-import { constants, accessSync, existsSync, readdirSync, statSync } from "node:fs";
+import {
+  constants,
+  accessSync,
+  closeSync,
+  existsSync,
+  openSync,
+  readSync,
+  readdirSync,
+  statSync,
+} from "node:fs";
 import * as nodePath from "node:path";
 import { PhantomNotInstalledError, StackError } from "./errors.ts";
+
+function fileStartsWithShebang(file: string): boolean {
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, "r");
+    const buf = Buffer.alloc(2);
+    const n = readSync(fd, buf, 0, 2, 0);
+    return n === 2 && buf.toString() === "#!";
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
 
 function pathApi(platform: NodeJS.Platform) {
   return platform === "win32" ? nodePath.win32 : nodePath.posix;
@@ -65,7 +88,9 @@ export function phantomBinaryNames(
   pathext = ".COM;.EXE;.BAT;.CMD",
 ): string[] {
   if (platform !== "win32") return ["phantom"];
-  const names: string[] = [];
+  // A shebang `phantom` is the direct program. It comes before PATHEXT so
+  // phantom.cmd does not wrap it in cmd.exe and hide the script's exit.
+  const names: string[] = ["phantom"];
   for (const raw of pathext.split(";")) {
     const ext = raw.trim();
     if (!ext) continue;
@@ -123,6 +148,7 @@ function existingPhantom(candidate: string, platform: NodeJS.Platform): string |
       accessSync(candidate, constants.X_OK);
       return candidate;
     }
+    if (nodePath.extname(candidate) === "" && !fileStartsWithShebang(candidate)) return undefined;
     const dir = nodePath.dirname(candidate);
     const base = nodePath.basename(candidate);
     const found = readdirSync(dir).find((entry) => entry.toLowerCase() === base.toLowerCase());

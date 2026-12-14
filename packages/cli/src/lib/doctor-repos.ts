@@ -1,4 +1,7 @@
 import { execFile } from "node:child_process";
+import { statSync } from "node:fs";
+import { delimiter, resolve } from "node:path";
+import { phantomSpawnTarget } from "../../../core/src/phantom-process.ts";
 import { envelope, worst } from "./doctor-envelope.ts";
 
 export const DOCTOR_REPOS = [
@@ -13,15 +16,42 @@ export const DOCTOR_REPOS = [
 const REPO_TIMEOUT_MS = 5000;
 export type GhRunner = (args: string[], signal: AbortSignal) => Promise<string>;
 
+function findGh(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const names = process.platform === "win32" ? ["gh", "gh.exe", "gh.cmd", "gh.bat"] : ["gh"];
+  for (const dir of (env.PATH ?? env.Path ?? "").split(delimiter)) {
+    if (!dir) continue;
+    for (const name of names) {
+      const candidate = resolve(dir, name);
+      try {
+        if (statSync(candidate).isFile()) return candidate;
+      } catch {
+        // Keep looking.
+      }
+    }
+  }
+  return undefined;
+}
+
 export const runGh: GhRunner = (args, signal) =>
-  new Promise((resolve, reject) => {
+  new Promise((resolvePromise, reject) => {
+    const binary = findGh();
+    if (!binary) {
+      reject(Object.assign(new Error("gh not found"), { code: "ENOENT" }));
+      return;
+    }
+    const target = phantomSpawnTarget(binary, args);
     execFile(
-      "gh",
-      args,
-      { signal, timeout: REPO_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
+      target.file,
+      target.args,
+      {
+        signal,
+        timeout: REPO_TIMEOUT_MS,
+        maxBuffer: 1024 * 1024,
+        ...(target.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+      },
       (err, stdout) => {
         if (err) reject(err);
-        else resolve(stdout);
+        else resolvePromise(stdout);
       },
     );
   });

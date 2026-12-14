@@ -40,7 +40,9 @@ it("documents an unreadable inventory alongside the generated Stripe stub", asyn
   );
   expect({
     ...result,
-    webhooks: result.webhooks.map((path) => path.replace(harness.dir, "<project>")),
+    webhooks: result.webhooks.map((path) =>
+      path.replaceAll("\\", "/").replace(harness.dir.replaceAll("\\", "/"), "<project>"),
+    ),
   }).toEqual(examples[2]);
   expect(harness.callsTo("add")).toEqual([]);
 });

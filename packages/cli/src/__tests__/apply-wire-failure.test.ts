@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writePhantomShim } from "./_phantom-shim.ts";
+import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 
 /**
  * Regression: `stack apply` with a failing stubbed wiring command. When the
@@ -107,7 +107,7 @@ await applyCommand.run({ args: { recipeId: ${JSON.stringify(recipeId)}, noWire: 
       ...process.env,
       HOME: home,
       USERPROFILE: home,
-      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      PATH: prependPath(bin),
       NO_COLOR: "1",
       CI: "1",
     },

@@ -2819,7 +2819,7 @@ describe("ai/phantom-wire", () => {
       `#!/bin/sh
 case "$1" in --version) echo "phantom 0.0.0"; exit 0;; esac
 for a in "$@"; do printf '%s\\0' "$a" >> "${argvLog}"; done
-printf '%s' "$(pwd -P)" > "${cwdLog}"
+if command -v pwd >/dev/null && pwd -W >/dev/null 2>&1; then printf '%s' "$(pwd -W)"; else printf '%s' "$(pwd -P)"; fi > "${cwdLog}"
 echo "[]"
 `,
     );
@@ -2831,7 +2831,7 @@ echo "[]"
     mkdirSync(projectDir);
     const result = await wirePhantomForRecipe(STRIPE_RECIPE, { cwd: projectDir });
     expect(argv()).toEqual(["list", "--json"]);
-    expect(readFileSync(cwdLog, "utf-8")).toBe(realpathSync(projectDir));
+    expect(realpathSync(readFileSync(cwdLog, "utf-8"))).toBe(realpathSync(projectDir));
     expect(result.missing).toContain("stripe:STRIPE_SECRET_KEY");
 
     // A parenthesized argv entry is not split, expanded, or quoted.

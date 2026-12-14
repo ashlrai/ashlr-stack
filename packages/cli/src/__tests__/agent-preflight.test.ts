@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
+import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 import { type PreflightRunner, preflightMode, runAgentPreflight } from "../lib/agent-preflight.ts";
 
 function doc(verdict: string, blockedBy: string[] = []) {
@@ -136,7 +136,7 @@ esac
         ...process.env,
         NO_COLOR: "1",
         STACK_NO_TELEMETRY: "1",
-        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        PATH: prependPath(bin),
         ...env,
       },
     });

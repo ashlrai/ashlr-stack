@@ -3,8 +3,9 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const entry = new URL("../index.ts", import.meta.url).pathname;
+const entry = fileURLToPath(new URL("../index.ts", import.meta.url));
 const map = readFileSync(new URL("../../../../docs/cli-command-map.md", import.meta.url), "utf8");
 const home = mkdtempSync(join(tmpdir(), "stack-command-map-"));
 afterAll(() => rmSync(home, { recursive: true, force: true }));

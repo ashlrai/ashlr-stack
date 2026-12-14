@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { existsSync, statSync } from "node:fs";
+import { delimiter, resolve } from "node:path";
 import { type Contract, checkHandshake } from "./handshake-conformance.ts";
 import contractJson from "./handshake-contract.v1.json";
 import { INSTALL_STEP, type NextStep } from "./next-step.ts";
@@ -79,24 +81,83 @@ export function probeEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEn
   return out;
 }
 
+function commandCandidates(command: string): string[] {
+  if (process.platform !== "win32") return [command];
+  const exts = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+    .split(";")
+    .map((ext) => ext.trim())
+    .filter((ext) => ext.length > 0)
+    .map((ext) => (ext.startsWith(".") ? ext : `.${ext}`));
+  return [command, ...exts.map((ext) => `${command}${ext}`)];
+}
+
+/** First PATH hit. A missing name is absent, not a shell exit code. */
+function findCommand(command: string): string | undefined {
+  for (const dir of (process.env.PATH ?? process.env.Path ?? "").split(delimiter)) {
+    if (!dir) continue;
+    for (const name of commandCandidates(command)) {
+      const candidate = resolve(dir, name);
+      try {
+        if (statSync(candidate).isFile()) return candidate;
+      } catch {
+        // Keep looking.
+      }
+    }
+  }
+  return undefined;
+}
+
+function gitBash(): string | undefined {
+  const fromEnv = process.env.ProgramFiles
+    ? resolve(process.env.ProgramFiles, "Git", "bin", "bash.exe")
+    : "";
+  for (const candidate of [fromEnv, "C:\\Program Files\\Git\\bin\\bash.exe"]) {
+    if (candidate && existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
 export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
-  new Promise((resolve) => {
+  new Promise((resolvePromise) => {
     let stdout = "";
     let settled = false;
     const done = (r: ProbeRun) => {
       if (!settled) {
         settled = true;
-        resolve(r);
+        resolvePromise(r);
       }
     };
+    const file = findCommand(command);
+    if (!file) {
+      done({ kind: "missing" });
+      return;
+    }
+    const probeArgs = ["--ashlr-handshake", "--json"];
+    let spawnFile = file;
+    let spawnArgs = probeArgs;
+    if (process.platform === "win32" && !/\.(?:exe|com)$/i.test(file)) {
+      const bash = gitBash();
+      if (bash && !/\.(?:cmd|bat)$/i.test(file)) {
+        spawnFile = bash;
+        spawnArgs = [file, ...probeArgs];
+      } else {
+        const root = process.env.SystemRoot ?? process.env.SYSTEMROOT;
+        if (!root) {
+          done({ kind: "missing" });
+          return;
+        }
+        spawnFile = `${root}\\System32\\cmd.exe`;
+        spawnArgs = ["/d", "/s", "/c", `"${file}" ${probeArgs.join(" ")}`];
+      }
+    }
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(command, ["--ashlr-handshake", "--json"], {
+      child = spawn(spawnFile, spawnArgs, {
         env: probeEnv(),
         stdio: ["ignore", "pipe", "ignore"],
-        // Companion CLIs installed with npm on Windows are .cmd shims.
-        shell: process.platform === "win32",
+        shell: false,
         windowsHide: true,
+        windowsVerbatimArguments: spawnFile.endsWith("cmd.exe"),
         timeout: timeoutMs,
         killSignal: "SIGKILL",
       });

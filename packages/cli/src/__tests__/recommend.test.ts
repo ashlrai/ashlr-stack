@@ -115,7 +115,7 @@ describe("stack recommend --json", () => {
     const payload = JSON.parse(stdout);
     expect(payload.recipe).toBeDefined();
     expect(payload.recipe.id).toBeDefined();
-    expect(payload.recipe.path).toContain(".stack/recipes");
+    expect(payload.recipe.path.replaceAll("\\", "/")).toContain(".stack/recipes");
 
     const recipesDir = join(dir, ".stack", "recipes");
     const files = readdirSync(recipesDir);

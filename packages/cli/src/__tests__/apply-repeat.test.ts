@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writePhantomShim } from "./_phantom-shim.ts";
+import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 
 /**
  * Regression: running `stack apply` twice with a secret missing from Phantom
@@ -163,7 +163,7 @@ for (let i = 0; i < 2; i++) {
         ...process.env,
         HOME: home,
         USERPROFILE: home,
-        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        PATH: prependPath(bin),
         NO_COLOR: "1",
         CI: "1",
       },

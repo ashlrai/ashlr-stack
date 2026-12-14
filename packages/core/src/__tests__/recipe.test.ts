@@ -59,7 +59,7 @@ describe("ai/recipe", () => {
         projectContext: { hasAuth: true, language: "typescript" },
       };
       const path = await writeRecipe(original, dir);
-      expect(path).toContain(".stack/recipes/b2b-saas-auth-ai.toml");
+      expect(path.replaceAll("\\", "/")).toContain(".stack/recipes/b2b-saas-auth-ai.toml");
 
       const round = await readRecipe("b2b-saas-auth-ai", dir);
       expect(round).toEqual(original);

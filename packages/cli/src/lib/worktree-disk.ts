@@ -60,7 +60,7 @@ export async function collectWorktreeDisk(repoPath: string, base?: string) {
         ? git(repo, ["merge-base", "--is-ancestor", worktree.head, commit])
         : null;
     entries.push({
-      path: worktree.path,
+      path: resolve(worktree.path),
       branch: worktree.branch?.replace(/^refs\/heads\//, "") ?? null,
       head: worktree.head,
       bytes: size.bytes,

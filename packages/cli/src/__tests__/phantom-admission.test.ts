@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
+import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 
 const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 const quote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
@@ -97,7 +97,7 @@ esac
           cwd,
           stdio: ["ignore", "pipe", "pipe"],
           env: {
-            PATH: `${bin}:${process.env.PATH ?? ""}`,
+            PATH: prependPath(bin),
             HOME: join(root, "home"),
             USERPROFILE: join(root, "home"),
             STACK_REGISTRY_DIR: join(root, "registry"),

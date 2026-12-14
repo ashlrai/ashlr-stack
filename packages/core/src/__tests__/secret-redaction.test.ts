@@ -3,7 +3,7 @@ import { StackError } from "../errors.ts";
 import { makeApiKeyProvider } from "../providers/_api-key.ts";
 import type { LogEvent } from "../providers/_base.ts";
 import { scrub } from "../providers/_helpers.ts";
-import { type Harness, setupFakePhantom } from "./_harness.ts";
+import { type Harness, prependPath, setupFakePhantom, writeShimmedExecutable } from "./_harness.ts";
 
 /**
  * Secret redaction regression pack.
@@ -92,7 +92,7 @@ describe("phantom error formatting — regression guard for formatArgsForError",
    * exercise the error path.
    */
   function setupAlwaysFailingPhantom(): { cleanup(): void } {
-    const { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } = require("node:fs") as typeof import("node:fs"); // biome-ignore format: Bun parser rejects split typeof import()
+    const { mkdtempSync, rmSync } = require("node:fs") as typeof import("node:fs"); // biome-ignore format: Bun parser rejects split typeof import()
     const { tmpdir } = require("node:os") as typeof import("node:os");
     const { join } = require("node:path") as typeof import("node:path");
     const { __resetPhantomCache } = require("../phantom.ts") as typeof import("../phantom.ts");
@@ -107,19 +107,10 @@ esac
     // Sandboxed runners and macOS Gatekeeper's provenance policy refuse to
     // exec an extensionless file written by a non-platform process, while a
     // `*.sh` target passes the check: point `phantom` at a `phantom.sh` shim.
-    const binPath = join(dir, "phantom");
-    const realPath = join(dir, "phantom.sh");
-    writeFileSync(realPath, script);
-    chmodSync(realPath, 0o755);
-    try {
-      symlinkSync(realPath, binPath);
-    } catch {
-      writeFileSync(binPath, script);
-      chmodSync(binPath, 0o755);
-    }
+    writeShimmedExecutable(dir, "phantom", script);
 
     const previousPath = process.env.PATH ?? "";
-    process.env.PATH = `${dir}:${previousPath}`;
+    process.env.PATH = prependPath(dir, previousPath);
     __resetPhantomCache();
 
     return {
