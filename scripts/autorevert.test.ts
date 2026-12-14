@@ -157,6 +157,14 @@ const runPayload = (sha: string, patch: Record<string, unknown> = {}) =>
   });
 
 const HEAD = "c".repeat(40);
+const OWN_RUN = {
+  event: "pull_request",
+  head_branch: "revert/selftest-44",
+  head_repository: { full_name: "o/r" },
+  repository: { full_name: "o/r" },
+  actor: { login: "github-actions[bot]" },
+};
+const OWN_PULL = { isCrossRepository: false, headRefName: "revert/selftest-44", author: { login: "github-actions" } };
 const pullView = (patch: Record<string, unknown> = {}) =>
   json({
     data: {
@@ -166,6 +174,7 @@ const pullView = (patch: Record<string, unknown> = {}) =>
           state: "OPEN",
           merged: false,
           headRefOid: HEAD,
+          ...OWN_PULL,
           mergeStateStatus: "BLOCKED",
           isInMergeQueue: false,
           ...patch,
@@ -175,7 +184,7 @@ const pullView = (patch: Record<string, unknown> = {}) =>
   });
 const queuedView = () => pullView({ mergeStateStatus: "CLEAN", isInMergeQueue: true });
 const pendingRuns = (...ids: number[]) =>
-  json({ workflow_runs: ids.map((id) => ({ id, head_sha: HEAD, status: "completed", conclusion: "action_required" })) });
+  json({ workflow_runs: ids.map((id) => ({ ...OWN_RUN, id, head_sha: HEAD, status: "completed", conclusion: "action_required" })) });
 
 const jobs = (conclusion: string, status = "completed") =>
   json({ jobs: [{ name: "CI Gate", status, conclusion }] });
@@ -482,20 +491,20 @@ describe("approve and enqueue", () => {
   test("only runs on the head sha that wait for approval are approved", () => {
     const runs = {
       workflow_runs: [
-        { id: 1, head_sha: HEAD, status: "completed", conclusion: "action_required" },
-        { id: 2, head_sha: HEAD, status: "waiting", conclusion: null },
-        { id: 3, head_sha: HEAD, status: "completed", conclusion: "success" },
-        { id: 4, head_sha: HEAD, status: "in_progress", conclusion: null },
-        { id: 5, head_sha: "d".repeat(40), status: "completed", conclusion: "action_required" },
+        { ...OWN_RUN, id: 1, head_sha: HEAD, status: "completed", conclusion: "action_required" },
+        { ...OWN_RUN, id: 2, head_sha: HEAD, status: "waiting", conclusion: null },
+        { ...OWN_RUN, id: 3, head_sha: HEAD, status: "completed", conclusion: "success" },
+        { ...OWN_RUN, id: 4, head_sha: HEAD, status: "in_progress", conclusion: null },
+        { ...OWN_RUN, id: 5, head_sha: "d".repeat(40), status: "completed", conclusion: "action_required" },
       ],
     };
-    expect(runsNeedingApproval(runs, HEAD)).toEqual([1, 2]);
-    expect(runsNeedingApproval({}, HEAD)).toEqual([]);
-    expect(runsNeedingApproval(null, HEAD)).toEqual([]);
+    expect(runsNeedingApproval(runs, HEAD, "o/r")).toEqual([1, 2]);
+    expect(runsNeedingApproval({}, HEAD, "o/r")).toEqual([]);
+    expect(runsNeedingApproval(null, HEAD, "o/r")).toEqual([]);
   });
 
   test("settle decision waits until green, then enqueues, and stops on closed or conflicts", () => {
-    const pull = (patch: Record<string, unknown>) => ({ state: "OPEN", merged: false, isInMergeQueue: false, mergeStateStatus: "BLOCKED", ...patch });
+    const pull = (patch: Record<string, unknown>) => ({ ...OWN_PULL, state: "OPEN", merged: false, isInMergeQueue: false, mergeStateStatus: "BLOCKED", ...patch });
     expect(settleDecision(pull({})).action).toBe("wait");
     expect(settleDecision(pull({ mergeStateStatus: "BEHIND" })).action).toBe("wait");
     expect(settleDecision(pull({ mergeStateStatus: "CLEAN" })).action).toBe("enqueue");
@@ -506,6 +515,58 @@ describe("approve and enqueue", () => {
     expect(settleDecision(pull({ mergeStateStatus: "DIRTY" })).action).toBe("stop");
     expect(settleDecision(null).action).toBe("wait");
   });
+
+  test("runs from a fork, a pull_request_target event, or a non-bot actor are never approved", () => {
+    const waiting = { head_sha: HEAD, status: "completed", conclusion: "action_required" };
+    const own = { ...OWN_RUN, ...waiting, id: 1 };
+    const fork = { ...OWN_RUN, ...waiting, id: 2, head_repository: { full_name: "someone/r" } };
+    const target = { ...OWN_RUN, ...waiting, id: 3, event: "pull_request_target" };
+    const outsider = { ...OWN_RUN, ...waiting, id: 4, actor: { login: "outside-contributor" } };
+    expect(runsNeedingApproval({ workflow_runs: [own, fork, target, outsider] }, HEAD, "o/r")).toEqual([1]);
+    expect(runsNeedingApproval({ workflow_runs: [fork] }, HEAD, "o/r")).toEqual([]);
+    expect(runsNeedingApproval({ workflow_runs: [target] }, HEAD, "o/r")).toEqual([]);
+    expect(runsNeedingApproval({ workflow_runs: [outsider] }, HEAD, "o/r")).toEqual([]);
+    expect(runsNeedingApproval({ workflow_runs: [{ ...own, repository: { full_name: "someone/r" } }] }, HEAD, "o/r")).toEqual([]);
+    expect(runsNeedingApproval({ workflow_runs: [{ ...own, head_branch: "feature/not-a-revert" }] }, HEAD, "o/r")).toEqual([]);
+    expect(runsNeedingApproval({ workflow_runs: [{ ...waiting, id: 7 }] }, HEAD, "o/r")).toEqual([]);
+    expect(runsNeedingApproval({ workflow_runs: [own] }, HEAD)).toEqual([]);
+  });
+
+  test("settle decision stops a cross-repo, non-revert, or non-bot pull request before enqueue", () => {
+    const green = { ...OWN_PULL, state: "OPEN", merged: false, isInMergeQueue: false, mergeStateStatus: "CLEAN" };
+    expect(settleDecision(green).action).toBe("enqueue");
+    expect(settleDecision({ ...green, author: { login: "app/github-actions" } }).action).toBe("enqueue");
+    expect(settleDecision({ ...green, isCrossRepository: true })).toEqual({ action: "stop", reason: "cross-repository" });
+    expect(settleDecision({ ...green, isCrossRepository: undefined }).action).toBe("stop");
+    expect(settleDecision({ ...green, headRefName: "feature/not-a-revert" })).toEqual({ action: "stop", reason: "not-revert-branch" });
+    expect(settleDecision({ ...green, author: { login: "outside-contributor" } })).toEqual({ action: "stop", reason: "not-bot-author" });
+    expect(settleDecision({ ...green, author: null }).action).toBe("stop");
+    expect(settleDecision({ ...green, isInMergeQueue: true, isCrossRepository: true }).action).toBe("stop");
+  });
+
+  for (const [label, patch] of [
+    ["cross-repo", { isCrossRepository: true }],
+    ["non-revert branch", { headRefName: "feature/not-a-revert" }],
+    ["non-bot author", { author: { login: "outside-contributor" } }],
+  ] as [string, Record<string, unknown>][]) {
+    test(`a ${label} pull request is neither approved nor enqueued`, () => {
+      const repo = gitRepo();
+      const fx = fixture(
+        selftestRoutes([
+          { match: "pullRequest(number", responses: [pullView({ ...patch, mergeStateStatus: "CLEAN" })] },
+          { match: "actions/runs?head_sha", responses: [pendingRuns(31)] },
+          { match: "/approve", responses: [{ status: 0, stdout: "{}" }] },
+          { match: "enqueuePullRequest", responses: [{ status: 0, stdout: "{}" }] },
+        ]),
+      );
+      const result = runCli(fx, repo, { ...selftestEnv, AUTOREVERT_SETTLE_DELAYS: "0 0" });
+      expect(result.status).toBe(1);
+      const ghLog = lines(fx.ghLog).join("\n");
+      expect(ghLog).not.toContain("/approve");
+      expect(ghLog).not.toContain("enqueuePullRequest");
+      expect(result.stdout).toContain("stopped: pull 100");
+    }, T);
+  }
 
   const selftestRoutes = (settle: { match: string; responses: { status?: number; stdout?: string; stderr?: string }[] }[]) => [
     { match: "auth setup-git", responses: [{ status: 0 }] },
