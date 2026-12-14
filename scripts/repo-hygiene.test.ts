@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { chmod, writeFile } from "node:fs/promises";
+import { delimiter, join } from "node:path";
 import {
   extractExports,
   extractMarkdownLinks,
@@ -14,6 +16,35 @@ import {
   stripMarkdownCode,
   TODO_MARKER_PATTERN,
 } from "./repo-hygiene.ts";
+
+const VISIBILITY_GH = `const repo = process.argv[3] ?? "";
+const name = repo.startsWith("repos/ashlrai/") ? repo.slice("repos/ashlrai/".length) : "";
+const visibility = {
+  "public-fixture": "public",
+  "private-fixture": "private",
+  "unknown-fixture": "unknown",
+}[name];
+if (!visibility) process.exit(1);
+console.log(visibility);
+`;
+
+async function installGh(bin: string, mode: "public" | "visibility" = "public") {
+  const js = join(bin, "gh-stub.js");
+  await writeFile(js, mode === "public" ? "console.log('public');\n" : VISIBILITY_GH);
+  if (process.platform === "win32") {
+    await writeFile(join(bin, "gh.cmd"), `@echo off\r\n"${process.execPath}" "${js}" %*\r\n`);
+    return;
+  }
+  const gh = join(bin, "gh");
+  await writeFile(gh, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(js)} "$@"\n`);
+  await chmod(gh, 0o755);
+}
+
+function ghEnv(bin: string): NodeJS.ProcessEnv {
+  const path = `${bin}${delimiter}${process.env.PATH ?? ""}`;
+  return { ...process.env, PATH: path, Path: path };
+}
+
 
 test("parseWorktreesPorcelain counts worktrees, detached and prunable", () => {
   const porcelain = [
@@ -170,7 +201,7 @@ test("stripMarkdownCode removes fenced blocks and inline code", () => {
 });
 
 test("CLI counts code markers without counting markers in non-code files", async () => {
-  const { chmod, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
@@ -197,11 +228,9 @@ test("CLI counts code markers without counting markers in non-code files", async
       expect(spawnSync("git", ["-C", repo, "add", "."]).status).toBe(0);
       if (name === "spaced-filename") await writeFile(join(repo, "untracked.ts"), "// TODO: untracked\n");
     }
-    const gh = join(bin, "gh");
-    await writeFile(gh, "#!/bin/sh\necho public\n");
-    await chmod(gh, 0o755);
+    await installGh(bin);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: ghEnv(bin),
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -219,7 +248,7 @@ test("CLI counts code markers without counting markers in non-code files", async
 });
 
 test("CLI excludes untracked source markers from the tracked-source count", async () => {
-  const { chmod, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
@@ -233,11 +262,10 @@ test("CLI excludes untracked source markers from the tracked-source count", asyn
     expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
     await writeFile(join(repo, "tracked.ts"), "// FIXME: tracked marker\n");
     expect(spawnSync("git", ["-C", repo, "add", "tracked.ts"]).status).toBe(0);
-    await writeFile(join(bin, "gh"), "#!/bin/sh\necho public\n");
-    await chmod(join(bin, "gh"), 0o755);
+    await installGh(bin);
     const count = () => {
       const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+        env: ghEnv(bin),
         encoding: "utf8",
       });
       expect(result.status).toBe(0);
@@ -256,7 +284,7 @@ test("CLI excludes untracked source markers from the tracked-source count", asyn
 });
 
 test("CLI counts a HACK marker in an eligible code file toward the TODO count", async () => {
-  const { chmod, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
@@ -274,11 +302,9 @@ test("CLI counts a HACK marker in an eligible code file toward the TODO count", 
     await writeFile(join(repo, "source.ts"), "// HACK: work around upstream bug\nconst HACKY = 1;\n");
     await writeFile(join(repo, "NOTES.md"), "HACK: documentation marker\n");
     expect(spawnSync("git", ["-C", repo, "add", "."]).status).toBe(0);
-    const gh = join(bin, "gh");
-    await writeFile(gh, "#!/bin/sh\necho public\n");
-    await chmod(gh, 0o755);
+    await installGh(bin);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: ghEnv(bin),
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -290,7 +316,7 @@ test("CLI counts a HACK marker in an eligible code file toward the TODO count", 
 });
 
 test("CLI counts each supported marker in a tracked source file", async () => {
-  const { chmod, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
@@ -304,11 +330,9 @@ test("CLI counts each supported marker in a tracked source file", async () => {
     expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
     await writeFile(join(repo, "source.ts"), "// TODO: one\n// FIXME: two\n// XXX: three\n// HACK: four\n");
     expect(spawnSync("git", ["-C", repo, "add", "source.ts"]).status).toBe(0);
-    const gh = join(bin, "gh");
-    await writeFile(gh, "#!/bin/sh\necho public\n");
-    await chmod(gh, 0o755);
+    await installGh(bin);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: ghEnv(bin),
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -321,7 +345,7 @@ test("CLI counts each supported marker in a tracked source file", async () => {
 });
 
 test("CLI reports zero unused import files for a clean fixture", async () => {
-  const { chmod, mkdir, mkdtemp, readFile, rm, writeFile } = await import("node:fs/promises");
+  const { mkdir, mkdtemp, readFile, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
@@ -336,11 +360,10 @@ test("CLI reports zero unused import files for a clean fixture", async () => {
     await writeFile(join(repo, "source.ts"), 'import { value } from "./value";\nconsole.log(value);\n');
     await writeFile(join(repo, "value.ts"), "export const value = 42;\n");
     expect(spawnSync("git", ["-C", repo, "add", "."]).status).toBe(0);
-    await writeFile(join(bin, "gh"), "#!/bin/sh\necho public\n");
-    await chmod(join(bin, "gh"), 0o755);
+    await installGh(bin);
     const md = join(dir, "report.md");
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json", "--md", md], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: ghEnv(bin),
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -357,7 +380,7 @@ test("CLI reports zero unused import files for a clean fixture", async () => {
 });
 
 test("CLI excludes private, unknown and failed visibility checks from JSON and Markdown", async () => {
-  const { mkdtemp, mkdir, readFile, rm, writeFile, chmod } = await import("node:fs/promises");
+  const { mkdtemp, mkdir, readFile, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
@@ -375,12 +398,10 @@ test("CLI excludes private, unknown and failed visibility checks from JSON and M
     const publicRepo = join(root, "public-fixture");
     await writeFile(join(publicRepo, "clean.ts"), "export const answer = 42;\n");
     expect(spawnSync("git", ["-C", publicRepo, "add", "clean.ts"]).status).toBe(0);
-    const gh = join(bin, "gh");
-    await writeFile(gh, '#!/bin/sh\ncase "$2" in\n  repos/ashlrai/public-fixture) echo public ;;\n  repos/ashlrai/private-fixture) echo private ;;\n  repos/ashlrai/unknown-fixture) echo unknown ;;\n  *) exit 1 ;;\nesac\n');
-    await chmod(gh, 0o755);
+    await installGh(bin, "visibility");
     const md = join(dir, "report.md");
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json", "--md", md], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: ghEnv(bin),
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -555,7 +576,7 @@ test("TODO_MARKER_PATTERN ignores marker words embedded in longer identifiers", 
 });
 
 test("CLI reports zero markers when a repository has no tracked source files", async () => {
-  const { chmod, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
@@ -568,11 +589,9 @@ test("CLI reports zero markers when a repository has no tracked source files", a
     await mkdir(repo, { recursive: true });
     expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
     await writeFile(join(repo, "untracked.ts"), "// TODO: untracked marker\n");
-    const gh = join(bin, "gh");
-    await writeFile(gh, "#!/bin/sh\necho public\n");
-    await chmod(gh, 0o755);
+    await installGh(bin);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: ghEnv(bin),
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -586,7 +605,7 @@ test("CLI reports zero markers when a repository has no tracked source files", a
 });
 
 test("CLI reports a zero TODO count for a fixture repo with no markers", async () => {
-  const { chmod, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
@@ -609,11 +628,9 @@ test("CLI reports a zero TODO count for a fixture repo with no markers", async (
     };
     for (const [name, body] of Object.entries(files)) await writeFile(join(repo, name), body);
     expect(spawnSync("git", ["-C", repo, "add", "."]).status).toBe(0);
-    const gh = join(bin, "gh");
-    await writeFile(gh, "#!/bin/sh\necho public\n");
-    await chmod(gh, 0o755);
+    await installGh(bin);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: ghEnv(bin),
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
