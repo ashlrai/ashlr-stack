@@ -38,6 +38,34 @@ export function runOsLegs(event, paths) {
   return paths.some(isOsSensitive);
 }
 
+/** Paths that can change the compiled `stack` binary the install smoke runs. */
+export function isInstallRelevant(path) {
+  if (path.startsWith("packages/cli/") || path.startsWith("packages/core/")) return true;
+  if (path === "package.json" || path === "bun.lock" || path === "bun.lockb") return true;
+  if (path.startsWith("scripts/ci-install-smoke")) return true;
+  if (path === "scripts/publish.sh") return true;
+  if (path === "scripts/setup.sh" || path === "scripts/setup.ps1" || path === "scripts/setup.mjs") return true;
+  if (path === "packages/mcp/package.json" || path === "packages/mcp/server.json") return true;
+  if (path === ".github/workflows/ci.yml" || path === ".github/workflows/release.yml") return true;
+  return /(^|\/)install\.(?:sh|ps1)$/i.test(path);
+}
+
+/** release-please opens version PRs on branches named release-please--... */
+export function isReleaseBranch(ref) {
+  return (ref ?? "").startsWith("release-please");
+}
+
+/**
+ * Install smoke runs when the diff can change install or packaging, and on
+ * every release-please pull request. Schedule and manual runs have no diff.
+ */
+export function runWindowsInstall(event, paths, headRef = "") {
+  if (event === "schedule" || event === "workflow_dispatch") return true;
+  if (event === "pull_request" && isReleaseBranch(headRef)) return true;
+  if (paths == null) return true;
+  return paths.some(isInstallRelevant);
+}
+
 function gitText(args) {
   const result = spawnSync("git", args, { encoding: "utf8" });
   if (result.status !== 0) return undefined;
@@ -65,8 +93,12 @@ function main() {
   const scheduled = event === "schedule" || event === "workflow_dispatch";
   const paths = scheduled ? null : changedPaths(process.env.BASE_SHA ?? "");
   const value = runOsLegs(event, paths) ? "true" : "false";
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `run_os=${value}\n`);
+  const install = runWindowsInstall(event, paths, process.env.HEAD_REF ?? "") ? "true" : "false";
+  if (process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT, `run_os=${value}\nrun_windows_install=${install}\n`);
+  }
   console.log(`run_os=${value}`);
+  console.log(`run_windows_install=${install}`);
 }
 
 if (process.argv[1]?.endsWith("ci-os-scope.mjs")) main();

@@ -91,6 +91,7 @@ describe("ai/phantom-wire malformed vault inventory JSON", () => {
     writeFileSync(join(binDir, "phantom.sh"), "#!/bin/sh\n");
     chmodSync(join(binDir, "phantom.sh"), 0o755);
     symlinkSync(join(binDir, "phantom.sh"), join(binDir, "phantom"));
+    if (process.platform === "win32") writeFileSync(join(binDir, "phantom.exe"), "");
     process.env.PATH = binDir;
     installed = true;
     listOutput = ["[]"];

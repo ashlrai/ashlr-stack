@@ -12,7 +12,7 @@ import {
   releaseListingPlan,
   sha256Bytes,
 } from "./ci-install-smoke.mjs";
-import { baseFor, firstTestFailure, firstTscDiagnostic } from "./ci-os-test.mjs";
+import { baseFor, firstTestFailure, firstTscDiagnostic, shouldRunTests } from "./ci-os-test.mjs";
 
 test("compile targets and the documented install path come from the OS", () => {
   expect(compileTarget("linux", "x64")).toBe("bun-linux-x64");
@@ -170,11 +170,20 @@ fs.writeFileSync(args[index + 1], '{"assets":[]}');
   }
 });
 
-test("scheduled and manual runs test everything, other events need a full base SHA", () => {
+test("main, schedule, and release PRs run the whole suite; the queue stays affected-only", () => {
   const sha = "a".repeat(40);
   expect(baseFor("schedule", "")).toEqual({ all: true });
   expect(baseFor("workflow_dispatch", undefined)).toEqual({ all: true });
+  expect(baseFor("push", sha, "", true)).toEqual({ all: true });
   expect(baseFor("push", sha)).toEqual({ base: sha });
+  expect(baseFor("pull_request", sha, "release-please--branches--main", true)).toEqual({ all: true });
+  expect(baseFor("pull_request", sha, "release-please--branches--main")).toEqual({ base: sha });
+  expect(baseFor("merge_group", sha)).toEqual({ base: sha });
+  expect(baseFor("pull_request", sha, "cursor/fast-windows-ci-2dce", true)).toEqual({ base: sha });
   expect(baseFor("pull_request", "")).toEqual({ error: "affected tests need a 40-character base SHA" });
-  expect(baseFor("push", "HEAD~1")).toEqual({ error: "affected tests need a 40-character base SHA" });
+  expect(baseFor("merge_group", "HEAD~1")).toEqual({ error: "affected tests need a 40-character base SHA" });
+  expect(shouldRunTests("pull_request", "[]")).toBe(false);
+  expect(shouldRunTests("merge_group", "[]")).toBe(false);
+  expect(shouldRunTests("merge_group", '["./packages/core"]')).toBe(true);
+  expect(shouldRunTests("push", "[]")).toBe(true);
 });

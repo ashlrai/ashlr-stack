@@ -1,10 +1,24 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { commitSha, isOsSensitive, runOsLegs } from "./ci-os-scope.mjs";
+import { commitSha, isInstallRelevant, isOsSensitive, runOsLegs, runWindowsInstall } from "./ci-os-scope.mjs";
 
-test("docs-only diffs skip the Windows and macOS legs", () => {
+test("docs-only diffs skip macOS and the Windows install smoke", () => {
   expect(runOsLegs("pull_request", ["README.md", "docs/guide.md"])).toBe(false);
   expect(runOsLegs("merge_group", [])).toBe(false);
+  expect(runWindowsInstall("pull_request", ["README.md", "docs/guide.md"])).toBe(false);
+  expect(runWindowsInstall("merge_group", ["README.md"])).toBe(false);
+  expect(runWindowsInstall("push", ["README.md"])).toBe(false);
+  expect(runWindowsInstall("push", ["packages/cli/src/index.ts"])).toBe(true);
+  expect(runWindowsInstall("pull_request", ["README.md"], "release-please--branches--main")).toBe(true);
+  expect(runWindowsInstall("schedule", null)).toBe(true);
+  expect(isInstallRelevant("packages/cli/src/index.ts")).toBe(true);
+  expect(isInstallRelevant("packages/core/src/errors.ts")).toBe(true);
+  expect(isInstallRelevant("bun.lock")).toBe(true);
+  expect(isInstallRelevant("scripts/publish.sh")).toBe(true);
+  expect(isInstallRelevant("scripts/ci-install-smoke.mjs")).toBe(true);
+  expect(isInstallRelevant(".github/workflows/ci.yml")).toBe(true);
+  expect(isInstallRelevant("packages/mcp/src/server.ts")).toBe(false);
+  expect(isInstallRelevant("README.md")).toBe(false);
 });
 
 test("the path gate includes path handling, scripts, installers, manifests, lockfiles and the workflow", () => {

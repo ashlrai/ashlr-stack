@@ -71,12 +71,13 @@ describe("doctor --install", () => {
     expect(r.mode).toBe("preview");
     expect(r.outcome).toBeNull();
     expect(r.plan.node).toBe("22.15");
+    const npm = process.platform === "win32" ? "manual" : "planned";
     expect(r.plan.steps.map((s) => `${s.tool}:${s.reason}:${s.outcome}`)).toEqual([
-      "phantom:missing:planned",
+      `phantom:missing:${npm}`,
       "locus:missing:planned",
-      "lexicon:missing:planned",
+      `lexicon:missing:${npm}`,
       "ashlr-md:missing:manual",
-      "phantom:verify:planned",
+      `phantom:verify:${npm}`,
     ]);
     expect(f.calls.map((c) => c.argv)).toEqual([["node", "--version"]]);
     const text = JSON.stringify(r) + formatInstallReport(r).join("\n");
@@ -91,9 +92,14 @@ describe("doctor --install", () => {
       entries: missingAll,
       runner: f.runner,
     });
-    expect(r.plan.steps[0]?.outcome).toBe("blocked");
-    expect(r.plan.steps[0]?.detail).toContain("Node 22.15+");
-    expect(r.plan.steps[1]?.outcome).toBe("planned");
+    if (process.platform === "win32") {
+      expect(r.plan.steps[0]?.outcome).toBe("manual");
+      expect(r.plan.steps[1]?.outcome).toBe("manual");
+    } else {
+      expect(r.plan.steps[0]?.outcome).toBe("blocked");
+      expect(r.plan.steps[0]?.detail).toContain("Node 22.15+");
+      expect(r.plan.steps[1]?.outcome).toBe("planned");
+    }
     expect(installEnvelope(r).status).toBe("fail");
   });
 
@@ -120,15 +126,20 @@ describe("doctor --install", () => {
       env: SECRET_ENV,
     });
     expect(r.outcome).toEqual({ stopped_at: null });
-    expect(f.calls.map((c) => c.argv)).toEqual([
-      ["node", "--version"],
-      ["npm", "install", "-g", "@ashlr/lexicon"],
-    ]);
+    if (process.platform === "win32") {
+      expect(f.calls.map((c) => c.argv)).toEqual([["node", "--version"]]);
+      expect(r.plan.steps.find((s) => s.tool === "lexicon")?.outcome).toBe("manual");
+    } else {
+      expect(f.calls.map((c) => c.argv)).toEqual([
+        ["node", "--version"],
+        ["npm", "install", "-g", "@ashlr/lexicon"],
+      ]);
+      expect(r.plan.steps.find((s) => s.tool === "lexicon")?.outcome).toBe("installed");
+    }
     for (const c of f.calls) {
       expect(c.env).toEqual({ PATH: "/bin", HOME: "/h", NO_COLOR: "1" });
       expect(JSON.stringify(c.env)).not.toContain("SECRET");
     }
-    expect(r.plan.steps.find((s) => s.tool === "lexicon")?.outcome).toBe("installed");
     expect(r.plan.steps.find((s) => s.tool === "locus")?.outcome).toBe("planned");
   });
 
@@ -141,18 +152,26 @@ describe("doctor --install", () => {
       env: SECRET_ENV,
       progress: (l) => lines.push(l),
     });
-    expect(lines[0]).toBe("running: npm install -g @ashlr/phantom");
-    expect(lines.filter((l) => l.startsWith("running: "))).toHaveLength(2);
-    expect(lines.filter((l) => /done in \d+s/.test(l))).toHaveLength(2);
+    if (process.platform === "win32") {
+      expect(lines[0]).toMatch(/^running: cargo /);
+    } else {
+      expect(lines[0]).toBe("running: npm install -g @ashlr/phantom");
+    }
+    expect(lines.filter((l) => l.startsWith("running: "))).toHaveLength(
+      process.platform === "win32" ? 1 : 2,
+    );
+    expect(lines.filter((l) => /done in \d+s/.test(l))).toHaveLength(
+      process.platform === "win32" ? 1 : 2,
+    );
     expect(r.outcome).toEqual({ stopped_at: "locus" });
-    expect(r.plan.steps.map((s) => s.outcome)).toEqual([
-      "installed",
-      "failed",
-      "not_run",
-      "manual",
-      "not_run",
-    ]);
-    expect(f.calls.map((c) => c.argv[0])).toEqual(["node", "npm", "cargo"]);
+    expect(r.plan.steps.map((s) => s.outcome)).toEqual(
+      process.platform === "win32"
+        ? ["manual", "failed", "not_run", "manual", "not_run"]
+        : ["installed", "failed", "not_run", "manual", "not_run"],
+    );
+    expect(f.calls.map((c) => c.argv[0])).toEqual(
+      process.platform === "win32" ? ["node", "cargo"] : ["node", "npm", "cargo"],
+    );
 
     const g = fake("v22.15.0", { phm: 1 });
     const ok = await runDoctorInstall([], ["phantom"], {
@@ -160,15 +179,19 @@ describe("doctor --install", () => {
       runner: g.runner,
       env: SECRET_ENV,
     });
-    expect(g.calls.map((c) => c.argv)).toEqual([
-      ["node", "--version"],
-      ["npm", "install", "-g", "@ashlr/phantom"],
-      ["phm", "doctor"],
-    ]);
+    if (process.platform === "win32") {
+      expect(g.calls.map((c) => c.argv)).toEqual([["node", "--version"]]);
+    } else {
+      expect(g.calls.map((c) => c.argv)).toEqual([
+        ["node", "--version"],
+        ["npm", "install", "-g", "@ashlr/phantom"],
+        ["phm", "doctor"],
+      ]);
+    }
     for (const c of [...f.calls, ...g.calls])
       expect(c.env).toEqual({ PATH: "/bin", HOME: "/h", NO_COLOR: "1" });
     expect(ok.outcome).toEqual({ stopped_at: null });
-    expect(ok.plan.steps.at(-1)?.outcome).toBe("checked");
+    expect(ok.plan.steps.at(-1)?.outcome).toBe(process.platform === "win32" ? "manual" : "checked");
     expect(installEnvelope(ok).status).toBe("warn"); // the manual ashlr-md step
   });
 
@@ -178,7 +201,12 @@ describe("doctor --install", () => {
       entries: missingAll,
       runner: f.runner,
     });
-    expect(r.outcome).toEqual({ stopped_at: "phantom" });
+    if (process.platform === "win32") {
+      expect(r.outcome).toEqual({ stopped_at: null });
+      expect(r.plan.steps[0]?.outcome).toBe("manual");
+    } else {
+      expect(r.outcome).toEqual({ stopped_at: "phantom" });
+    }
     expect(f.calls.map((c) => c.argv[0])).toEqual(["node"]);
   });
 
@@ -225,13 +253,29 @@ describe("doctor --install", () => {
     try {
       const cwdOnly = mkdtempSync(join(tmpdir(), "stack-cwd-"));
       writeFileSync(join(cwdOnly, "npm"), "#!/bin/sh\n", { mode: 0o755 });
-      writeFileSync(join(dir, "cargo"), "#!/bin/sh\n", { mode: 0o755 });
+      writeFileSync(
+        join(dir, process.platform === "win32" ? "cargo.exe" : "cargo"),
+        "#!/bin/sh\n",
+        {
+          mode: 0o755,
+        },
+      );
       const prev = process.cwd();
       process.chdir(cwdOnly);
       try {
-        expect(resolveExecutable("npm", { PATH: ".:" }, "linux")).toBeNull();
-        expect(resolveExecutable("cargo", { PATH: `.:${dir}` }, "linux")).toBe(join(dir, "cargo"));
-        expect(resolveExecutable("./npm", { PATH: dir }, "linux")).toBeNull();
+        if (process.platform === "win32") {
+          expect(resolveExecutable("npm", { PATH: ".;" }, "win32")).toBeNull();
+          expect(resolveExecutable("cargo", { PATH: `.;${dir}` }, "win32")).toBe(
+            join(dir, "cargo.exe"),
+          );
+          expect(resolveExecutable(".\\npm", { PATH: dir }, "win32")).toBeNull();
+        } else {
+          expect(resolveExecutable("npm", { PATH: ".:" }, "linux")).toBeNull();
+          expect(resolveExecutable("cargo", { PATH: `.:${dir}` }, "linux")).toBe(
+            join(dir, "cargo"),
+          );
+          expect(resolveExecutable("./npm", { PATH: dir }, "linux")).toBeNull();
+        }
       } finally {
         process.chdir(prev);
         rmSync(cwdOnly, { recursive: true, force: true });
@@ -269,7 +313,10 @@ describe("stack doctor --ecosystem --install (CLI)", () => {
     expect(v.mode).toBe("preview");
     expect(v.outcome).toBeNull();
     expect(v.plan.node).toBe("not found");
-    expect(v.plan.steps[0]).toMatchObject({ tool: "phantom", outcome: "blocked" });
+    expect(v.plan.steps[0]).toMatchObject({
+      tool: "phantom",
+      outcome: process.platform === "win32" ? "manual" : "blocked",
+    });
   });
 
   test("--install with --fix is a usage error", () => {

@@ -474,14 +474,19 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Linux job that decides whether Windows and macOS runners start. A docs-only
-  # or unrelated diff skips them. An unreadable diff runs them.
+  # Linux job that decides whether macOS runners and the Windows install smoke
+  # start. Install smoke runs when install or packaging paths change, and on
+  # every release-please pull request. Windows tests always start. A pull
+  # request and the merge queue run the affected set and succeed quickly when
+  # it is empty. Push, schedule, and a release-please pull request run every
+  # Windows test. An unreadable diff runs the install smoke.
   classify:
     name: OS path gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       run_os: ${{ steps.scope.outputs.run_os }}
+      run_windows_install: ${{ steps.scope.outputs.run_windows_install }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -492,14 +497,13 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
         run: node scripts/ci-os-scope.mjs
 
   os-windows:
     name: Typecheck + affected tests (windows)
-    needs: classify
-    if: always() && needs.classify.result == 'success' && needs.classify.outputs.run_os == 'true'
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 13
     steps:
       - name: Keep LF endings
         shell: bash
@@ -508,36 +512,89 @@ jobs:
           git config --global core.eol lf
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
           no-cache: "${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}"
-      - name: Restore Bun install cache
-        id: bun-cache
+      - name: Plan Windows tests
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+          CI_WINDOWS_FULL: "1"
+        run: bun scripts/ci-os-test.mjs --plan
+      # Bun's Windows node_modules tree is a symlink farm. actions/cache
+      # restores those links as unreadable files and the next bun build
+      # fails with EPERM. The download cache is what makes install fast.
+      - name: Restore dependency cache
+        id: deps-cache
+        if: steps.plan.outputs.test != 'false'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-1.4.4-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
-          restore-keys: bun-${{ runner.os }}-1.4.4-
+          path: |
+            ~/.bun/install/cache
+            ~/AppData/Local/npm-cache
+          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
+      - name: Restore build output
+        id: build-cache
+        if: steps.plan.outputs.test != 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            packages/cli/dist
+            packages/mcp/dist
+          key: build-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb', 'packages/cli/src/**', 'packages/core/src/**', 'packages/mcp/src/**') }}
       - name: Install
-        run: bun install --frozen-lockfile
-      - name: Save Bun install cache
+        if: steps.plan.outputs.test != 'false'
+        shell: bash
+        run: |
+          mkdir -p "${LOCALAPPDATA:-$USERPROFILE/AppData/Local}/npm-cache"
+          bun install --frozen-lockfile
+      - name: Save dependency cache
         if: >-
-          steps.bun-cache.outputs.cache-hit != 'true' &&
+          steps.plan.outputs.test != 'false' &&
+          steps.deps-cache.outputs.cache-hit != 'true' &&
           (github.event_name != 'pull_request' ||
            github.event.pull_request.head.repo.full_name == github.repository)
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-1.4.4-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
+          path: |
+            ~/.bun/install/cache
+            ~/AppData/Local/npm-cache
+          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
       - name: Typecheck and affected tests
+        if: steps.plan.outputs.test != 'false'
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+          CI_WINDOWS_FULL: "1"
         run: bun scripts/ci-os-test.mjs
+      - name: Prepare build output cache
+        if: >-
+          steps.plan.outputs.test != 'false' &&
+          steps.build-cache.outputs.cache-hit != 'true' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
+        shell: bash
+        run: mkdir -p packages/cli/dist packages/mcp/dist
+      - name: Save build output
+        if: >-
+          steps.plan.outputs.test != 'false' &&
+          steps.build-cache.outputs.cache-hit != 'true' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            packages/cli/dist
+            packages/mcp/dist
+          key: build-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb', 'packages/cli/src/**', 'packages/core/src/**', 'packages/mcp/src/**') }}
 
   os-macos:
     name: Typecheck + affected tests (macos)
@@ -625,9 +682,9 @@ jobs:
   install-smoke-windows:
     name: install smoke (windows)
     needs: classify
-    if: always() && needs.classify.result == 'success' && needs.classify.outputs.run_os == 'true'
+    if: always() && needs.classify.result == 'success' && needs.classify.outputs.run_windows_install == 'true'
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -636,25 +693,31 @@ jobs:
         with:
           bun-version: "1.4.4"
           no-cache: "${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}"
-      - name: Restore Bun install cache
-        id: bun-cache
+      - name: Restore dependency cache
+        id: deps-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-1.4.4-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
-          restore-keys: bun-${{ runner.os }}-1.4.4-
+          path: |
+            ~/.bun/install/cache
+            ~/AppData/Local/npm-cache
+          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
       - name: Install
-        run: bun install --frozen-lockfile
-      - name: Save Bun install cache
+        shell: bash
+        run: |
+          mkdir -p "${LOCALAPPDATA:-$USERPROFILE/AppData/Local}/npm-cache"
+          bun install --frozen-lockfile
+      - name: Save dependency cache
         if: >-
-          steps.bun-cache.outputs.cache-hit != 'true' &&
+          steps.deps-cache.outputs.cache-hit != 'true' &&
           (github.event_name != 'pull_request' ||
            github.event.pull_request.head.repo.full_name == github.repository)
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-1.4.4-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
+          path: |
+            ~/.bun/install/cache
+            ~/AppData/Local/npm-cache
+          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
       - name: Install this commit and run the first command
         run: bun scripts/ci-install-smoke.mjs commit
       - name: Install the latest published release and run the first command

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cliBinFromPackageJson, resolveStackCommand } from '../src/stack-bin.ts';
+import { cliBinFromPackageJson, planStackLaunch, resolveStackCommand } from '../src/stack-bin.ts';
 
 const roots = [];
 afterEach(() => {
@@ -43,6 +43,28 @@ test('missing binary falls back and explicit override still wins', () => {
   assert.deepEqual(resolveStackCommand({ STACK_BIN: 'explicit-stack' }, () => f.pkg), {
     command: 'explicit-stack', prefixArgs: [], source: 'env',
   });
+});
+
+test('windows runs an absolute shell script through Git bash', () => {
+  const stack = { command: 'C:\\Temp\\stack', prefixArgs: [], source: 'env' };
+  assert.deepEqual(planStackLaunch(stack, {
+    platform: 'win32',
+    commandExists: true,
+    bash: 'C:\\Program Files\\Git\\bin\\bash.exe',
+  }), {
+    command: 'C:\\Program Files\\Git\\bin\\bash.exe',
+    argsPrefix: ['C:\\Temp\\stack'],
+    shell: false,
+  });
+  assert.equal(planStackLaunch(stack, { platform: 'win32', commandExists: true }).shell, false);
+  assert.equal(planStackLaunch(
+    { command: 'C:\\Temp\\stack.cmd', prefixArgs: [], source: 'env' },
+    { platform: 'win32', commandExists: true, bash: 'bash' },
+  ).shell, true);
+  assert.equal(planStackLaunch(
+    { command: 'stack', prefixArgs: [], source: 'path' },
+    { platform: 'linux', commandExists: false },
+  ).shell, false);
 });
 
 test('a script STACK_BIN runs through the current runtime', () => {

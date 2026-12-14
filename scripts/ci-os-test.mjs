@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { commitSha } from "./ci-os-scope.mjs";
 
 export function firstTscDiagnostic(text) {
@@ -30,29 +31,62 @@ function failClosed(message) {
   process.exit(1);
 }
 
+const FULL_SUITE = new Set(["schedule", "workflow_dispatch"]);
+
+/** release-please opens version PRs on branches named release-please--... */
+export function isReleaseBranch(ref) {
+  return (ref ?? "").startsWith("release-please");
+}
+
 /**
- * Scheduled and manual runs have no push base (`github.event.before` is empty),
- * so they run the whole suite, matching ci-os-scope.mjs. Every other event must
- * supply a full commit SHA or the run fails closed.
+ * Schedule and manual runs test everything on every OS. The Windows job also
+ * does that on a push to main and on a release-please pull request. A normal
+ * pull request and the merge queue run the affected set and must supply a
+ * full commit SHA.
  */
-export function baseFor(event, baseSha) {
-  if (event === "schedule" || event === "workflow_dispatch") return { all: true };
+export function baseFor(event, baseSha, headRef = "", windowsFull = false) {
+  if (FULL_SUITE.has(event)) return { all: true };
+  if (windowsFull && event === "push") return { all: true };
+  if (windowsFull && event === "pull_request" && isReleaseBranch(headRef)) return { all: true };
   const base = commitSha(baseSha);
   return base ? { base } : { error: "affected tests need a 40-character base SHA" };
 }
 
-function main() {
-  const scope = baseFor(process.env.EVENT_NAME ?? "", process.env.BASE_SHA);
-  if (scope.error) failClosed(scope.error);
+/** An empty affected set on a pull request or in the merge queue skips install and test. */
+export function shouldRunTests(event, listed) {
+  if (event === "pull_request" || event === "merge_group") return listed !== "[]";
+  return true;
+}
 
-  let listed = "ALL";
-  if (!scope.all) {
-    const selected = run("bun", ["scripts/affected-tests.ts", scope.base]);
-    if (selected.status !== 0) {
-      const detail = `${selected.stdout ?? ""}${selected.stderr ?? ""}`.trim();
-      failClosed(detail || "could not list affected tests");
-    }
-    listed = selected.stdout.trim();
+function listedTests(scope) {
+  if (scope.all) return "ALL";
+  const selected = run("bun", ["scripts/affected-tests.ts", scope.base]);
+  if (selected.status !== 0) {
+    const detail = `${selected.stdout ?? ""}${selected.stderr ?? ""}`.trim();
+    failClosed(detail || "could not list affected tests");
+  }
+  return selected.stdout.trim();
+}
+
+function main() {
+  const event = process.env.EVENT_NAME ?? "";
+  const scope = baseFor(
+    event,
+    process.env.BASE_SHA,
+    process.env.HEAD_REF ?? "",
+    process.env.CI_WINDOWS_FULL === "1",
+  );
+  if (scope.error) failClosed(scope.error);
+  const listed = listedTests(scope);
+  const runTests = shouldRunTests(event, listed);
+  if (process.argv.includes("--plan")) {
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `test=${runTests ? "true" : "false"}\n`);
+    console.log(runTests ? `windows tests: ${listed}` : "windows tests: none");
+    return;
+  }
+  if (!runTests) {
+    console.log("no affected tests");
+    return;
   }
   const typecheck = run("bun", ["x", "tsc", "--noEmit", "-p", "tsconfig.json"]);
   if (typecheck.status !== 0) {
@@ -64,12 +98,9 @@ function main() {
     console.error(frame.join("\n"));
     process.exit(typecheck.status ?? 1);
   }
-  if (listed === "[]") {
-    console.log("no affected tests");
-    process.exit(0);
-  }
   const targets = listed === "ALL" ? [] : JSON.parse(listed);
-  const tested = run("bun", ["test", "--bail=1", "--only-failures", ...targets]);
+  const full = scope.all || listed === "ALL";
+  const tested = run("bun", ["test", ...(full ? [] : ["--bail=1"]), "--only-failures", ...targets]);
   if (tested.status !== 0) {
     const text = `${tested.stdout ?? ""}\n${tested.stderr ?? ""}`;
     const failure = firstTestFailure(text, process.cwd());

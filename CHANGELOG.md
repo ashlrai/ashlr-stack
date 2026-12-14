@@ -21,6 +21,8 @@ These notes were listed here before the `v0.3.13` tag and ship in [0.3.13](#0313
 - Git fixtures and `fleet-gc` point `GIT_CONFIG_GLOBAL` at an empty file. Git for Windows rejects the NUL device during `git init`.
 - The published-release install smoke reads the latest release asset list before downloading. It skips only for `stack-windows-x64.exe` when every Linux and macOS binary and checksum from that mapping is already published, so the first Windows release is not blocked by its own missing asset. An empty list, a renamed or case-mismatched name, a missing Linux or Darwin asset, or any other platform whose own asset is absent still refuses to run the binary.
 
+- Windows CI on a pull request and in the merge queue runs only the tests the diff affects, and that job succeeds without installing dependencies when none are affected. A push to `main`, the daily run, and a release-please pull request run the full Windows suite. Windows install smoke runs only when install or packaging paths change, and on every release-please pull request. Dependency and build caches are keyed by lockfile and operating system.
+
 ### Included in v0.3.12 (detailed notes)
 
 These notes were listed here before the `v0.3.12` tag and ship in [0.3.12](#0312-2026-12-14). They remain for existing documentation links and are not new changes for the next release.
