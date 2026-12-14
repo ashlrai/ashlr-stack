@@ -3,17 +3,22 @@ import { osGate } from "./ci-os-gate.mjs";
 
 const job = (result: string) => ({ result, outputs: {} });
 
-test("windows tests always report, and install smoke may skip on a pull request", () => {
+test("windows legs pass when skipped on a pull request and fail when skipped where they were asked for", () => {
+  expect(osGate({
+    classify: { result: "success", outputs: { run_os: "true", run_windows_install: "false", run_foreign_os: "false" } },
+    "os-windows": job("skipped"),
+    "install-smoke-windows": job("skipped"),
+  }).ok).toBe(true);
+  expect(osGate({
+    classify: { result: "success", outputs: { run_os: "true", run_windows_install: "true", run_foreign_os: "true" } },
+    "os-windows": job("skipped"),
+    "install-smoke-windows": job("success"),
+  }).ok).toBe(false);
   expect(osGate({
     classify: { result: "success", outputs: { run_os: "false", run_windows_install: "false" } },
     "os-windows": job("success"),
     "install-smoke-windows": job("skipped"),
   }).ok).toBe(true);
-  expect(osGate({
-    classify: { result: "success", outputs: { run_os: "false", run_windows_install: "false" } },
-    "os-windows": job("skipped"),
-    "install-smoke-windows": job("skipped"),
-  }).ok).toBe(false);
   expect(osGate({
     classify: { result: "success", outputs: { run_os: "true", run_windows_install: "true" } },
     "os-windows": job("success"),

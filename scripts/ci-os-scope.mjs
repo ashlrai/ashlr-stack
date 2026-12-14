@@ -39,6 +39,15 @@ export function runOsLegs(event, paths) {
   return paths.some(isOsSensitive);
 }
 
+/**
+ * Windows and macOS legs never run on pull_request or merge_group: a queued
+ * macOS or Windows runner holds the merge queue. Other events follow the path gate.
+ */
+export function runForeignOsLegs(event, paths) {
+  if (event === "pull_request" || event === "merge_group") return false;
+  return runOsLegs(event, paths);
+}
+
 /** Paths that can change the compiled `stack` binary the install smoke runs. */
 export function isInstallRelevant(path) {
   if (path.startsWith("packages/cli/") || path.startsWith("packages/core/")) return true;
@@ -51,18 +60,13 @@ export function isInstallRelevant(path) {
   return /(^|\/)install\.(?:sh|ps1)$/i.test(path);
 }
 
-/** release-please opens version PRs on branches named release-please--... */
-export function isReleaseBranch(ref) {
-  return (ref ?? "").startsWith("release-please");
-}
-
 /**
- * Install smoke runs when the diff can change install or packaging, and on
- * every release-please pull request. Schedule and manual runs have no diff.
+ * Install smoke runs when the diff can change install or packaging, never on
+ * pull_request or merge_group. Schedule and manual runs have no diff.
  */
-export function runWindowsInstall(event, paths, headRef = "") {
+export function runWindowsInstall(event, paths) {
+  if (event === "pull_request" || event === "merge_group") return false;
   if (event === "schedule" || event === "workflow_dispatch") return true;
-  if (event === "pull_request" && isReleaseBranch(headRef)) return true;
   if (paths == null) return true;
   return paths.some(isInstallRelevant);
 }
@@ -94,12 +98,14 @@ function main() {
   const scheduled = event === "schedule" || event === "workflow_dispatch";
   const paths = scheduled ? null : changedPaths(process.env.BASE_SHA ?? "");
   const value = runOsLegs(event, paths) ? "true" : "false";
-  const install = runWindowsInstall(event, paths, process.env.HEAD_REF ?? "") ? "true" : "false";
+  const install = runWindowsInstall(event, paths) ? "true" : "false";
+  const foreign = runForeignOsLegs(event, paths) ? "true" : "false";
   if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `run_os=${value}\nrun_windows_install=${install}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT, `run_os=${value}\nrun_windows_install=${install}\nrun_foreign_os=${foreign}\n`);
   }
   console.log(`run_os=${value}`);
   console.log(`run_windows_install=${install}`);
+  console.log(`run_foreign_os=${foreign}`);
 }
 
 if (process.argv[1]?.endsWith("ci-os-scope.mjs")) main();

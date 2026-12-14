@@ -516,6 +516,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       run_os: ${{ steps.scope.outputs.run_os }}
+      run_foreign_os: ${{ steps.scope.outputs.run_foreign_os }}
       run_windows_install: ${{ steps.scope.outputs.run_windows_install }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -532,6 +533,8 @@ jobs:
 
   os-windows:
     name: Typecheck + affected tests (windows)
+    needs: classify
+    if: always() && needs.classify.result == 'success' && needs.classify.outputs.run_foreign_os == 'true'
     runs-on: windows-latest
     timeout-minutes: 13
     steps:
@@ -629,7 +632,7 @@ jobs:
   os-macos:
     name: Typecheck + affected tests (macos)
     needs: classify
-    if: always() && needs.classify.result == 'success' && needs.classify.outputs.run_os == 'true'
+    if: always() && needs.classify.result == 'success' && needs.classify.outputs.run_foreign_os == 'true'
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -757,7 +760,7 @@ jobs:
   install-smoke-macos:
     name: install smoke (macos)
     needs: classify
-    if: always() && needs.classify.result == 'success' && needs.classify.outputs.run_os == 'true'
+    if: always() && needs.classify.result == 'success' && needs.classify.outputs.run_foreign_os == 'true'
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
