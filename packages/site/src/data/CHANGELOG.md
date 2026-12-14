@@ -6,6 +6,10 @@
 
 This section records merged work since `v0.3.14`. Check your installed version before relying on these changes.
 
+**Changed**
+
+- The published-release install smoke no longer reads the release asset list or skips a missing Windows asset. `v0.3.14` publishes `stack-windows-x64.exe`, so every platform now downloads its asset and checksum and refuses to run the binary when either is missing or does not match.
+
 ### Included in v0.3.14 (detailed notes)
 
 These notes were listed here before the `v0.3.14` tag and ship in [0.3.14](#0314-2026-12-14). They remain for existing documentation links and are not new changes for the next release.
