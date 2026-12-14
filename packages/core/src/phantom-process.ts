@@ -12,10 +12,10 @@ import {
 import * as nodePath from "node:path";
 import { PhantomNotInstalledError, StackError } from "./errors.ts";
 
-/** OS spelling of a directory, so Git bash and Node name the same cwd. */
+/** Canonical directory, so a spawn cwd and a later realpath compare name the same place. */
 export function nativeCwd(path: string): string {
   try {
-    return realpathSync.native(path);
+    return realpathSync(path);
   } catch {
     return path;
   }
