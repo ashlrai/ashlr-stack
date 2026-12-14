@@ -5,12 +5,12 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { bunLauncherScript, toolPath } from "./sh-path.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { withFixturePath } from "./_fixture-env.ts";
 
 const SERVER_SRC = join(import.meta.dir, "..", "src", "server.ts");
 const CLI_SRC = join(import.meta.dir, "..", "..", "cli", "src", "index.ts");
@@ -22,25 +22,22 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "stack-mcp-registry-"));
   const project = join(dir, "proj");
   const home = join(dir, "home");
-  const bin = join(dir, "bin");
-  for (const d of [project, home, bin]) mkdirSync(d, { recursive: true });
-  const launcher = join(bin, "stack");
-  writeFileSync(launcher, bunLauncherScript(process.execPath, CLI_SRC));
-  chmodSync(launcher, 0o755);
-
+  for (const d of [project, home]) mkdirSync(d, { recursive: true });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [SERVER_SRC],
     cwd: project,
-    env: {
-      PATH: toolPath([dirname(process.execPath)]),
-      HOME: home,
-      STACK_REGISTRY_DIR: join(dir, "registry"),
-      STACK_BIN: launcher,
-      STACK_NO_UPDATE_CHECK: "1",
-      STACK_TELEMETRY: "0",
-      DO_NOT_TRACK: "1",
-    },
+    env: withFixturePath(
+      {
+        HOME: home,
+        STACK_REGISTRY_DIR: join(dir, "registry"),
+        STACK_BIN: CLI_SRC,
+        STACK_NO_UPDATE_CHECK: "1",
+        STACK_TELEMETRY: "0",
+        DO_NOT_TRACK: "1",
+      },
+      [dirname(process.execPath)],
+    ),
   });
   client = new Client({ name: "registry-json-test", version: "0.0.1" });
   await client.connect(transport);

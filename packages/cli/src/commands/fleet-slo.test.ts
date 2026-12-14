@@ -191,7 +191,8 @@ test("partial and unavailable sources stay null and never leak errors, and other
   });
 });
 
-test("CLI routes through Locus and `stack fleet slo --json` emits one JSON document", async () => {
+// The Locus stand-in is a shell script. Windows PATH lookup will not run it.
+test.skipIf(process.platform === "win32")("CLI routes through Locus and `stack fleet slo --json` emits one JSON document", async () => {
   const home = await mkdtemp(join(tmpdir(), "fleet-slo-"));
   try {
     await writeFile(

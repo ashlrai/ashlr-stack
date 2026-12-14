@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   addService,
   emptyConfig,
@@ -71,7 +71,10 @@ export const scanCommand = defineCommand({
     //   explicit flag > default-for-mode (high when --yes, medium otherwise)
     const rawConfidence = String(args.confidence).trim().toLowerCase();
     const validTiers = ["low", "medium", "high"];
-    const cwd = String(args.path);
+    const requested = String(args.path);
+    // A relative name with leading or trailing spaces does not stat on Windows.
+    // Resolve it first; error text still quotes the path the user passed.
+    const cwd = resolve(requested);
 
     // Reject bad input up front rather than scanning nothing and reporting
     // "no providers" (an agent can't tell that from a clean repo).
@@ -79,7 +82,7 @@ export const scanCommand = defineCommand({
     if (rawConfidence && !validTiers.includes(rawConfidence)) {
       problem = `Unknown confidence "${args.confidence}". Use one of: ${validTiers.join(", ")}`;
     } else if (!isDirectory(cwd)) {
-      problem = `Path "${cwd}" does not exist or is not a directory.`;
+      problem = `Path "${requested}" does not exist or is not a directory.`;
     }
     if (problem) {
       if (isJson) {
@@ -93,19 +96,20 @@ export const scanCommand = defineCommand({
     // The shared scanner tolerates broken manifests to collect other signals;
     // the CLI must not present that partial scan as a complete result.
     const manifestPath = join(cwd, "package.json");
+    const manifestLabel = join(requested, "package.json");
     let manifest: string | undefined;
     try {
       manifest = await readFile(manifestPath, "utf8");
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        problem = `Cannot read dependency manifest "${manifestPath}".`;
+        problem = `Cannot read dependency manifest "${manifestLabel}".`;
       }
     }
     if (manifest !== undefined) {
       try {
         JSON.parse(manifest);
       } catch {
-        problem = `Invalid JSON in dependency manifest "${manifestPath}". Fix it and retry the scan.`;
+        problem = `Invalid JSON in dependency manifest "${manifestLabel}". Fix it and retry the scan.`;
       }
     }
     if (problem) {
@@ -164,7 +168,7 @@ export const scanCommand = defineCommand({
 
     console.log();
     console.log(
-      `  ${colors.bold(String(filtered.length))} provider(s) detected in ${colors.dim(cwd)}:`,
+      `  ${colors.bold(String(filtered.length))} provider(s) detected in ${colors.dim(requested)}:`,
     );
     for (const h of filtered) {
       const dot =

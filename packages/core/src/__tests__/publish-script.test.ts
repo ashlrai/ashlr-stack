@@ -123,7 +123,10 @@ function runFixture(command: string, args: string[], cwd: string, env: Record<st
   });
 }
 
-describe("publish script early parser (copied script, inert commands)", () => {
+// The fixture execs /bin/bash and symlinks /bin/cat. That shell is the Ubuntu publish step.
+const publishSuite = process.platform === "win32" ? describe.skip : describe;
+
+publishSuite("publish script early parser (copied script, inert commands)", () => {
   let root: string;
   let script: string;
   let trace: string;

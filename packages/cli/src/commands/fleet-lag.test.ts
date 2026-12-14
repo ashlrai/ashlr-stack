@@ -196,7 +196,8 @@ test("unavailable or malformed sources never become zero or leak errors, and oth
   expect(JSON.stringify(report)).not.toContain("private stderr");
 });
 
-test("CLI uses Locus, emits one JSON document, renders tagless rows and registers help/completion", async () => {
+// The Locus stand-in is a shell script. Windows PATH lookup will not run it.
+test.skipIf(process.platform === "win32")("CLI uses Locus, emits one JSON document, renders tagless rows and registers help/completion", async () => {
   const home = await mkdtemp(join(tmpdir(), "fleet-lag-"));
   try {
     await writeFile(

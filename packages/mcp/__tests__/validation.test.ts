@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { shPath } from "./sh-path.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { acceptsCwd, planToolCall, resolveToolCwd } from "../src/cwd.ts";
@@ -136,10 +135,12 @@ test("import validates its default .env path", () => {
 });
 
 test("wrong type for a required argument returns an error without running the command", async () => {
-  const fake = join(root, "stack");
+  const fake = join(root, "stack.cjs");
   const marker = join(root, "invoked");
-  writeFileSync(fake, `#!/bin/sh\ntouch "${shPath(marker)}"\necho invoked\n`);
-  chmodSync(fake, 0o700);
+  writeFileSync(
+    fake,
+    `const fs = require("node:fs");\nfs.writeFileSync(${JSON.stringify(marker)}, "");\nprocess.stdout.write("invoked\\n");\n`,
+  );
   const client = new Client({ name: "validation-test", version: "0.0.1" });
   const transport = new StdioClientTransport({
     command: process.execPath,

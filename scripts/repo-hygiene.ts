@@ -17,7 +17,7 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
-import { basename, dirname, join, normalize, posix, resolve } from "node:path";
+import { basename, delimiter, dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DOCTOR_REPOS } from "../packages/cli/src/lib/doctor-repos.ts";
 
@@ -31,23 +31,37 @@ const EXAMPLE_CAP = 10;
 // Process / git helpers
 // ---------------------------------------------------------------------------
 
-function commandInvocation(cmd: string): { file: string; argsPrefix: string[] } {
-  if (process.platform !== "win32" || /[\\/]/.test(cmd)) return { file: cmd, argsPrefix: [] };
-  const bash = "C:\\Program Files\\Git\\bin\\bash.exe";
-  for (const dir of (process.env.PATH ?? "").split(";")) {
+function quoteCmdArg(arg: string): string {
+  if (arg.length === 0) return '""';
+  if (!/[\s"&|<>^%]/.test(arg)) return arg;
+  return `"${arg.replaceAll('"', '""')}"`;
+}
+
+/** CreateProcess does not run a PATHEXT .cmd or .bat. Resolve those through cmd.exe. */
+function commandInvocation(cmd: string, args: string[]): { file: string; args: string[] } {
+  if (process.platform !== "win32" || /[\\/]/.test(cmd) || /\.(?:exe|cmd|bat)$/i.test(cmd)) {
+    return { file: cmd, args };
+  }
+  const pathEnv = process.env.Path ?? process.env.PATH ?? "";
+  const exts = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+    .split(";")
+    .map((ext) => ext.trim())
+    .filter(Boolean)
+    .map((ext) => (ext.startsWith(".") ? ext : `.${ext}`));
+  for (const dir of pathEnv.split(delimiter)) {
     if (!dir) continue;
-    const exe = join(dir, `${cmd}.exe`);
-    if (existsSync(exe)) return { file: exe, argsPrefix: [] };
-    const plain = join(dir, cmd);
-    if (existsSync(plain) && existsSync(bash)) return { file: bash, argsPrefix: [plain] };
-    for (const ext of [".cmd", ".bat"]) {
-      const bat = join(dir, `${cmd}${ext}`);
-      if (!existsSync(bat)) continue;
-      const root = process.env.SystemRoot ?? "C:\\Windows";
-      return { file: join(root, "System32", "cmd.exe"), argsPrefix: ["/d", "/s", "/c", bat] };
+    for (const ext of exts) {
+      const candidate = join(dir, `${cmd}${ext}`);
+      if (!existsSync(candidate)) continue;
+      if (/\.(?:cmd|bat)$/i.test(candidate)) {
+        const comspec = process.env.ComSpec ?? process.env.COMSPEC ?? "cmd.exe";
+        const line = [quoteCmdArg(candidate), ...args.map(quoteCmdArg)].join(" ");
+        return { file: comspec, args: ["/d", "/s", "/c", line] };
+      }
+      return { file: candidate, args };
     }
   }
-  return { file: cmd, argsPrefix: [] };
+  return { file: cmd, args };
 }
 
 function run(
@@ -55,11 +69,11 @@ function run(
   args: string[],
   opts: { cwd?: string; timeoutMs?: number } = {},
 ): Promise<string> {
-  const invocation = commandInvocation(cmd);
+  const invocation = commandInvocation(cmd, args);
   return new Promise((resolvePromise, reject) => {
     execFile(
       invocation.file,
-      [...invocation.argsPrefix, ...args],
+      invocation.args,
       {
         cwd: opts.cwd,
         timeout: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -367,6 +381,7 @@ export function resolveDocLink(docPath: string, target: string): string | null {
   // Site-absolute paths (`/docs/x`) belong to the published docs domain, not
   // the checkout — unverifiable here, so skip them.
   if (cleaned.startsWith("/")) return null;
+  // Repo-relative doc paths stay slash-separated. path.join uses backslashes on Windows.
   return posix.normalize(posix.join(posix.dirname(docPath), cleaned));
 }
 
@@ -411,7 +426,8 @@ async function collectManifests(repo: string, files: string[]): Promise<Manifest
     const abs = join(repo, file);
     const json = await readJson(abs);
     if (!json) continue;
-    const dir = dirname(file) === "." ? "" : dirname(file);
+    const parent = posix.dirname(file);
+    const dir = parent === "." ? "" : parent;
     const entryPoints: string[] = [];
     const push = (v: unknown) => {
       if (typeof v === "string" && v.length > 0) entryPoints.push(v);
@@ -647,7 +663,7 @@ async function analyzeDeadExports(
   for (const m of manifests) {
     for (const entry of m.entryPoints) {
       for (const cand of entrySourceCandidates(entry)) {
-        const withDir = m.dir ? join(m.dir, cand) : cand;
+        const withDir = m.dir ? posix.join(m.dir, cand) : cand;
         if (files.includes(withDir)) entryFiles.add(withDir);
         if (files.includes(cand)) entryFiles.add(cand);
       }
@@ -914,7 +930,7 @@ async function collectRepo(repoPath: string): Promise<Record<string, unknown>> {
   const name = basename(repoPath);
   const files = ((await gitTry(repoPath, ["ls-files"])) ?? "")
     .split("\n")
-    .map((l) => l.trim())
+    .map((l) => l.trim().replaceAll("\\", "/"))
     .filter(Boolean);
   const isGit = files.length > 0;
 

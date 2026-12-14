@@ -12,7 +12,6 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -23,11 +22,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { shPath, toolPath } from "./sh-path.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { planToolCall } from "../src/cwd.ts";
 import { TOOLS, type ToolDef } from "../src/tools.ts";
+import { withFixturePath } from "./_fixture-env.ts";
 
 const SERVER_SRC = join(import.meta.dir, "..", "src", "server.ts");
 const DOCUMENTED_ERROR = 'stack_apply: missing required argument "recipe_id".';
@@ -75,24 +74,29 @@ describe("tools/call on the real server", () => {
 
     // A `stack` shim that records each invocation's argv to STACK_ARGV_LOG.
     // If a missing-value request ever spawned the CLI, this file would name
-    // the placeholder it was handed.
-    const recorder = join(bin, "stack");
-    writeFileSync(recorder, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$STACK_ARGV_LOG"\n');
-    chmodSync(recorder, 0o755);
+    // the placeholder it was handed. .cjs so Windows can run it with the
+    // current runtime instead of a shebang script.
+    const recorder = join(bin, "stack.cjs");
+    writeFileSync(
+      recorder,
+      'const fs = require("node:fs");\nfs.appendFileSync(process.env.STACK_ARGV_LOG, `${process.argv.slice(2).join(" ")}\\n`);\n',
+    );
 
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: ["run", SERVER_SRC],
       cwd: projectDir,
-      env: {
-        PATH: toolPath([dirname(process.execPath)]),
-        HOME: home,
-        STACK_BIN: recorder,
-        STACK_ARGV_LOG: shPath(argvLog),
-        STACK_NO_UPDATE_CHECK: "1",
-        STACK_TELEMETRY: "0",
-        DO_NOT_TRACK: "1",
-      },
+      env: withFixturePath(
+        {
+          HOME: home,
+          STACK_BIN: recorder,
+          STACK_ARGV_LOG: argvLog,
+          STACK_NO_UPDATE_CHECK: "1",
+          STACK_TELEMETRY: "0",
+          DO_NOT_TRACK: "1",
+        },
+        [dirname(process.execPath)],
+      ),
     });
     client = new Client({ name: "apply-missing-value-test", version: "0.0.1" });
     await client.connect(transport);

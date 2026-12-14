@@ -30,18 +30,17 @@ import {
 // Git -C does not override inherited repository or config selectors.
 // Keep every Git fixture isolated from the caller's repository and config.
 function isolatedGitEnv(parent, home) {
-  const env = Object.fromEntries(Object.entries(parent).filter(([name]) => !/^GIT_/i.test(name)));
-  // os.devNull is \\.\nul on Windows, and Git for Windows rejects that path.
-  // An empty file isolates the fixture from the caller's config on every OS.
+  // Git for Windows rejects the NUL device (node's devNull is \\.\nul).
   mkdirSync(home, { recursive: true });
-  const globalConfig = join(home, 'gitconfig');
-  if (!existsSync(globalConfig)) writeFileSync(globalConfig, '');
+  const gitConfig = join(home, 'gitconfig');
+  writeFileSync(gitConfig, '');
+  const env = Object.fromEntries(Object.entries(parent).filter(([name]) => !/^GIT_/i.test(name)));
   return {
     ...env,
     HOME: home,
     XDG_CONFIG_HOME: join(home, 'xdg-config'),
     GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: globalConfig,
+    GIT_CONFIG_GLOBAL: gitConfig,
   };
 }
 
@@ -159,6 +158,9 @@ test('remote tag verification prefers a peeled annotated commit and fails closed
 test('remote tag parser accepts real local lightweight and annotated git outputs', () => {
   const dir = mkdtempSync(join(tmpdir(), 'stack-gate-git-'));
   const env = isolatedGitEnv(process.env, dir);
+  assert.equal(readFileSync(env.GIT_CONFIG_GLOBAL, 'utf8'), '');
+  assert.ok(env.GIT_CONFIG_GLOBAL.startsWith(dir));
+  assert.notEqual(env.GIT_CONFIG_GLOBAL, devNull);
   const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env });
   try {
     git('init', '-q');

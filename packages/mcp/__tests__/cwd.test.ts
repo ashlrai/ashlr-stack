@@ -19,11 +19,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { bunLauncherScript, shPath, toolPath } from "./sh-path.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { acceptsCwd, planToolCall, resolveToolCwd } from "../src/cwd.ts";
 import { CWD_INPUT, TOOLS } from "../src/tools.ts";
+import { withFixturePath } from "./_fixture-env.ts";
 
 const SERVER_SRC = join(import.meta.dir, "..", "src", "server.ts");
 const CLI_SRC = join(import.meta.dir, "..", "..", "cli", "src", "index.ts");
@@ -77,27 +77,35 @@ beforeAll(async () => {
   writeFileSync(join(root, "a-file"), "not a directory\n");
   symlinkSync(projectDir, join(root, "b-link"));
 
-  const launcher = join(bin, "stack");
-  const pwd = process.platform === "win32" ? "pwd -W" : "pwd -P";
-  writeFileSync(
-    launcher,
-    bunLauncherScript(process.execPath, CLI_SRC, `${pwd} > "${shPath(join(root, "command-cwd"))}"`),
-  );
-  chmodSync(launcher, 0o755);
+  const cwdLog = join(root, "command-cwd");
+  const launcher = join(bin, process.platform === "win32" ? "stack.cjs" : "stack");
+  if (process.platform === "win32") {
+    // pwd -P is a shell builtin. Record the spawn cwd, then run the CLI.
+    writeFileSync(
+      launcher,
+      'const fs = require("node:fs");\nconst { spawnSync } = require("node:child_process");\nfs.writeFileSync(process.env.STACK_CWD_LOG, process.cwd());\nconst child = spawnSync(process.execPath, [process.env.STACK_CLI, ...process.argv.slice(2)], { stdio: "inherit", env: process.env, cwd: process.cwd() });\nprocess.exit(child.status === null ? 1 : child.status);\n',
+    );
+  } else {
+    writeFileSync(launcher, `#!/bin/sh\npwd -P > "${cwdLog}"\nexec "${process.execPath}" "${CLI_SRC}" "$@"\n`);
+    chmodSync(launcher, 0o755);
+  }
 
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [SERVER_SRC],
     cwd: serverDir,
-    env: {
-      // No phantom on PATH: keeps the result independent of the host.
-      PATH: toolPath([dirname(process.execPath)]),
-      HOME: home,
-      STACK_BIN: launcher,
-      STACK_NO_UPDATE_CHECK: "1",
-      STACK_TELEMETRY: "0",
-      DO_NOT_TRACK: "1",
-    },
+    env: withFixturePath(
+      {
+        HOME: home,
+        STACK_BIN: launcher,
+        STACK_CWD_LOG: cwdLog,
+        STACK_CLI: CLI_SRC,
+        STACK_NO_UPDATE_CHECK: "1",
+        STACK_TELEMETRY: "0",
+        DO_NOT_TRACK: "1",
+      },
+      [dirname(process.execPath)],
+    ),
   });
   client = new Client({ name: "cwd-test", version: "0.0.1" });
   await client.connect(transport);
@@ -250,8 +258,7 @@ describe("cwd input: stdio server started in another directory", () => {
   test("a cwd containing spaces reaches the invoked command intact", async () => {
     const result = await call("stack_list", { json: true, cwd: spacedDir });
     expect(result.isError).toBeFalsy();
-    const recorded = readFileSync(join(root, "command-cwd"), "utf8").trim().replaceAll("\\", "/");
-    expect(recorded).toBe(spacedDir.replaceAll("\\", "/"));
+    expect(readFileSync(join(root, "command-cwd"), "utf8").trimEnd()).toBe(spacedDir);
     const parsed = JSON.parse(result.content[0]?.text ?? "") as { services: Array<{ name: string }> };
     expect(parsed.services.map((service) => service.name)).toEqual(["openai"]);
   }, 20_000);

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -7,14 +7,16 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
 const root = mkdtempSync(join(tmpdir(), "stack-tool-contract-"));
 const marker = join(root, "cli-called");
-const fake = join(root, "stack");
+const fake = join(root, "stack.cjs");
 const client = new Client({ name: "tool-contract", version: "1.0.0" });
 let tools: Awaited<ReturnType<Client["listTools"]>>["tools"];
 
 beforeAll(async () => {
   // Any accidental dispatch is observable, without touching credentials or providers.
-  writeFileSync(fake, '#!/bin/sh\ntouch "$HOME/cli-called"\nprintf "contract fixture\\n"\n');
-  chmodSync(fake, 0o700);
+  writeFileSync(
+    fake,
+    'const fs = require("node:fs");\nconst path = require("node:path");\nfs.writeFileSync(path.join(process.env.HOME, "cli-called"), "");\nprocess.stdout.write("contract fixture\\n");\n',
+  );
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: ["run", join(import.meta.dir, "../src/server.ts")],

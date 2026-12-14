@@ -2,9 +2,24 @@
 
 ## Unreleased
 
-### Next release (since v0.3.12)
+### Next release (since v0.3.13)
 
-This section records merged work since `v0.3.12`. Check your installed version before relying on these changes.
+This section records merged work since `v0.3.13`. Check your installed version before relying on these changes.
+
+**Fixed**
+
+- `STACK_BIN` set to a `.js`, `.mjs`, `.cjs`, or `.ts` file runs with the current runtime. Windows cannot start a shebang script, so the MCP server was reporting that the CLI was missing.
+- Doc links in `llms.txt` use forward slashes. A Windows build kept backslashes from the directory walk, so `/docs/quickstart` did not match.
+- `stack scan` resolves a relative `--path` before reading it. A directory name with leading or trailing spaces can be scanned on Windows.
+
+### Included in v0.3.13 (detailed notes)
+
+These notes were listed here before the `v0.3.13` tag and ship in [0.3.13](#0313-2026-12-14). They remain for existing documentation links and are not new changes for the next release.
+
+**Fixed**
+
+- Git fixtures and `fleet-gc` point `GIT_CONFIG_GLOBAL` at an empty file. Git for Windows rejects the NUL device during `git init`.
+- The published-release install smoke reads the latest release asset list before downloading. It skips only for `stack-windows-x64.exe` when every Linux and macOS binary and checksum from that mapping is already published, so the first Windows release is not blocked by its own missing asset. An empty list, a renamed or case-mismatched name, a missing Linux or Darwin asset, or any other platform whose own asset is absent still refuses to run the binary.
 
 - Windows CI on a pull request and in the merge queue runs only the tests the diff affects, and that job succeeds without installing dependencies when none are affected. A push to `main`, the daily run, and a release-please pull request run the full Windows suite. Windows install smoke runs only when install or packaging paths change, and on every release-please pull request. Dependency and build caches are keyed by lockfile and operating system.
 
@@ -110,6 +125,15 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 ### Documentation
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
+
+## 0.3.13 (2026-12-14)
+
+Windows release gate can pass before `stack-windows-x64.exe` exists on the latest published release.
+
+### Fixed
+
+- Git fixtures and `fleet-gc` point `GIT_CONFIG_GLOBAL` at an empty file. Git for Windows rejects the NUL device during `git init`.
+- The published-release install smoke reads the latest release asset list first. It skips only for `stack-windows-x64.exe` when every Linux and macOS binary and checksum is already published. Any other missing, renamed, or mismatched asset still refuses to run the binary.
 
 ## 0.3.12 (2026-12-14)
 

@@ -33,6 +33,7 @@ beforeAll(async () => {
     rmSync(home, { recursive: true, force: true });
   }
   pages = readdirSync(dist, { recursive: true, encoding: "utf8" })
+    .map((file) => file.split(sep).join("/"))
     .filter((file) => file.endsWith(".html"))
     .map((file) => {
       const html = read(file);
