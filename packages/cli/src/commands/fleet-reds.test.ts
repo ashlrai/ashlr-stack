@@ -755,7 +755,8 @@ test("invalid run metadata is unknown, and infrastructure failures can have no j
   });
 });
 
-test("CLI uses Locus, emits one JSON document by default and registers help and completions", async () => {
+// The Locus stand-in is a shell script. Windows PATH lookup will not run it.
+test.skipIf(process.platform === "win32")("CLI uses Locus, emits one JSON document by default and registers help and completions", async () => {
   const home = await mkdtemp(join(tmpdir(), "fleet-reds-"));
   try {
     await writeFile(

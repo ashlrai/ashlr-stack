@@ -70,7 +70,8 @@ test("collection fixtures preserve repository metadata when CI is unavailable", 
   }
 });
 
-test("CLI routes GitHub through Locus and emits exactly one JSON document", async () => {
+// The Locus stand-in is a shell script. Windows PATH lookup will not run it.
+test.skipIf(process.platform === "win32")("CLI routes GitHub through Locus and emits exactly one JSON document", async () => {
   const home = await mkdtemp(join(tmpdir(), "stack-fleet-cli-"));
   try {
     await writeFile(join(home, "slots.json"), slots);
