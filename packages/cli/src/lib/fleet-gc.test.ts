@@ -93,6 +93,21 @@ async function cleanup(fx: Fx) {
 
 /** gh stub honoring fx.ghState; lsof stub honoring fx.lsofHolds paths. */
 async function tools(fx: Fx) {
+  if (process.platform === "win32") {
+    // CreateProcess will not run the shell stand-in. fleet-gc runs .cjs with the current runtime.
+    const ghBin = join(fx.home, "gh-stub.cjs");
+    await writeFile(
+      ghBin,
+      `if (process.argv.slice(2).join(" ").includes("state")) console.log(${JSON.stringify(fx.ghState)});\n`,
+    );
+    const lsofBin = join(fx.home, "lsof-stub.cjs");
+    const held = fx.lsofHolds.map((p) => `n${p}`).join("\n");
+    await writeFile(
+      lsofBin,
+      held ? `process.stdout.write(${JSON.stringify(`p1\n${held}\n`)});\n` : "process.exit(0);\n",
+    );
+    return { ghBin, lsofBin };
+  }
   const ghBin = await stub(fx.home, "gh-stub", `case "$*" in *state*) echo ${fx.ghState};; esac`);
   const lines = fx.lsofHolds.map((p) => `n${p}`).join("\\n");
   const lsofBin = await stub(fx.home, "lsof-stub", lines ? `printf 'p1\\n${lines}\\n'` : "exit 0");
