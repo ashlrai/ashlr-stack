@@ -211,7 +211,9 @@ test(
       const cli = async (...args: string[]) => {
         const child = Bun.spawn([process.execPath, "packages/cli/src/index.ts", ...args], {
           env: {
+            // Windows homedir() reads USERPROFILE, not HOME.
             HOME: root,
+            USERPROFILE: root,
             PATH: process.env.PATH ?? "",
             STACK_NO_UPDATE_CHECK: "1",
             STACK_TELEMETRY: "0",
