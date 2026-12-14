@@ -348,7 +348,8 @@ function spawn(bin, args, cwd, token) {
   const result = script
     ? spawnSync(process.execPath, [bin, ...args], { encoding: "utf8", cwd })
     : spawnSync(bin, args, { encoding: "utf8", cwd });
-  if (result.error) throw new Error(redact(result.error.message, token));
+  // Bun 1.2 also sets error when the child exits non-zero; only a failed spawn (no status) is fatal.
+  if (result.error && result.status === null) throw new Error(redact(result.error.message, token));
   return result;
 }
 
