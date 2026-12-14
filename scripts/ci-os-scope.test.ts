@@ -25,6 +25,7 @@ test("the path gate includes path handling, scripts, installers, manifests, lock
   const paths = [
     "packages/cli/src/lib/doctor-fix.ts",
     "packages/cli/src/lib/doctor-install.ts",
+    "packages/cli/src/lib/fleet-gc.ts",
     "packages/cli/src/commands/open.ts",
     "packages/mcp/src/cwd.ts",
     "packages/mcp/src/stack-bin.ts",
