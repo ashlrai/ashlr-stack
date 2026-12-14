@@ -33,8 +33,9 @@ describe("phantom wrapper against the fake harness", () => {
     expect(await isPhantomInstalled()).toBe(true);
   });
 
-  test("the fake phantom is a cmd shim on Windows and stays extensionless elsewhere", () => {
-    expect(existsSync(join(h.dir, "phantom.cmd"))).toBe(process.platform === "win32");
+  test("the fake phantom stays extensionless so Git bash is the direct child on Windows", () => {
+    expect(existsSync(join(h.dir, "phantom"))).toBe(true);
+    expect(existsSync(join(h.dir, "phantom.cmd"))).toBe(false);
   });
 
   test("exec excludes parent credentials and runtime injection variables", async () => {

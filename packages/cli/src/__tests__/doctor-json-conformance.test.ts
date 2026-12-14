@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import {
   errorEnvelope,
   fixEnvelope,
@@ -29,7 +29,7 @@ function stack(args: string[], cwd: string, home: string) {
     cwd,
     encoding: "utf8",
     env: {
-      PATH: `${empty}:${process.env.PATH}`,
+      PATH: `${empty}${delimiter}${process.env.PATH}`,
       HOME: home,
       STACK_NO_UPDATE_CHECK: "1",
       STACK_TELEMETRY: "0",

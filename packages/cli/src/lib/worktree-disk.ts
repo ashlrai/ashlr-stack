@@ -12,7 +12,8 @@ export async function measureWorktree(path: string): Promise<{ bytes: number; co
     const current = pending.pop() as string;
     try {
       const stat = await lstat(current);
-      bytes += stat.blocks * 512;
+      const blocks = stat.blocks;
+      bytes += typeof blocks === "number" && Number.isFinite(blocks) ? blocks * 512 : stat.size;
       if (stat.isDirectory()) {
         for (const name of await readdir(current)) pending.push(join(current, name));
       }

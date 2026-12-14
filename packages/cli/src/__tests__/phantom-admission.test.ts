@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 
@@ -97,7 +97,7 @@ esac
           cwd,
           stdio: ["ignore", "pipe", "pipe"],
           env: {
-            PATH: `${bin}:${process.env.PATH ?? ""}`,
+            PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
             HOME: join(root, "home"),
             USERPROFILE: join(root, "home"),
             STACK_REGISTRY_DIR: join(root, "registry"),

@@ -72,7 +72,10 @@ export function phantomBinaryNames(
     const suffix = ext.startsWith(".") ? ext : `.${ext}`;
     names.push(`phantom${suffix}`);
   }
-  return names.length > 0 ? names : ["phantom.exe"];
+  if (names.length === 0) names.push("phantom.exe");
+  // After PATHEXT. Git bash can run an extensionless shebang when no shim exists.
+  if (!names.some((name) => name.toLowerCase() === "phantom")) names.push("phantom");
+  return names;
 }
 
 /** `.cmd` and `.bat` shims do not start with CreateProcess. They need a shell. */

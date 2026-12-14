@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { existsSync, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import { type Contract, checkHandshake } from "./handshake-conformance.ts";
 import contractJson from "./handshake-contract.v1.json";
 import { INSTALL_STEP, type NextStep } from "./next-step.ts";
@@ -79,6 +81,44 @@ export function probeEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEn
   return out;
 }
 
+const WINDOWS_CMD = "C:\\Windows\\System32\\cmd.exe";
+
+/**
+ * A Windows `shell: true` spawn runs `cmd.exe` even when the command is absent,
+ * and that process exits 1. Resolve PATHEXT first so a missing tool stays missing,
+ * and start `.cmd` / `.bat` shims through an absolute `cmd.exe` (the probe PATH
+ * often contains only the fixture directory).
+ */
+function windowsProbeTarget(command: string): { file: string; args: string[] } | null {
+  const env = process.env;
+  const exts = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+    .split(";")
+    .map((raw) => raw.trim())
+    .filter((ext) => ext.length > 0)
+    .map((ext) => (ext.startsWith(".") ? ext : `.${ext}`));
+  const pathValue = env.PATH ?? env.Path ?? "";
+  for (const dir of pathValue.split(";")) {
+    if (!dir || !isAbsolute(dir)) continue;
+    for (const ext of exts) {
+      const candidate = join(dir, `${command}${ext}`);
+      try {
+        if (!statSync(candidate).isFile()) continue;
+      } catch {
+        continue;
+      }
+      if (/\.(?:cmd|bat)$/i.test(candidate)) {
+        const comspec =
+          env.ComSpec ?? env.COMSPEC ?? (existsSync(WINDOWS_CMD) ? WINDOWS_CMD : undefined);
+        if (!comspec) return null;
+        const quoted = candidate.includes(" ") ? `"${candidate}"` : candidate;
+        return { file: comspec, args: ["/d", "/s", "/c", `${quoted} --ashlr-handshake --json`] };
+      }
+      return { file: candidate, args: ["--ashlr-handshake", "--json"] };
+    }
+  }
+  return null;
+}
+
 export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
   new Promise((resolve) => {
     let stdout = "";
@@ -89,13 +129,23 @@ export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
         resolve(r);
       }
     };
+    let file = command;
+    let args = ["--ashlr-handshake", "--json"];
+    if (process.platform === "win32") {
+      const target = windowsProbeTarget(command);
+      if (!target) {
+        done({ kind: "missing" });
+        return;
+      }
+      file = target.file;
+      args = target.args;
+    }
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(command, ["--ashlr-handshake", "--json"], {
+      child = spawn(file, args, {
         env: probeEnv(),
         stdio: ["ignore", "pipe", "ignore"],
-        // Companion CLIs installed with npm on Windows are .cmd shims.
-        shell: process.platform === "win32",
+        shell: false,
         windowsHide: true,
         timeout: timeoutMs,
         killSignal: "SIGKILL",

@@ -117,8 +117,10 @@ describe("Phantom process boundary", () => {
     expect(paths).toEqual([
       win32.join("C:\\Tools", "phantom.EXE"),
       win32.join("C:\\Tools", "phantom.CMD"),
+      win32.join("C:\\Tools", "phantom"),
       win32.join("D:\\Other", "phantom.EXE"),
       win32.join("D:\\Other", "phantom.CMD"),
+      win32.join("D:\\Other", "phantom"),
     ]);
     expect(paths[0]).toBe("C:\\Tools\\phantom.EXE");
     expect(commandNeedsWindowsShell("C:\\Tools\\phantom.CMD", "win32")).toBe(true);
@@ -224,7 +226,10 @@ describe("Phantom process boundary", () => {
 
   test("Windows drops an empty PATH entry instead of searching the cwd", () => {
     const paths = phantomLookupPaths({ PATH: ";C:\\Tools;", PATHEXT: ".EXE" }, "C:\\work", "win32");
-    expect(paths).toEqual([win32.join("C:\\Tools", "phantom.EXE")]);
+    expect(paths).toEqual([
+      win32.join("C:\\Tools", "phantom.EXE"),
+      win32.join("C:\\Tools", "phantom"),
+    ]);
   });
 
   test("missing PATH, empty entries and directories fail closed", () => {

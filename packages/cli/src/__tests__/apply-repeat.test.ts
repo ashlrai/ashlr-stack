@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writePhantomShim } from "./_phantom-shim.ts";
 
@@ -163,7 +163,7 @@ for (let i = 0; i < 2; i++) {
         ...process.env,
         HOME: home,
         USERPROFILE: home,
-        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
         NO_COLOR: "1",
         CI: "1",
       },

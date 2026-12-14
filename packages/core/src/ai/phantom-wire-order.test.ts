@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { __resetPhantomCache, __setPhantomSpawn } from "../phantom.ts";
 import { wirePhantomForRecipe } from "./phantom-wire.ts";
 import type { Recipe } from "./recipe.ts";
@@ -108,7 +108,7 @@ describe("ai/phantom-wire result ordering with multiple providers", () => {
       cwd: dir,
     });
     const names = (r: { webhooks: string[] }) =>
-      r.webhooks.map((p) => p.split("/").pop()?.replace(/\.ts$/, ""));
+      r.webhooks.map((p) => basename(p).replace(/\.ts$/, ""));
     expect(names(forward)).toEqual(["github", "stripe", "clerk"]);
     expect(names(reversed)).toEqual(["clerk", "stripe", "github"]);
     expect(forward.missing.map((m) => m.split(":")[0])).toEqual(["github", "stripe", "clerk"]);
@@ -124,7 +124,7 @@ describe("ai/phantom-wire result ordering with multiple providers", () => {
     );
     expect(r.skipped).toEqual(["zzz-unknown", "aaa-unknown"]);
     expect(r.missing).toEqual(["stripe:STRIPE_SECRET_KEY", "github:GITHUB_TOKEN"]);
-    expect(r.webhooks.map((p) => p.split("/").pop())).toEqual(["stripe.ts", "github.ts"]);
+    expect(r.webhooks.map((p) => basename(p))).toEqual(["stripe.ts", "github.ts"]);
   });
 
   it("marks every provider skipped, in input order, when the vault is unreadable", async () => {
@@ -133,7 +133,7 @@ describe("ai/phantom-wire result ordering with multiple providers", () => {
     expect(r.skipped).toEqual(["github", "openai", "stripe"]);
     expect(r.present).toEqual([]);
     expect(r.missing).toEqual([]);
-    expect(r.webhooks.map((p) => p.split("/").pop())).toEqual(["github.ts", "stripe.ts"]);
+    expect(r.webhooks.map((p) => basename(p))).toEqual(["github.ts", "stripe.ts"]);
   });
 
   it("lists skipped providers and webhook stubs in input order when phantom is missing", async () => {
@@ -142,11 +142,7 @@ describe("ai/phantom-wire result ordering with multiple providers", () => {
       cwd: dir,
     });
     expect(r.skipped).toEqual(["stripe", "openai", "clerk", "github"]);
-    expect(r.webhooks.map((p) => p.split("/").pop())).toEqual([
-      "stripe.ts",
-      "clerk.ts",
-      "github.ts",
-    ]);
+    expect(r.webhooks.map((p) => basename(p))).toEqual(["stripe.ts", "clerk.ts", "github.ts"]);
     expect(r.present).toEqual([]);
     expect(r.missing).toEqual([]);
   });
@@ -156,11 +152,7 @@ describe("ai/phantom-wire result ordering with multiple providers", () => {
     const r = await wirePhantomForRecipe(recipeOf("stripe", "github", "stripe"), { cwd: dir });
     expect(r.present).toEqual(["stripe:STRIPE_SECRET_KEY", "stripe:STRIPE_SECRET_KEY"]);
     expect(r.missing).toEqual(["github:GITHUB_TOKEN"]);
-    expect(r.webhooks.map((p) => p.split("/").pop())).toEqual([
-      "stripe.ts",
-      "github.ts",
-      "stripe.ts",
-    ]);
+    expect(r.webhooks.map((p) => basename(p))).toEqual(["stripe.ts", "github.ts", "stripe.ts"]);
   });
 
   it("is deterministic across repeated runs of the same recipe", async () => {

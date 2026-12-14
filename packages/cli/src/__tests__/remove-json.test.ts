@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 
@@ -53,7 +53,7 @@ function runRemove(cwd: string, args: string[], phantom: { removable: string[] }
     encoding: "utf8",
     cwd,
     env: {
-      PATH: [binDir(phantom), dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
+      PATH: [binDir(phantom), dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter),
       HOME: tmp("stack-remove-home-"),
       NO_COLOR: "1",
       CI: "1",

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 import { type PreflightRunner, preflightMode, runAgentPreflight } from "../lib/agent-preflight.ts";
@@ -136,7 +136,7 @@ esac
         ...process.env,
         NO_COLOR: "1",
         STACK_NO_TELEMETRY: "1",
-        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
         ...env,
       },
     });
