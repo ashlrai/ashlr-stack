@@ -13,7 +13,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { PROVIDERS_REF } from "../../core/src/catalog";
 import { listProviderNames } from "../../core/src/providers/index";
 import { listTemplates } from "../../core/src/templates";
@@ -297,7 +297,8 @@ function scanFiles(): Array<{ rel: string; text: string }> {
   const push = (rel: string) => files.push({ rel, text: readSite(rel) });
   for (const dir of ["src/pages", "src/components", "src/lib"]) {
     for (const abs of coveredFiles(join(SITE, dir))) {
-      const rel = abs.slice(SITE.length + 1);
+      // Allowlists and skip prefixes are posix. Windows walks with backslashes.
+      const rel = relative(SITE, abs).split(sep).join("/");
       if (rel.startsWith("src/pages/launch/") || /\/_[^/]+\.md$/.test(rel)) continue;
       files.push({ rel, text: readFileSync(abs, "utf8") });
     }
