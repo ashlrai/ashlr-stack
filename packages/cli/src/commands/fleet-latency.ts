@@ -1,57 +1,13 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { delimiter, join } from "node:path";
 import { defineCommand } from "citty";
 import { DOCTOR_REPOS, type GhRunner } from "../lib/doctor-repos.ts";
 
 const WINDOW_MS = 6 * 60 * 60 * 1000;
-
-function quoteCmdArg(arg: string): string {
-  if (arg.length === 0) return '""';
-  let out = "";
-  let quote = false;
-  for (const char of arg) {
-    if (/[\s"&|<>^%]/.test(char)) quote = true;
-    if (char === "%") out += "%%cd:~,";
-    out += char;
-  }
-  return quote ? `"${out}"` : out;
-}
-
-/** Windows PATH lookup needs an extension. A .cmd shim has to start through cmd.exe. */
-function locusInvocation(args: string[]): { file: string; args: string[] } {
-  if (process.platform !== "win32") return { file: "locus", args };
-  const pathEnv = process.env.Path ?? process.env.PATH ?? "";
-  const exts = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
-    .split(";")
-    .map((ext) => ext.trim())
-    .filter(Boolean)
-    .map((ext) => (ext.startsWith(".") ? ext : `.${ext}`));
-  for (const dir of pathEnv.split(delimiter)) {
-    if (!dir) continue;
-    for (const ext of exts) {
-      const candidate = join(dir, `locus${ext}`);
-      if (!existsSync(candidate)) continue;
-      if (/\.(?:cmd|bat)$/i.test(candidate)) {
-        const root = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows";
-        const line = [`"${candidate}"`, ...args.map(quoteCmdArg)].join(" ");
-        return {
-          file: join(root, "System32", "cmd.exe"),
-          args: ["/e:ON", "/v:OFF", "/d", "/s", "/c", `"${line}"`],
-        };
-      }
-      return { file: candidate, args };
-    }
-  }
-  return { file: "locus", args };
-}
-
 export const locusGh: GhRunner = (args, signal) =>
   new Promise((resolve, reject) => {
-    const invocation = locusInvocation(["exec", "--", "gh", ...args]);
     execFile(
-      invocation.file,
-      invocation.args,
+      "locus",
+      ["exec", "--", "gh", ...args],
       { signal, timeout: 10000, maxBuffer: 4 * 1024 * 1024 },
       (error, stdout) => (error ? reject(error) : resolve(stdout)),
     );
