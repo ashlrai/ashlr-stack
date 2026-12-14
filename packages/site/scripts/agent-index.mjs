@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 const site = fileURLToPath(new URL("../", import.meta.url));
 const read = (path) => readFileSync(path, "utf8");
@@ -50,13 +50,14 @@ export function agentIndex() {
       "astro:build:done": ({ dir }) => {
         const output = fileURLToPath(dir);
         const docs = join(output, "docs");
-        const pages = readdirSync(docs, { recursive: true }).filter((file) => file.endsWith(".html")).map((file) => {
-          const html = read(join(docs, file));
+        const pages = readdirSync(docs, { recursive: true }).filter((file) => String(file).endsWith(".html")).map((file) => {
+          const rel = String(file).split(sep).join("/");
+          const html = read(join(docs, rel));
           const text = (value) => value.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
           const title = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1];
-          if (!title) throw new Error(`Missing docs title: ${file}`);
+          if (!title) throw new Error(`Missing docs title: ${rel}`);
           return {
-            path: `/docs/${file}`.replace(/\/index\.html$/, "").replace(/\.html$/, ""),
+            path: `/docs/${rel}`.replace(/\/index\.html$/, "").replace(/\.html$/, ""),
             title: text(title),
             headings: [...html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map((match) => text(match[1])),
           };
