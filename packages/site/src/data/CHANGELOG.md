@@ -137,6 +137,14 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
 
+## 0.3.16 (2026-12-14)
+
+The v0.3.15 release was refused by CI. This release carries the 0.3.15 changes plus one fix.
+
+### Fixed
+
+- The auto-revert script treats only a failed spawn as fatal, so a refused gh call keeps its exit status on Bun 1.2 and the settle loop retries instead of stopping (#1659).
+
 ## 0.3.15 (2026-12-14)
 
 Release tooling and CI only; the CLI, core and MCP code is unchanged from 0.3.14.
