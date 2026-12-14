@@ -250,7 +250,8 @@ describe("cwd input: stdio server started in another directory", () => {
   test("a cwd containing spaces reaches the invoked command intact", async () => {
     const result = await call("stack_list", { json: true, cwd: spacedDir });
     expect(result.isError).toBeFalsy();
-    expect(readFileSync(join(root, "command-cwd"), "utf8").trimEnd()).toBe(spacedDir);
+    const recorded = readFileSync(join(root, "command-cwd"), "utf8").trim().replaceAll("\\", "/");
+    expect(recorded).toBe(spacedDir.replaceAll("\\", "/"));
     const parsed = JSON.parse(result.content[0]?.text ?? "") as { services: Array<{ name: string }> };
     expect(parsed.services.map((service) => service.name)).toEqual(["openai"]);
   }, 20_000);

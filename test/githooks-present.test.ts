@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +17,12 @@ test("pre-commit hook exists, has a shebang, and is executable", () => {
   const stats = statSync(hook, { throwIfNoEntry: false });
   expect(stats?.isFile()).toBe(true);
   expect(readFileSync(hook, "utf8").split("\n", 1)[0].startsWith("#!")).toBe(true);
-  expect(stats!.mode & 0o111).not.toBe(0);
+  if (process.platform === "win32") {
+    const listed = spawnSync("git", ["ls-files", "-s", "--", ".githooks/pre-commit"], { encoding: "utf8" });
+    expect(listed.stdout.startsWith("100755")).toBe(true);
+  } else {
+    expect(stats!.mode & 0o111).not.toBe(0);
+  }
 });
 
 test("a missing hook fails with its path", () => {

@@ -101,6 +101,7 @@ describe("ai/phantom-wire empty wiring request", () => {
     writeFileSync(join(binDir, "phantom.sh"), "#!/bin/sh\n");
     chmodSync(join(binDir, "phantom.sh"), 0o755);
     symlinkSync(join(binDir, "phantom.sh"), join(binDir, "phantom"));
+    if (process.platform === "win32") writeFileSync(join(binDir, "phantom.cmd"), "@echo off\r\n");
     process.env.PATH = binDir;
     installed = true;
     vault = [];

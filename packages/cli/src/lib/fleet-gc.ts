@@ -1,8 +1,16 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import type { Dirent } from "node:fs";
+import {
+  type Dirent,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  writeFileSync,
+} from "node:fs";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
 import {
@@ -139,8 +147,31 @@ function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   env.GIT_TERMINAL_PROMPT = "0";
   env.GIT_OPTIONAL_LOCKS = "0";
   env.GIT_CONFIG_NOSYSTEM = "1";
-  env.GIT_CONFIG_GLOBAL = "/dev/null";
+  env.GIT_CONFIG_GLOBAL = isolatedGitConfig();
   return { ...env, ...extra };
+}
+
+function isolatedGitConfig(): string {
+  if (process.platform !== "win32") return "/dev/null";
+  const dir = join(tmpdir(), "ashlr-fleet-gc");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "gitconfig");
+  if (!existsSync(file)) writeFileSync(file, "");
+  return file;
+}
+
+function isShebang(file: string): boolean {
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, "r");
+    const buf = Buffer.alloc(2);
+    const n = readSync(fd, buf, 0, 2, 0);
+    return n === 2 && buf.toString() === "#!";
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
 }
 
 async function runProc(
@@ -151,7 +182,17 @@ async function runProc(
   maxBuffer: number,
 ): Promise<ProcResult> {
   try {
-    const { stdout } = await execFileAsync(bin, args, {
+    let file = bin;
+    let argv = args;
+    if (
+      process.platform === "win32" &&
+      isShebang(bin) &&
+      existsSync("C:\\Program Files\\Git\\bin\\bash.exe")
+    ) {
+      file = "C:\\Program Files\\Git\\bin\\bash.exe";
+      argv = [bin, ...args];
+    }
+    const { stdout } = await execFileAsync(file, argv, {
       cwd,
       env: cleanEnv(),
       timeout: timeoutMs,

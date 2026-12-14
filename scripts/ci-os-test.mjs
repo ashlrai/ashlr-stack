@@ -31,22 +31,31 @@ function failClosed(message) {
   process.exit(1);
 }
 
-const FULL_SUITE = new Set(["schedule", "workflow_dispatch", "merge_group", "push"]);
+const FULL_SUITE = new Set(["schedule", "workflow_dispatch"]);
+
+/** release-please opens version PRs on branches named release-please--... */
+export function isReleaseBranch(ref) {
+  return (ref ?? "").startsWith("release-please");
+}
 
 /**
- * The merge queue, pushes to main, and scheduled or manual runs have no useful
- * affected-test base, so they run the whole suite. A pull request must supply
- * a full commit SHA or the run fails closed.
+ * Schedule and manual runs test everything on every OS. The Windows job also
+ * does that on a push to main and on a release-please pull request. A normal
+ * pull request and the merge queue run the affected set and must supply a
+ * full commit SHA.
  */
-export function baseFor(event, baseSha) {
+export function baseFor(event, baseSha, headRef = "", windowsFull = false) {
   if (FULL_SUITE.has(event)) return { all: true };
+  if (windowsFull && event === "push") return { all: true };
+  if (windowsFull && event === "pull_request" && isReleaseBranch(headRef)) return { all: true };
   const base = commitSha(baseSha);
   return base ? { base } : { error: "affected tests need a 40-character base SHA" };
 }
 
-/** A pull request with an empty affected set succeeds without installing or testing. */
+/** An empty affected set on a pull request or in the merge queue skips install and test. */
 export function shouldRunTests(event, listed) {
-  return !(event === "pull_request" && listed === "[]");
+  if (event === "pull_request" || event === "merge_group") return listed !== "[]";
+  return true;
 }
 
 function listedTests(scope) {
@@ -61,7 +70,12 @@ function listedTests(scope) {
 
 function main() {
   const event = process.env.EVENT_NAME ?? "";
-  const scope = baseFor(event, process.env.BASE_SHA);
+  const scope = baseFor(
+    event,
+    process.env.BASE_SHA,
+    process.env.HEAD_REF ?? "",
+    process.env.CI_WINDOWS_FULL === "1",
+  );
   if (scope.error) failClosed(scope.error);
   const listed = listedTests(scope);
   const runTests = shouldRunTests(event, listed);

@@ -17,7 +17,7 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
-import { basename, dirname, join, normalize, resolve } from "node:path";
+import { basename, dirname, join, normalize, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DOCTOR_REPOS } from "../packages/cli/src/lib/doctor-repos.ts";
 
@@ -347,7 +347,7 @@ export function resolveDocLink(docPath: string, target: string): string | null {
   // Site-absolute paths (`/docs/x`) belong to the published docs domain, not
   // the checkout — unverifiable here, so skip them.
   if (cleaned.startsWith("/")) return null;
-  return normalize(join(dirname(docPath), cleaned));
+  return posix.normalize(posix.join(posix.dirname(docPath), cleaned));
 }
 
 // ---------------------------------------------------------------------------

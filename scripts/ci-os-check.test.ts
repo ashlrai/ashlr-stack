@@ -37,16 +37,20 @@ test("the first failing test and the first typecheck error keep file and line", 
   });
 });
 
-test("queue and main run the whole suite; a pull request needs a full base SHA", () => {
+test("main, schedule, and release PRs run the whole suite; the queue stays affected-only", () => {
   const sha = "a".repeat(40);
   expect(baseFor("schedule", "")).toEqual({ all: true });
   expect(baseFor("workflow_dispatch", undefined)).toEqual({ all: true });
-  expect(baseFor("merge_group", sha)).toEqual({ all: true });
-  expect(baseFor("push", sha)).toEqual({ all: true });
-  expect(baseFor("pull_request", sha)).toEqual({ base: sha });
+  expect(baseFor("push", sha, "", true)).toEqual({ all: true });
+  expect(baseFor("push", sha)).toEqual({ base: sha });
+  expect(baseFor("pull_request", sha, "release-please--branches--main", true)).toEqual({ all: true });
+  expect(baseFor("pull_request", sha, "release-please--branches--main")).toEqual({ base: sha });
+  expect(baseFor("merge_group", sha)).toEqual({ base: sha });
+  expect(baseFor("pull_request", sha, "cursor/fast-windows-ci-2dce", true)).toEqual({ base: sha });
   expect(baseFor("pull_request", "")).toEqual({ error: "affected tests need a 40-character base SHA" });
-  expect(baseFor("pull_request", "HEAD~1")).toEqual({ error: "affected tests need a 40-character base SHA" });
+  expect(baseFor("merge_group", "HEAD~1")).toEqual({ error: "affected tests need a 40-character base SHA" });
   expect(shouldRunTests("pull_request", "[]")).toBe(false);
-  expect(shouldRunTests("pull_request", "ALL")).toBe(true);
-  expect(shouldRunTests("merge_group", "[]")).toBe(true);
+  expect(shouldRunTests("merge_group", "[]")).toBe(false);
+  expect(shouldRunTests("merge_group", '["./packages/core"]')).toBe(true);
+  expect(shouldRunTests("push", "[]")).toBe(true);
 });

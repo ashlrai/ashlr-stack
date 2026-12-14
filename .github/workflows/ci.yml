@@ -475,9 +475,11 @@ jobs:
           retention-days: 7
 
   # Linux job that decides whether macOS runners and the Windows install smoke
-  # start. A docs-only diff skips those. Windows tests always start: a pull
-  # request runs the affected set and succeeds quickly when it is empty.
-  # An unreadable diff runs the install smoke.
+  # start. Install smoke runs when install or packaging paths change, and on
+  # every release-please pull request. Windows tests always start. A pull
+  # request and the merge queue run the affected set and succeed quickly when
+  # it is empty. Push, schedule, and a release-please pull request run every
+  # Windows test. An unreadable diff runs the install smoke.
   classify:
     name: OS path gate
     runs-on: ubuntu-latest
@@ -495,12 +497,13 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
         run: node scripts/ci-os-scope.mjs
 
   os-windows:
     name: Typecheck + affected tests (windows)
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     steps:
       - name: Keep LF endings
         shell: bash
@@ -520,6 +523,8 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+          CI_WINDOWS_FULL: "1"
         run: bun scripts/ci-os-test.mjs --plan
       - name: Restore dependency cache
         id: deps-cache
@@ -565,6 +570,8 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+          CI_WINDOWS_FULL: "1"
         run: bun scripts/ci-os-test.mjs
       - name: Prepare build output cache
         if: >-
@@ -676,7 +683,7 @@ jobs:
     needs: classify
     if: always() && needs.classify.result == 'success' && needs.classify.outputs.run_windows_install == 'true'
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

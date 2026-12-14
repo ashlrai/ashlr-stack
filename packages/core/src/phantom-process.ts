@@ -1,4 +1,4 @@
-import { constants, accessSync, statSync } from "node:fs";
+import { constants, accessSync, existsSync, readdirSync, statSync } from "node:fs";
 import * as nodePath from "node:path";
 import { PhantomNotInstalledError, StackError } from "./errors.ts";
 
@@ -109,16 +109,32 @@ export function resolvePhantomBinary(
   platform: NodeJS.Platform = process.platform,
 ): string {
   for (const candidate of phantomLookupPaths(env, cwd, platform)) {
-    try {
-      if (!statSync(candidate).isFile()) continue;
-      // Windows script shims have no Unix execute bit. PATHEXT is the lookup.
-      if (platform !== "win32") accessSync(candidate, constants.X_OK);
-      return candidate;
-    } catch {
-      // Missing or non-executable entries do not shadow a later installation.
-    }
+    const found = existingPhantom(candidate, platform);
+    if (found) return found;
   }
   throw new PhantomNotInstalledError();
+}
+
+/** PATHEXT lookup is case-insensitive. Return the directory entry's own spelling. */
+function existingPhantom(candidate: string, platform: NodeJS.Platform): string | undefined {
+  try {
+    if (!statSync(candidate).isFile()) return undefined;
+    if (platform !== "win32") {
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    }
+    const dir = nodePath.dirname(candidate);
+    const base = nodePath.basename(candidate);
+    const found = readdirSync(dir).find((entry) => entry.toLowerCase() === base.toLowerCase());
+    return found ? nodePath.join(dir, found) : candidate;
+  } catch {
+    return undefined;
+  }
+}
+
+function windowsGitBash(): string | undefined {
+  if (!existsSync("C:\\Program Files\\Git\\bin\\bash.exe")) return undefined;
+  return "C:\\Program Files\\Git\\bin\\bash.exe";
 }
 
 const BAT_UNQUOTED = new Set("#$*+-./:?@_\\".split(""));
@@ -213,6 +229,10 @@ export function phantomSpawnTarget(
 ): { file: string; args: string[]; windowsVerbatimArguments?: true } {
   if (platform === "win32" && /\.(?:cmd|bat)$/i.test(binary)) {
     return { ...windowsBatchArgv(binary, args), windowsVerbatimArguments: true };
+  }
+  if (platform === "win32" && process.platform === "win32" && !/\.(?:exe|cmd|bat)$/i.test(binary)) {
+    const bash = windowsGitBash();
+    if (bash && existsSync(binary)) return { file: bash, args: [binary, ...args] };
   }
   return { file: binary, args: [...args] };
 }

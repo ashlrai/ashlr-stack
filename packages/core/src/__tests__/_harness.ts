@@ -1,4 +1,12 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { __resetPhantomCache } from "../phantom.ts";
@@ -20,7 +28,21 @@ export function writeShimmedExecutable(
     writeFileSync(binPath, script);
     chmodSync(binPath, 0o700);
   }
+  if (process.platform === "win32") {
+    const bash = gitBash();
+    writeFileSync(join(dir, `${name}.cmd`), `@echo off\r\n"${bash}" "%~dp0${name}" %*\r\n`);
+  }
   return binPath;
+}
+
+function gitBash(): string {
+  const fromEnv = process.env.ProgramFiles
+    ? join(process.env.ProgramFiles, "Git", "bin", "bash.exe")
+    : "";
+  for (const candidate of [fromEnv, "C:\\Program Files\\Git\\bin\\bash.exe"]) {
+    if (candidate && existsSync(candidate)) return candidate;
+  }
+  return "bash";
 }
 
 /**
@@ -186,7 +208,7 @@ esac
   writeShimmedExecutable(dir, "phantom", script);
   if (process.platform === "win32") {
     // PATHEXT lookup finds phantom.cmd. An extensionless bash script is invisible.
-    writeFileSync(join(dir, "phantom.cmd"), `@echo off\r\nbash "%~dp0phantom" %*\r\n`);
+    writeFileSync(join(dir, "phantom.cmd"), `@echo off\r\n"${gitBash()}" "%~dp0phantom" %*\r\n`);
   }
 
   const previousPath = process.env.PATH ?? "";

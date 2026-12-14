@@ -6,7 +6,7 @@
 
 This section records merged work since `v0.3.12`. Check your installed version before relying on these changes.
 
-- Windows CI on a pull request runs only the tests the diff affects, and that job succeeds without installing dependencies when none are affected. Windows install smoke on a pull request runs only when the diff can change the installed `stack` binary. The merge queue and a push to `main` run the full Windows test suite and the install smoke. Dependency and build caches are keyed by lockfile and operating system.
+- Windows CI on a pull request and in the merge queue runs only the tests the diff affects, and that job succeeds without installing dependencies when none are affected. A push to `main`, the daily run, and a release-please pull request run the full Windows suite. Windows install smoke runs only when install or packaging paths change, and on every release-please pull request. Dependency and build caches are keyed by lockfile and operating system.
 
 ### Included in v0.3.12 (detailed notes)
 

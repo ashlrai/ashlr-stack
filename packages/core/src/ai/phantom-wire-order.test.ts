@@ -69,6 +69,7 @@ describe("ai/phantom-wire result ordering with multiple providers", () => {
     writeFileSync(join(dir, "phantom.sh"), "#!/bin/sh\n");
     chmodSync(join(dir, "phantom.sh"), 0o755);
     symlinkSync(join(dir, "phantom.sh"), join(dir, "phantom"));
+    if (process.platform === "win32") writeFileSync(join(dir, "phantom.cmd"), "@echo off\r\n");
     process.env.PATH = dir;
     installed = true;
     vault = [];
