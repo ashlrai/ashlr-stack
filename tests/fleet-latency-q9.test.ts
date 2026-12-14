@@ -79,13 +79,24 @@ console.log("[]");
       await writeFile(join(home, "locus.js"), stub);
     }
     const child = Bun.spawn([process.execPath, "run", "packages/cli/src/index.ts", "fleet-latency", "--json"], {
-      env: { HOME: home, PATH: home, Path: home }, stdout: "pipe", stderr: "pipe",
+      env: {
+        HOME: home,
+        PATH: home,
+        Path: home,
+        PATHEXT: process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD",
+        SystemRoot: process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows",
+        SYSTEMROOT: process.env.SYSTEMROOT ?? process.env.SystemRoot ?? "C:\\Windows",
+        ComSpec: process.env.ComSpec ?? process.env.COMSPEC,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
     });
     const output = await new Response(child.stdout).text();
-    expect(await child.exited).toBe(0);
+    const errors = await new Response(child.stderr).text();
+    expect(await child.exited, errors || output).toBe(0);
     const report = JSON.parse(output);
     expect(report.schemaVersion).toBe(1);
     expect(report.repos).toHaveLength(7);
-    expect(report.repos.every((r: { count: number }) => r.count === 0)).toBe(true);
+    expect(report.repos.every((r: { count: number }) => r.count === 0), JSON.stringify(report.repos)).toBe(true);
   } finally { await rm(home, { recursive: true, force: true }); }
 });

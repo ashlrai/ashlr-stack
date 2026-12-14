@@ -8,8 +8,14 @@ const WINDOW_MS = 6 * 60 * 60 * 1000;
 
 function quoteCmdArg(arg: string): string {
   if (arg.length === 0) return '""';
-  if (!/[\s"&|<>^%]/.test(arg)) return arg;
-  return `"${arg.replaceAll('"', '""')}"`;
+  let out = "";
+  let quote = false;
+  for (const char of arg) {
+    if (/[\s"&|<>^%]/.test(char)) quote = true;
+    if (char === "%") out += "%%cd:~,";
+    out += char;
+  }
+  return quote ? `"${out}"` : out;
 }
 
 /** Windows PATH lookup needs an extension. A .cmd shim has to start through cmd.exe. */
@@ -27,9 +33,12 @@ function locusInvocation(args: string[]): { file: string; args: string[] } {
       const candidate = join(dir, `locus${ext}`);
       if (!existsSync(candidate)) continue;
       if (/\.(?:cmd|bat)$/i.test(candidate)) {
-        const comspec = process.env.ComSpec ?? process.env.COMSPEC ?? "cmd.exe";
-        const line = [quoteCmdArg(candidate), ...args.map(quoteCmdArg)].join(" ");
-        return { file: comspec, args: ["/d", "/s", "/c", line] };
+        const root = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows";
+        const line = [`"${candidate}"`, ...args.map(quoteCmdArg)].join(" ");
+        return {
+          file: join(root, "System32", "cmd.exe"),
+          args: ["/e:ON", "/v:OFF", "/d", "/s", "/c", `"${line}"`],
+        };
       }
       return { file: candidate, args };
     }
