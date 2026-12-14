@@ -2,9 +2,13 @@
 
 ## Unreleased
 
-### Next release (since v0.3.11)
+### Next release (since v0.3.12)
 
-This section records merged work since `v0.3.11`. Check your installed version before relying on these changes.
+This section records merged work since `v0.3.12`. Check your installed version before relying on these changes.
+
+### Included in v0.3.12 (detailed notes)
+
+These notes were listed here before the `v0.3.12` tag and ship in [0.3.12](#0312-2026-12-14). They remain for existing documentation links and are not new changes for the next release.
 
 **Added**
 
@@ -104,6 +108,23 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 ### Documentation
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
+
+## 0.3.12 (2026-12-14)
+
+Windows x64 release binary and checksum, per-OS CI gates, and Windows path handling for Phantom shims and install paths.
+
+### Added
+
+- The release build cross-compiles `stack-windows-x64.exe` and publishes it with its sha256 next to the Linux and macOS binaries. The outfile keeps the `.exe` suffix, and that file is not passed to chmod.
+
+### Changed
+
+- Pull requests and the merge queue report `Gate (linux)`, `Gate (windows)` and `Gate (macos)` beside CI Gate. A published-release smoke downloads the checksum first and refuses to run the binary when the checksum is missing or wrong.
+
+### Fixed
+
+- `commitInstallPath` joins with the separator of the requested OS, so a Windows runner keeps a Linux install path as `/home/runner/.ashlr/bin/stack`.
+- A Windows `.cmd` or `.bat` Phantom shim is not started when `SystemRoot` is unset.
 
 ## 0.3.11 (2026-11-24)
 
