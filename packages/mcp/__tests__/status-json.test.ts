@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { bunLauncherScript, toolPath } from "./sh-path.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
@@ -28,7 +29,7 @@ beforeAll(async () => {
   );
   writeFileSync(join(project, ".stack.local.toml"), '[stack]\nproject_id = "stk_mcp00001"\n');
   const launcher = join(bin, "stack");
-  writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" "${CLI_SRC}" "$@"\n`);
+  writeFileSync(launcher, bunLauncherScript(process.execPath, CLI_SRC));
   chmodSync(launcher, 0o755);
 
   const transport = new StdioClientTransport({
@@ -37,7 +38,7 @@ beforeAll(async () => {
     cwd: project,
     env: {
       // No phantom on PATH: keeps the result independent of the host.
-      PATH: [dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
+      PATH: toolPath([dirname(process.execPath)]),
       HOME: home,
       STACK_BIN: launcher,
       STACK_NO_UPDATE_CHECK: "1",

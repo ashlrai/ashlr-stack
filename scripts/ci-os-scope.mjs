@@ -38,6 +38,25 @@ export function runOsLegs(event, paths) {
   return paths.some(isOsSensitive);
 }
 
+/** Paths that can change the compiled `stack` binary the install smoke runs. */
+export function isInstallRelevant(path) {
+  if (path.startsWith("packages/cli/") || path.startsWith("packages/core/")) return true;
+  if (path === "package.json" || path === "bun.lock" || path === "bun.lockb") return true;
+  if (path.startsWith("scripts/ci-install-smoke")) return true;
+  if (path === "scripts/setup.sh" || path === "scripts/setup.ps1" || path === "scripts/setup.mjs") return true;
+  if (path === ".github/workflows/ci.yml" || path === ".github/workflows/release.yml") return true;
+  return /(^|\/)install\.(?:sh|ps1)$/i.test(path);
+}
+
+/** Pull requests smoke the installer only for install-relevant diffs. Queue and main always do. */
+export function runWindowsInstall(event, paths) {
+  if (event === "schedule" || event === "workflow_dispatch" || event === "merge_group" || event === "push") {
+    return true;
+  }
+  if (paths == null) return true;
+  return paths.some(isInstallRelevant);
+}
+
 function gitText(args) {
   const result = spawnSync("git", args, { encoding: "utf8" });
   if (result.status !== 0) return undefined;
@@ -65,8 +84,12 @@ function main() {
   const scheduled = event === "schedule" || event === "workflow_dispatch";
   const paths = scheduled ? null : changedPaths(process.env.BASE_SHA ?? "");
   const value = runOsLegs(event, paths) ? "true" : "false";
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `run_os=${value}\n`);
+  const install = runWindowsInstall(event, paths) ? "true" : "false";
+  if (process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT, `run_os=${value}\nrun_windows_install=${install}\n`);
+  }
   console.log(`run_os=${value}`);
+  console.log(`run_windows_install=${install}`);
 }
 
 if (process.argv[1]?.endsWith("ci-os-scope.mjs")) main();

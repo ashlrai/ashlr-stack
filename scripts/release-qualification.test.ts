@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 
 const workflow = readFileSync(resolve(import.meta.dir, "../.github/workflows/release.yml"), "utf8");
 const git = Bun.which("git");
 if (!git) throw new Error("Git is required for release qualification fixtures");
+
+function bashBin(): string {
+  if (process.platform !== "win32") return "/bin/bash";
+  return Bun.which("bash") ?? "C:\\Program Files\\Git\\bin\\bash.exe";
+}
 
 function step(name: string) {
   const tail = workflow.split(`name: ${name}\n`)[1];
@@ -67,19 +72,20 @@ function evidence(
 async function qualify() {
   writeFileSync(env.GITHUB_OUTPUT, "");
   writeFileSync(join(root, "gh-calls"), "");
-  return run(["/bin/bash", "-c", step("Require full CI on the resolved release commit")]);
+  return run([bashBin(), "-c", step("Require full CI on the resolved release commit")]);
 }
 
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "stack-release-qualification-"));
   mkdirSync(join(root, "bin"));
   mkdirSync(join(root, "home"));
+  writeFileSync(join(root, "home", "gitconfig"), "");
   // Explicit fixture environment: no host Git config, credentials or signing.
   env = {
-    PATH: `${join(root, "bin")}:${process.env.PATH}`,
+    PATH: `${join(root, "bin")}${delimiter}${process.env.PATH}`,
     HOME: join(root, "home"),
     GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_GLOBAL: join(root, "home", "gitconfig"),
     GIT_AUTHOR_NAME: "Fixture",
     GIT_AUTHOR_EMAIL: "fixture@example.invalid",
     GIT_COMMITTER_NAME: "Fixture",
@@ -340,7 +346,7 @@ test("GitHub release refuses a tag that changed after source qualification", asy
   await command(["-C", "checkout", "checkout", "--detach", sha]);
   env.RELEASE_INPUT_VERSION = "";
   const script = `cd checkout\n${step("Resolve version")}`;
-  expect((await run(["/bin/bash", "-c", script])).status).toBe(0);
+  expect((await run([bashBin(), "-c", script])).status).toBe(0);
   const tree = await command(["--git-dir=repo.git", "mktree"], "");
   const moved = await command(
     ["-C", "checkout", "-c", "commit.gpgsign=false", "commit-tree", tree],
@@ -348,7 +354,7 @@ test("GitHub release refuses a tag that changed after source qualification", asy
   );
   await command(["-C", "checkout", "update-ref", "refs/tags/v0.3.2", moved]);
   writeFileSync(env.GITHUB_OUTPUT, "");
-  const result = await run(["/bin/bash", "-c", script]);
+  const result = await run([bashBin(), "-c", script]);
   expect(result.status).not.toBe(0);
   expect(result.stdout).toContain("release tag changed after qualification");
   expect(readFileSync(env.GITHUB_OUTPUT, "utf8")).toBe("");

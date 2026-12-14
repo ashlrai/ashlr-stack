@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { compileTarget, commitInstallPath, parseSha256Line, releaseAsset, sha256Bytes } from "./ci-install-smoke.mjs";
-import { baseFor, firstTestFailure, firstTscDiagnostic } from "./ci-os-test.mjs";
+import { baseFor, firstTestFailure, firstTscDiagnostic, shouldRunTests } from "./ci-os-test.mjs";
 
 test("compile targets and the documented install path come from the OS", () => {
   expect(compileTarget("linux", "x64")).toBe("bun-linux-x64");
@@ -37,11 +37,16 @@ test("the first failing test and the first typecheck error keep file and line", 
   });
 });
 
-test("scheduled and manual runs test everything, other events need a full base SHA", () => {
+test("queue and main run the whole suite; a pull request needs a full base SHA", () => {
   const sha = "a".repeat(40);
   expect(baseFor("schedule", "")).toEqual({ all: true });
   expect(baseFor("workflow_dispatch", undefined)).toEqual({ all: true });
-  expect(baseFor("push", sha)).toEqual({ base: sha });
+  expect(baseFor("merge_group", sha)).toEqual({ all: true });
+  expect(baseFor("push", sha)).toEqual({ all: true });
+  expect(baseFor("pull_request", sha)).toEqual({ base: sha });
   expect(baseFor("pull_request", "")).toEqual({ error: "affected tests need a 40-character base SHA" });
-  expect(baseFor("push", "HEAD~1")).toEqual({ error: "affected tests need a 40-character base SHA" });
+  expect(baseFor("pull_request", "HEAD~1")).toEqual({ error: "affected tests need a 40-character base SHA" });
+  expect(shouldRunTests("pull_request", "[]")).toBe(false);
+  expect(shouldRunTests("pull_request", "ALL")).toBe(true);
+  expect(shouldRunTests("merge_group", "[]")).toBe(true);
 });

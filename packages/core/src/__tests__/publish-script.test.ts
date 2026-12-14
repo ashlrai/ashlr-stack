@@ -19,6 +19,11 @@ import { join, resolve } from "node:path";
 const sourceScript = resolve(import.meta.dir, "../../../../scripts/publish.sh");
 const sourceWorkflow = resolve(import.meta.dir, "../../../../.github/workflows/release.yml");
 // Resolve the runner's existing Node before installing the private effect-trap PATH.
+function bashBin(): string {
+  if (process.platform !== "win32") return "/bin/bash";
+  return Bun.which("bash") ?? "C:\\Program Files\\Git\\bin\\bash.exe";
+}
+
 const nodePath = Bun.which("node");
 if (!nodePath) throw new Error("Node is required for copied read-only release preflight tests");
 const realNode = realpathSync(nodePath);
@@ -226,7 +231,7 @@ import('data:text/javascript;base64,' + input.toString('base64')).then(
 
   async function run(args: string[]) {
     const result = await runFixture(
-      "/bin/bash",
+      bashBin(),
       ["--noprofile", "--norc", script, ...args],
       root,
       env,
@@ -317,7 +322,7 @@ import('data:text/javascript;base64,' + input.toString('base64')).then(
 
   async function runBackupCase() {
     const result = await runFixture(
-      "/bin/bash",
+      bashBin(),
       ["--noprofile", "--norc", script, "--version", "0.2.1", "--yes"],
       root,
       env,
@@ -441,7 +446,7 @@ import('data:text/javascript;base64,' + input.toString('base64')).then(
   async function refuse(args: string[], message: string, sentinel?: string) {
     const before = inputs();
     const result = await runFixture(
-      "/bin/bash",
+      bashBin(),
       ["--noprofile", "--norc", script, ...args],
       root,
       env,
@@ -543,7 +548,7 @@ import('data:text/javascript;base64,' + input.toString('base64')).then(
       if (kind === "directory") writeFileSync(join(path, "retained.txt"), "retained");
       const before = backupSnapshot(path);
       const result = await runFixture(
-        "/bin/bash",
+        bashBin(),
         ["--noprofile", "--norc", script, "--version", "0.2.1"],
         root,
         env,
@@ -616,7 +621,7 @@ fi
     env.GITHUB_OUTPUT = join(root, "github-output");
     writeFileSync(env.GITHUB_OUTPUT, "", { mode: 0o600 });
     const before = inputs();
-    const result = await runFixture("/bin/bash", ["--noprofile", "--norc", "-c", block], root, env);
+    const result = await runFixture(bashBin(), ["--noprofile", "--norc", "-c", block], root, env);
     expect(result.error).toBeUndefined();
     expect(result.signal).toBeNull();
     expect(result.timedOut).toBe(false);
@@ -686,7 +691,7 @@ exit 29
       { mode: 0o700 },
     );
     env.RELEASE_VERSION = "synthetic version ; $(not-run)";
-    const result = await runFixture("/bin/bash", ["--noprofile", "--norc", "-c", block], root, env);
+    const result = await runFixture(bashBin(), ["--noprofile", "--norc", "-c", block], root, env);
     expect(result.error).toBeUndefined();
     expect(result.signal).toBeNull();
     expect(result.timedOut).toBe(false);

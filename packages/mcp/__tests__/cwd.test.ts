@@ -19,6 +19,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { bunLauncherScript, shPath, toolPath } from "./sh-path.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { acceptsCwd, planToolCall, resolveToolCwd } from "../src/cwd.ts";
@@ -77,7 +78,11 @@ beforeAll(async () => {
   symlinkSync(projectDir, join(root, "b-link"));
 
   const launcher = join(bin, "stack");
-  writeFileSync(launcher, `#!/bin/sh\npwd -P > "${join(root, "command-cwd")}"\nexec "${process.execPath}" "${CLI_SRC}" "$@"\n`);
+  const pwd = process.platform === "win32" ? "pwd -W" : "pwd -P";
+  writeFileSync(
+    launcher,
+    bunLauncherScript(process.execPath, CLI_SRC, `${pwd} > "${shPath(join(root, "command-cwd"))}"`),
+  );
   chmodSync(launcher, 0o755);
 
   const transport = new StdioClientTransport({
@@ -86,7 +91,7 @@ beforeAll(async () => {
     cwd: serverDir,
     env: {
       // No phantom on PATH: keeps the result independent of the host.
-      PATH: [dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
+      PATH: toolPath([dirname(process.execPath)]),
       HOME: home,
       STACK_BIN: launcher,
       STACK_NO_UPDATE_CHECK: "1",

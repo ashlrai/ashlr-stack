@@ -70,6 +70,48 @@ export function resolveStackCommand(
   return { command: "stack", prefixArgs: [], source: "path" };
 }
 
+export interface StackLaunch {
+  command: string;
+  argsPrefix: string[];
+  shell: boolean;
+}
+
+/** Windows drive paths stay absolute when this file is tested on another OS. */
+export function isAbsoluteCommand(command: string, platform: string): boolean {
+  if (command.startsWith("-")) return false;
+  if (platform === "win32") return /^[A-Za-z]:[\\/]/.test(command) || command.startsWith("\\\\");
+  return command.startsWith("/");
+}
+
+/**
+ * How to spawn `stack`. An absolute extensionless STACK_BIN on Windows is a
+ * shell script. CreateProcess cannot start it; Git bash can.
+ */
+export function planStackLaunch(
+  stack: StackCommand,
+  opts: { platform: string; commandExists: boolean; bash?: string },
+): StackLaunch {
+  const batch = /\.(?:cmd|bat)$/i.test(stack.command);
+  const binary = /\.exe$/i.test(stack.command);
+  if (
+    opts.platform === "win32" &&
+    stack.source === "env" &&
+    opts.commandExists &&
+    Boolean(opts.bash) &&
+    !batch &&
+    !binary &&
+    isAbsoluteCommand(stack.command, "win32")
+  ) {
+    return {
+      command: opts.bash ?? "",
+      argsPrefix: [stack.command, ...stack.prefixArgs],
+      shell: false,
+    };
+  }
+  const shell = opts.platform === "win32" && (stack.source === "path" || batch);
+  return { command: stack.command, argsPrefix: [...stack.prefixArgs], shell };
+}
+
 /** Version from this package's package.json (src/ and dist/ both sit one level down). */
 export function readServerVersion(moduleUrl: string = import.meta.url): string {
   try {

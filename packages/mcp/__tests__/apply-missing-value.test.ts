@@ -23,6 +23,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { shPath, toolPath } from "./sh-path.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { planToolCall } from "../src/cwd.ts";
@@ -84,10 +85,10 @@ describe("tools/call on the real server", () => {
       args: ["run", SERVER_SRC],
       cwd: projectDir,
       env: {
-        PATH: [dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
+        PATH: toolPath([dirname(process.execPath)]),
         HOME: home,
         STACK_BIN: recorder,
-        STACK_ARGV_LOG: argvLog,
+        STACK_ARGV_LOG: shPath(argvLog),
         STACK_NO_UPDATE_CHECK: "1",
         STACK_TELEMETRY: "0",
         DO_NOT_TRACK: "1",

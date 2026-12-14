@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { devNull, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -31,12 +31,17 @@ import {
 // Keep every Git fixture isolated from the caller's repository and config.
 function isolatedGitEnv(parent, home) {
   const env = Object.fromEntries(Object.entries(parent).filter(([name]) => !/^GIT_/i.test(name)));
+  // os.devNull is \\.\nul on Windows, and Git for Windows rejects that path.
+  // An empty file isolates the fixture from the caller's config on every OS.
+  mkdirSync(home, { recursive: true });
+  const globalConfig = join(home, 'gitconfig');
+  if (!existsSync(globalConfig)) writeFileSync(globalConfig, '');
   return {
     ...env,
     HOME: home,
     XDG_CONFIG_HOME: join(home, 'xdg-config'),
     GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: devNull,
+    GIT_CONFIG_GLOBAL: globalConfig,
   };
 }
 
