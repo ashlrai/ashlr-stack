@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -52,7 +53,7 @@ test("fork pull requests cannot fail on a cache write", () => {
   for (const block of blocks) {
     if (!/uses: actions\/cache@/.test(block)) continue;
     // Full-suite jobs with a writable cache never run on pull requests, and not on a merge queue ref dispatch.
-    expect(block).toMatch(/if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && !startsWith\(github\.ref, 'refs\/heads\/gh-readonly-queue\/'\)\)/);
+    expect(block).toMatch(/if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && !startsWith\(github\.ref, 'refs\/heads\/gh-readonly-queue\/main\/pr-'\)\)/);
   }
 });
 
@@ -82,8 +83,10 @@ test("secret scan does not fall back to HEAD~1 on pull_request or merge_group", 
   expect(script).toContain('merge_group) base="$MG_BASE"');
   expect(script).toContain('push)');
   expect(script).toContain('base="$PUSH_BEFORE"');
-  expect(script).toContain('schedule|workflow_dispatch) base="${HEAD_SHA}~1"');
-  expect(script.split("HEAD_SHA}~1").length - 1).toBe(1);
+  expect(script).toContain('schedule) base="${HEAD_SHA}~1"');
+  expect(script).toContain('base="$(node scripts/ci-dispatch-base.mjs)"');
+  expect(script).toContain('case "$base" in "") base="${HEAD_SHA}~1" ;; esac');
+  expect(script.split("HEAD_SHA}~1").length - 1).toBe(2);
   expect(script).not.toMatch(/then base="\$\{HEAD_SHA\}~1"/);
   expect(script).not.toContain("fetch_if_missing");
   expect(script).toMatch(/\[\[ "\$base" =~ \^\[0-9a-f\]\{40\}\$ \]\] && ! git cat-file -e "\$\{base\}\^\{commit\}"/);
@@ -94,6 +97,9 @@ test("secret scan does not fall back to HEAD~1 on pull_request or merge_group", 
   const shape = job("secret-shape");
   expect(shape).toContain("5aa902abedbb3bf7fa8d893b93969e247c82ff62ac26cd082215caabfb740265");
   expect(shape).toContain("scrub.pl --check --allow-fixtures");
+  expect(shape).toContain('dispatch_base="$(node scripts/ci-dispatch-base.mjs)"');
+  expect(shape).toContain("REF_NAME_FULL: ${{ github.ref }}");
+  expect(scan).toContain("REF_NAME_FULL: ${{ github.ref }}");
 });
 
 test("OS gates report beside CI Gate and do not join its needs", () => {
@@ -132,4 +138,38 @@ test("OS gates report beside CI Gate and do not join its needs", () => {
   expect(job("classify")).toContain("node scripts/ci-os-scope.mjs");
   expect(job("install-smoke-linux")).toContain("bun scripts/ci-install-smoke.mjs release");
   expect(ci).not.toMatch(/pull_request_target|workflow_run|id-token:|secrets\./);
+});
+
+test("no job condition keeps the bare gh-readonly-queue prefix", () => {
+  expect(ci).not.toContain("startsWith(github.ref, 'refs/heads/gh-readonly-queue/')");
+  expect(ci).not.toContain('${REF#refs/heads/gh-readonly-queue/}');
+  for (const id of ["test", "site", "lint"]) {
+    expect(job(id)).toContain("!startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/pr-')");
+  }
+});
+
+// Run the real CI Gate script: the queue ref dispatch takes the fast path only for the exact ref.
+test("CI Gate accepts only the exact queue ref on the fast path and fails closed otherwise", () => {
+  const gate = job("gate");
+  const body = gate.slice(gate.indexOf("        run: |\n") + "        run: |\n".length);
+  const script = body.split("\n").map((line) => line.replace(/^ {10}/, "")).join("\n");
+  const needs = (full: boolean) =>
+    JSON.stringify(Object.fromEntries(["fast", "secret-scan", "secret-shape"].map((k) => [k, { result: "success" }]).concat(
+      ["test", "site", "lint"].map((k) => [k, { result: full ? "success" : "skipped" }]),
+    )));
+  const run = (event: string, ref: string, full: boolean) =>
+    spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, NEEDS: needs(full), EVENT: event, REF: ref } }).status;
+  const good = "refs/heads/gh-readonly-queue/main/pr-9-" + "b".repeat(40);
+  expect(run("workflow_dispatch", good, false)).toBe(0);
+  for (const bad of [
+    "refs/heads/gh-readonly-queue/x",
+    "refs/heads/gh-readonly-queue/main/pr-9-zzz",
+    "refs/heads/gh-readonly-queue/main/pr-0-" + "b".repeat(40),
+    "refs/heads/gh-readonly-queue/master/pr-9-" + "b".repeat(40),
+    "refs/heads/feature/x",
+  ]) {
+    expect(run("workflow_dispatch", bad, false), bad).toBe(1);
+  }
+  expect(run("workflow_dispatch", "refs/heads/feature/x", true)).toBe(0);
+  expect(run("schedule", "refs/heads/main", false)).toBe(1);
 });

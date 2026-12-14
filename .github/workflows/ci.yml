@@ -78,7 +78,7 @@ jobs:
 
   test:
     name: Test + typecheck (Bun ${{ matrix.bun }})
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/'))
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/pr-'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -183,7 +183,7 @@ jobs:
 
   site:
     name: Site build (astro check + build)
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/'))
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/pr-'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -257,7 +257,7 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/'))
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/pr-'))
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -343,6 +343,7 @@ jobs:
           MG_BASE: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          REF_NAME_FULL: ${{ github.ref }}
         run: |
           set -euo pipefail
           # pull_request and merge_group scan every added commit. A push scans
@@ -357,7 +358,14 @@ jobs:
               base="$PUSH_BEFORE"
               if [ "$base" = "0000000000000000000000000000000000000000" ]; then base=""; fi
               ;;
-            schedule|workflow_dispatch) base="${HEAD_SHA}~1" ;;
+            schedule) base="${HEAD_SHA}~1" ;;
+            workflow_dispatch)
+              # A merge queue ref or a revert/ ref scans from the merge base with
+              # main (never HEAD~1) and fails closed when it cannot resolve one.
+              # Any other dispatch keeps its newest-commit scan (empty output).
+              base="$(node scripts/ci-dispatch-base.mjs)"
+              case "$base" in "") base="${HEAD_SHA}~1" ;; esac
+              ;;
             *)
               echo "::error::secret scan has no base for event ${EVENT_NAME}"
               exit 1
@@ -396,19 +404,28 @@ jobs:
           SCRUB_SHA256: 5aa902abedbb3bf7fa8d893b93969e247c82ff62ac26cd082215caabfb740265
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME_FULL: ${{ github.ref }}
         run: |
           set -euo pipefail
           echo "${SCRUB_SHA256}  .github/tests/secret-shape/scrub.pl" | sha256sum --check --strict
-          if [ -z "${BASE_SHA}" ]; then BASE_SHA="$(git rev-parse "${HEAD_SHA}^1")"; fi
-          # Same reachability rule as the diff secret scan: the base tip of a
-          # stale fork is fetched from this repository, never from the fork.
-          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            git fetch --no-tags origin "${BASE_SHA}"
+          # A dispatch on a merge queue ref or a revert/ ref scans from the merge
+          # base with main, never HEAD^1. Unresolved fails closed.
+          dispatch_base="$(node scripts/ci-dispatch-base.mjs)"
+          if [ -n "${dispatch_base}" ]; then
+            base="${dispatch_base}"
+          else
+            if [ -z "${BASE_SHA}" ]; then BASE_SHA="$(git rev-parse "${HEAD_SHA}^1")"; fi
+            # Same reachability rule as the diff secret scan: the base tip of a
+            # stale fork is fetched from this repository, never from the fork.
+            if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              git fetch --no-tags origin "${BASE_SHA}"
+            fi
+            if ! git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
+              git fetch --no-tags origin "${HEAD_SHA}"
+            fi
+            base="$(git merge-base "${BASE_SHA}" "${HEAD_SHA}")"
           fi
-          if ! git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
-            git fetch --no-tags origin "${HEAD_SHA}"
-          fi
-          base="$(git merge-base "${BASE_SHA}" "${HEAD_SHA}")"
           git diff --no-color --no-ext-diff "${base}" "${HEAD_SHA}" > "${RUNNER_TEMP}/candidate.diff"
           perl .github/tests/secret-shape/scrub.pl --check --allow-fixtures < "${RUNNER_TEMP}/candidate.diff"
 
@@ -435,8 +452,13 @@ jobs:
           printf '%s' "$NEEDS" | jq -e --argjson exp "[\"fast\", \"lint\", \"secret-scan\", \"secret-shape\", \"site\", \"test\"]" '(keys | sort) == $exp' > /dev/null || { echo "::error::gate dependency inventory changed"; exit 1; }
           full=false
           # A dispatch on a merge queue ref stands in for the missing merge_group
-          # run of a GITHUB_TOKEN enqueue, so it takes the same fast path.
-          if [ "$EVENT" = "schedule" ] || { [ "$EVENT" = "workflow_dispatch" ] && [ "${REF#refs/heads/gh-readonly-queue/}" = "$REF" ]; }; then full=true; fi
+          # run of a GITHUB_TOKEN enqueue, so it takes the same fast path. Job
+          # conditions cannot match a regex, so the exact ref is enforced here and
+          # in the secret scans; any other ref under gh-readonly-queue/ is a full
+          # dispatch whose skipped full-suite jobs fail the gate.
+          queue_ref=false
+          if [[ "$REF" =~ ^refs/heads/gh-readonly-queue/main/pr-[1-9][0-9]*-[0-9a-f]{40}$ ]]; then queue_ref=true; fi
+          if [ "$EVENT" = "schedule" ] || { [ "$EVENT" = "workflow_dispatch" ] && [ "$queue_ref" = false ]; }; then full=true; fi
           bad="$(printf '%s' "$NEEDS" | jq -r --argjson full "$full" 'to_entries[] | select(.value.result != "success") | select(($full | not) and (.key == "test" or .key == "site" or .key == "lint") and .value.result == "skipped" | not) | "\(.key)=\(.value.result)"')"
           if [ -n "$bad" ]; then echo "::error::CI Gate: $bad"; exit 1; fi
           echo "CI Gate passed ($EVENT)"
