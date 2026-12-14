@@ -38,7 +38,9 @@ beforeAll(async () => {
       const html = read(file);
       const text = (value: string) => value.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
       return {
-        path: `/${file}`.replace(/index\.html$/, "").replace(/\.html$/, "").replace(/\/$/, "") || "/",
+        path:
+          `/${file.replaceAll("\\", "/")}`.replace(/index\.html$/, "").replace(/\.html$/, "").replace(/\/$/, "") ||
+          "/",
         title: text(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? ""),
         headings: [...html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map((match) => text(match[1])),
         html,

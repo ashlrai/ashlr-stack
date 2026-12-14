@@ -526,6 +526,9 @@ jobs:
           HEAD_REF: ${{ github.head_ref || github.ref_name }}
           CI_WINDOWS_FULL: "1"
         run: bun scripts/ci-os-test.mjs --plan
+      # Bun's Windows node_modules tree is a symlink farm. actions/cache
+      # restores those links as unreadable files and the next bun build
+      # fails with EPERM. The download cache is what makes install fast.
       - name: Restore dependency cache
         id: deps-cache
         if: steps.plan.outputs.test != 'false'
@@ -534,8 +537,7 @@ jobs:
           path: |
             ~/.bun/install/cache
             ~/AppData/Local/npm-cache
-            node_modules
-          key: deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
+          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
       - name: Restore build output
         id: build-cache
         if: steps.plan.outputs.test != 'false'
@@ -563,8 +565,7 @@ jobs:
           path: |
             ~/.bun/install/cache
             ~/AppData/Local/npm-cache
-            node_modules
-          key: deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
+          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
       - name: Typecheck and affected tests
         if: steps.plan.outputs.test != 'false'
         env:
@@ -699,8 +700,7 @@ jobs:
           path: |
             ~/.bun/install/cache
             ~/AppData/Local/npm-cache
-            node_modules
-          key: deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
+          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
       - name: Install
         shell: bash
         run: |
@@ -717,8 +717,7 @@ jobs:
           path: |
             ~/.bun/install/cache
             ~/AppData/Local/npm-cache
-            node_modules
-          key: deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
+          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
       - name: Install this commit and run the first command
         run: bun scripts/ci-install-smoke.mjs commit
       - name: Install the latest published release and run the first command
