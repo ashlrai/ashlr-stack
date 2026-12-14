@@ -1,14 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { spawn, spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,16 +8,6 @@ import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__
 
 const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 const quote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
-
-/** Spelling `pwd -W` uses for this directory, so a Git bash `$PWD` compare can match it. */
-function shellCwd(dir: string): string {
-  if (process.platform !== "win32") return dir;
-  const bash = "C:\\Program Files\\Git\\bin\\bash.exe";
-  if (!existsSync(bash)) return dir;
-  const result = spawnSync(bash, ["-lc", 'cd "$1" && pwd -W', "sh", dir], { encoding: "utf8" });
-  const printed = result.stdout.trim();
-  return printed.length > 0 ? printed : dir;
-}
 
 describe("CLI Phantom admission with an inert producer", () => {
   let root: string;
@@ -82,7 +64,7 @@ describe("CLI Phantom admission with an inert producer", () => {
           ? "echo not-json"
           : opts.list === "wrongshape"
             ? "echo '[\"OPENAI_API_KEY\"]'"
-            : `cwd=$PWD; if pwd -W >/dev/null 2>&1; then cwd=$(pwd -W); fi; if [ "$cwd" = ${quote(shellCwd(target))} ]; then echo ${quote(known)}; else echo '[]'; fi`;
+            : `if [ -f .stack.local.toml ]; then echo ${quote(known)}; else echo '[]'; fi`;
     const script = `#!/bin/sh
 printf '%s\\n' "$1" >> ${quote(log)}
 case "$1" in
