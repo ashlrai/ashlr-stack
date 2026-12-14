@@ -39,6 +39,7 @@ import {
   selftestBody,
   selftestBranch,
   settleDecision,
+  parseQueuePoll,
 } from "./autorevert.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./autorevert.mjs", import.meta.url));
@@ -137,6 +138,7 @@ function runCli(
       SHA: repo.sha,
       AUTOREVERT_DELAYS: "0",
       AUTOREVERT_SETTLE_DELAYS: "0",
+      AUTOREVERT_QUEUE_POLL: "0 0 0 12",
       AUTOREVERT_CWD: repo.dir,
       ...env,
     },
@@ -187,6 +189,9 @@ const pullView = (patch: Record<string, unknown> = {}) =>
     },
   });
 const queuedView = () => pullView({ mergeStateStatus: "CLEAN", isInMergeQueue: true });
+const mergedView = () => pullView({ state: "MERGED", merged: true });
+// GraphQL refs() strips the refPrefix, so with refs/heads/gh-readonly-queue/main/ a node name is pr-<n>-<sha>.
+const emptyRefs = json({ data: { repository: { refs: { nodes: [] } } } });
 const pendingRuns = (...ids: number[]) =>
   json({ workflow_runs: ids.map((id) => ({ ...OWN_RUN, id, head_sha: HEAD, status: "completed", conclusion: "action_required" })) });
 
@@ -426,7 +431,8 @@ describe("autorevert run", () => {
       { match: "auth setup-git", responses: [{ status: 0 }] },
       { match: "pr create", responses: [{ status: 0, stdout: "https://github.com/o/r/pull/99\n" }] },
       { match: "pr merge", responses: [{ status: 0 }] },
-      { match: "pullRequest(number", responses: [queuedView()] },
+      { match: "pullRequest(number", responses: [queuedView(), mergedView()] },
+      { match: "refPrefix", responses: [emptyRefs] },
       { match: "pr comment", responses: [{ status: 0 }] },
     ]);
     const result = runCli(fx, repo, { MODE: "push" });
@@ -454,7 +460,8 @@ describe("autorevert run", () => {
       { match: "auth setup-git", responses: [{ status: 0 }] },
       { match: "pr create", responses: [{ status: 0, stdout: "https://github.com/o/r/pull/100\n" }] },
       { match: "pr merge", responses: [{ status: 0 }] },
-      { match: "pullRequest(number", responses: [queuedView()] },
+      { match: "pullRequest(number", responses: [queuedView(), mergedView()] },
+      { match: "refPrefix", responses: [emptyRefs] },
     ]);
     const result = runCli(fx, repo, {
       MODE: "selftest",
@@ -581,6 +588,8 @@ describe("approve and enqueue", () => {
     { match: "pr create", responses: [{ status: 0, stdout: "https://github.com/o/r/pull/100\n" }] },
     { match: "pr merge", responses: [{ status: 0 }] },
     ...settle,
+    { match: "refPrefix", responses: [emptyRefs] },
+    { match: "pr close", responses: [{ status: 0 }] },
   ];
   const selftestEnv = { MODE: "selftest", RUN_ID: "44", RUN_URL: "https://github.com/o/r/actions/runs/44", AUTOREVERT_SETTLE_DELAYS: "0 0 0 0" };
 
@@ -588,7 +597,7 @@ describe("approve and enqueue", () => {
     const repo = gitRepo();
     const fx = fixture(
       selftestRoutes([
-        { match: "pullRequest(number", responses: [pullView(), pullView(), pullView({ mergeStateStatus: "CLEAN" }), queuedView()] },
+        { match: "pullRequest(number", responses: [pullView(), pullView(), pullView({ mergeStateStatus: "CLEAN" }), queuedView(), mergedView()] },
         { match: "actions/runs?head_sha", responses: [pendingRuns(11, 12), json({ workflow_runs: [] })] },
         { match: "/approve", responses: [{ status: 0, stdout: "{}" }] },
         {
@@ -609,13 +618,13 @@ describe("approve and enqueue", () => {
     expect(result.stdout).toContain("approved run 11");
     expect(result.stdout).toContain("enqueuePullRequest response: ");
     expect(result.stdout).toContain("QUEUED");
-    expect(result.stdout).toContain("settled: pull 100 in-merge-queue");
+    expect(result.stdout).toContain("settled: pull 100 merged");
     expect(result.stdout + result.stderr).not.toContain("test-token");
   }, T);
 
   test("a pull request auto-merge already queued is not enqueued again", () => {
     const repo = gitRepo();
-    const fx = fixture(selftestRoutes([{ match: "pullRequest(number", responses: [pullView(), queuedView()] }, { match: "actions/runs?head_sha", responses: [json({ workflow_runs: [] })] }]));
+    const fx = fixture(selftestRoutes([{ match: "pullRequest(number", responses: [pullView(), queuedView(), mergedView()] }, { match: "actions/runs?head_sha", responses: [json({ workflow_runs: [] })] }]));
     const result = runCli(fx, repo, selftestEnv);
     expect(result.status, result.stderr + result.stdout).toBe(0);
     expect(lines(fx.ghLog).some((line) => line.includes("enqueuePullRequest"))).toBe(false);
@@ -634,28 +643,45 @@ describe("approve and enqueue", () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("enqueuePullRequest failed: Resource not accessible by integration");
     expect(lines(fx.ghLog).filter((line) => line.includes("enqueuePullRequest")).length).toBe(2);
-    expect(result.stderr).toContain("did not reach the merge queue: timeout");
+    expect(result.stderr).toContain("did not merge through the queue (timeout)");
     expect(result.stdout + result.stderr).not.toContain("test-token");
   }, T);
 
   const QUEUE_SHA = "e".repeat(40);
   const QUEUE_REF = "gh-readonly-queue/main/pr-100-" + "f".repeat(40);
-  const refsView = (name = QUEUE_REF, oid = QUEUE_SHA) =>
+  // The real GraphQL shape: refs(refPrefix: "refs/heads/gh-readonly-queue/main/") strips the prefix.
+  const QUEUE_NAME = "pr-100-" + "f".repeat(40);
+  const refsView = (name = QUEUE_NAME, oid = QUEUE_SHA) =>
     json({ data: { repository: { refs: { nodes: [{ name, target: { oid } }] } } } });
 
-  test("queue ref lookup matches only this pull request merge queue ref", () => {
-    expect(queueRefsArgs("o/r", 100)).toContain("prefix=refs/heads/gh-readonly-queue/main/pr-100-");
-    expect(queueRefFor(JSON.parse(refsView().stdout), 100)).toEqual({ ref: QUEUE_REF, sha: QUEUE_SHA });
-    expect(queueRefFor(JSON.parse(refsView("refs/heads/" + QUEUE_REF).stdout), 100)).toEqual({ ref: QUEUE_REF, sha: QUEUE_SHA });
+  test("the queue ref query prefix ends with a slash and names come back stripped", () => {
+    const args = queueRefsArgs("o/r", 100);
+    expect(args).toContain("prefix=refs/heads/gh-readonly-queue/main/");
+    expect(args.find((arg) => arg.startsWith("prefix="))!.endsWith("/")).toBe(true);
+    expect(args.find((arg) => arg.startsWith("query="))).toContain("refs(refPrefix:$prefix,first:100)");
+  });
+
+  test("queue ref lookup matches only this pull request merge queue ref, in every name shape", () => {
+    const want = { ref: QUEUE_REF, sha: QUEUE_SHA };
+    for (const name of [QUEUE_NAME, "main/" + QUEUE_NAME, QUEUE_REF, "refs/heads/" + QUEUE_REF]) {
+      expect(queueRefFor(JSON.parse(refsView(name).stdout), 100), name).toEqual(want);
+    }
     for (const name of [
+      "pr-1000-" + "f".repeat(40),
+      "pr-99-" + "f".repeat(40),
+      "main/pr-1000-" + "f".repeat(40),
+      "master/pr-100-" + "f".repeat(40),
       "gh-readonly-queue/main/pr-1000-" + "f".repeat(40),
-      "gh-readonly-queue/main/pr-99-" + "f".repeat(40),
       "gh-readonly-queue/master/pr-100-" + "f".repeat(40),
       "gh-readonly-queue/x",
-      "gh-readonly-queue/main/pr-100-zzz",
+      "x",
+      "f".repeat(40),
+      "pr-100-zzz",
+      "main/pr-100-zzz",
     ]) {
       expect(queueRefFor(JSON.parse(refsView(name).stdout), 100), name).toBeNull();
     }
+    expect(queueRefFor(JSON.parse(refsView(QUEUE_NAME, "zz").stdout), 100)).toBeNull();
     expect(queueRefFor({}, 100)).toBeNull();
     expect(dispatchQueueArgs("o/r", QUEUE_REF)).toEqual(["workflow", "run", "ci.yml", "--repo", "o/r", "--ref", QUEUE_REF]);
     for (const bad of [
@@ -666,9 +692,18 @@ describe("approve and enqueue", () => {
       "gh-readonly-queue/main/pr-0-" + "f".repeat(40),
       "gh-readonly-queue/master/pr-100-" + "f".repeat(40),
       "refs/heads/gh-readonly-queue/main/pr-100-" + "f".repeat(40),
+      "main/" + QUEUE_NAME,
+      QUEUE_NAME,
       QUEUE_REF + ";x",
     ]) {
       expect(() => dispatchQueueArgs("o/r", bad), bad).toThrow();
+    }
+  });
+
+  test("queue poll settings are four bounded whole numbers", () => {
+    expect(parseQueuePoll("5 20 1500 400")).toEqual({ fast: 5, slow: 20, watch: 1500, passes: 400 });
+    for (const bad of ["", "5 20 1500", "5 20 1500 0", "a 20 1500 400", "61 20 1500 400", "5 20 1500 9999"]) {
+      expect(() => parseQueuePoll(bad), bad).toThrow();
     }
   });
 
@@ -692,31 +727,42 @@ describe("approve and enqueue", () => {
 
   const dispatchRuns = (...states: [string, string | null][]) =>
     json({ workflow_runs: states.map(([status, conclusion]) => ({ head_sha: QUEUE_SHA, event: "workflow_dispatch", path: ".github/workflows/ci.yml", status, conclusion })) });
-  const queuedFixture = (runs: ReturnType<typeof json>[], refs = [refsView()]) =>
+  // n polls in the queue, then merged.
+  const queuedThenMerged = (n: number) => [...Array(n).fill(queuedView()), mergedView()];
+  const queuedFixture = (runs: ReturnType<typeof json>[], refs = [refsView()], views = queuedThenMerged(20)) =>
     fixture(
       selftestRoutes([
-        { match: "pullRequest(number", responses: [queuedView()] },
+        { match: "pullRequest(number", responses: views },
         { match: "refPrefix", responses: refs },
         { match: "actions/runs?head_sha=" + QUEUE_SHA, responses: runs },
         { match: "workflow run", responses: [{ status: 0 }] },
       ]),
     );
   const dispatchLines = (fx: ReturnType<typeof fixture>) => lines(fx.ghLog).filter((line) => line.startsWith("workflow run"));
-  const runQueued = (fx: ReturnType<typeof fixture>, passes: number) =>
-    runCli(fx, gitRepo(), { ...selftestEnv, AUTOREVERT_SETTLE_DELAYS: Array(passes).fill("0").join(" ") });
+  const closeLines = (fx: ReturnType<typeof fixture>) => lines(fx.ghLog).filter((line) => line.startsWith("pr close"));
+  const runQueued = (fx: ReturnType<typeof fixture>, passes = 12) =>
+    runCli(fx, gitRepo(), { ...selftestEnv, AUTOREVERT_QUEUE_POLL: "0 0 0 " + passes });
 
-  test("a queued revert with no merge_group run gets ci.yml dispatched once on its queue ref", () => {
-    const fx = queuedFixture([json({ workflow_runs: [] }), dispatchRuns(["in_progress", null])]);
-    const result = runQueued(fx, 5);
+  test("a queued revert with no merge_group run gets ci.yml dispatched on the first poll, using the real ref shape", () => {
+    const fx = queuedFixture([json({ workflow_runs: [] }), dispatchRuns(["in_progress", null])], [refsView()], queuedThenMerged(5));
+    const result = runQueued(fx);
     expect(result.status, result.stderr + result.stdout).toBe(0);
     expect(dispatchLines(fx)).toEqual(["workflow run ci.yml --repo o/r --ref " + QUEUE_REF]);
-    expect(result.stdout).toContain("dispatched ci.yml on " + QUEUE_REF);
-    expect(result.stdout).toContain("settled: pull 100 in-merge-queue");
+    expect(result.stdout).toContain("dispatched ci.yml on " + QUEUE_REF + " at " + QUEUE_SHA + " (attempt 1)");
+    expect(result.stdout).not.toContain("queue ref read failed");
+    expect(result.stdout).toContain("settled: pull 100 merged");
+    expect(closeLines(fx)).toEqual([]);
+    // The first dispatch is on the first in-queue poll: one refs read before it.
+    const log = lines(fx.ghLog);
+    const firstRefs = log.findIndex((line) => line.includes("refPrefix"));
+    const firstDispatch = log.findIndex((line) => line.startsWith("workflow run"));
+    expect(log.slice(0, firstRefs).filter((line) => line.includes("pullRequest(number")).length).toBe(1);
+    expect(firstDispatch).toBeGreaterThan(firstRefs);
   }, T);
 
   test("a queued revert whose queue sha already has a merge_group run is not dispatched", () => {
-    const fx = queuedFixture([json({ workflow_runs: [{ head_sha: QUEUE_SHA, event: "merge_group", path: ".github/workflows/ci.yml" }] })]);
-    const result = runQueued(fx, 3);
+    const fx = queuedFixture([json({ workflow_runs: [{ head_sha: QUEUE_SHA, event: "merge_group", path: ".github/workflows/ci.yml" }] })], [refsView()], queuedThenMerged(3));
+    const result = runQueued(fx);
     expect(result.status, result.stderr + result.stdout).toBe(0);
     expect(dispatchLines(fx)).toEqual([]);
     expect(result.stdout).toContain("queue checks running on " + QUEUE_SHA);
@@ -724,30 +770,91 @@ describe("approve and enqueue", () => {
 
   test("a failed dispatched run is retried and a running one is left alone", () => {
     const failed = dispatchRuns(["completed", "failure"]);
-    const fx = queuedFixture([json({ workflow_runs: [] }), failed, failed, dispatchRuns(["completed", "failure"], ["in_progress", null])]);
-    const result = runQueued(fx, 6);
+    const fx = queuedFixture([json({ workflow_runs: [] }), failed, failed, failed, failed, failed, dispatchRuns(["completed", "failure"], ["in_progress", null])], [refsView()], queuedThenMerged(9));
+    const result = runQueued(fx);
     expect(result.status, result.stderr + result.stdout).toBe(0);
     expect(dispatchLines(fx)).toEqual(["workflow run ci.yml --repo o/r --ref " + QUEUE_REF, "workflow run ci.yml --repo o/r --ref " + QUEUE_REF]);
     expect(result.stdout).toContain("(attempt 2)");
+    expect(closeLines(fx)).toEqual([]);
   }, T);
 
-  test("a cancelled dispatched run is retried, and retries are bounded per queue sha", () => {
+  test("a cancelled dispatch is retried at most 3 times, then the bot closes its revert pull request and fails loudly", () => {
     const cancelled = dispatchRuns(["completed", "cancelled"]);
     const fx = queuedFixture([json({ workflow_runs: [] }), cancelled]);
-    const result = runQueued(fx, 14);
+    const result = runQueued(fx, 30);
+    expect(result.status).toBe(1);
     expect(dispatchLines(fx).length).toBe(3);
     expect(result.stdout).toContain("(attempt 3)");
     expect(result.stdout).not.toContain("(attempt 4)");
+    expect(result.stdout).toContain("giving up on pull 100: queue-checks-not-started");
+    const closes = closeLines(fx);
+    expect(closes.length).toBe(1);
+    expect(closes[0]).toContain("pr close 100 --repo o/r --comment Auto-revert gave up and is closing this pull request: no ci.yml run started");
+    expect(closes[0]).not.toContain("--delete-branch");
+    expect(closes[0]).not.toContain("\u2014");
+    expect(result.stderr).toContain("::error::revert pull request 100 did not merge through the queue (queue-checks-not-started)");
+  }, T);
+
+  test("a ref lookup that keeps failing is logged each time, then the bot gives up and closes the pull request", () => {
+    const fx = fixture(
+      selftestRoutes([
+        { match: "pullRequest(number", responses: [queuedView()] },
+        { match: "refPrefix", responses: [{ status: 1, stderr: "gh: refPrefix must end with a /" }] },
+      ]),
+    );
+    const result = runQueued(fx, 30);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("queue ref read failed (1 in a row)");
+    expect(result.stdout).toContain("queue ref read failed 6 times in a row, giving up");
+    expect(dispatchLines(fx)).toEqual([]);
+    expect(closeLines(fx).length).toBe(1);
+  }, T);
+
+  test("a pull request that drops out of the queue is re-enqueued twice at most, then closed", () => {
+    const clean = pullView({ mergeStateStatus: "CLEAN" });
+    const fx = fixture(
+      selftestRoutes([
+        { match: "pullRequest(number", responses: [clean, queuedView(), clean, queuedView(), clean, queuedView(), clean] },
+        { match: "enqueuePullRequest", responses: [{ status: 0, stdout: "{}" }] },
+        { match: "actions/runs?head_sha", responses: [json({ workflow_runs: [] })] },
+      ]),
+    );
+    const result = runQueued(fx, 30);
+    expect(result.status).toBe(1);
+    expect(lines(fx.ghLog).filter((line) => line.includes("enqueuePullRequest")).length).toBe(3);
+    expect(result.stdout).toContain("left the merge queue without merging");
+    expect(result.stdout).toContain("(re-enqueue 2 of 2)");
+    expect(result.stdout).toContain("enqueue cap reached");
+    expect(result.stdout).toContain("giving up on pull 100: enqueue-cap");
+    expect(closeLines(fx).length).toBe(1);
+  }, T);
+
+  test("a pull request stuck in the queue past the watch limit is closed", () => {
+    const fx = queuedFixture([json({ workflow_runs: [{ head_sha: QUEUE_SHA, event: "merge_group", path: ".github/workflows/ci.yml" }] })], [refsView()], [queuedView()]);
+    const result = runQueued(fx, 4);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("giving up on pull 100: queue-watch-timeout");
+    expect(closeLines(fx).length).toBe(1);
+  }, T);
+
+  test("the bot never closes a pull request that is not its own revert", () => {
+    const fx = fixture(
+      selftestRoutes([{ match: "pullRequest(number", responses: [pullView({ headRefName: "feature/x", mergeStateStatus: "BLOCKED" })] }]),
+    );
+    const result = runQueued(fx, 4);
+    expect(result.status).toBe(1);
+    expect(closeLines(fx)).toEqual([]);
   }, T);
 
   test("a rebuilt merge group with a new queue sha is checked and dispatched again", () => {
     const nextSha = "b".repeat(40);
-    const nextRef = "gh-readonly-queue/main/pr-100-" + "c".repeat(40);
+    const nextName = "pr-100-" + "c".repeat(40);
+    const nextRef = "gh-readonly-queue/main/" + nextName;
     const fx = fixture(
       selftestRoutes([
-        { match: "pullRequest(number", responses: [queuedView()] },
-        { match: "refPrefix", responses: [refsView(), refsView(nextRef, nextSha)] },
-        { match: "actions/runs?head_sha=" + QUEUE_SHA, responses: [json({ workflow_runs: [] }), dispatchRuns(["in_progress", null])] },
+        { match: "pullRequest(number", responses: queuedThenMerged(5) },
+        { match: "refPrefix", responses: [refsView(), refsView(nextName, nextSha)] },
+        { match: "actions/runs?head_sha=" + QUEUE_SHA, responses: [json({ workflow_runs: [] })] },
         {
           match: "actions/runs?head_sha=" + nextSha,
           responses: [
@@ -758,15 +865,15 @@ describe("approve and enqueue", () => {
         { match: "workflow run", responses: [{ status: 0 }] },
       ]),
     );
-    const result = runQueued(fx, 5);
+    const result = runQueued(fx);
     expect(result.status, result.stderr + result.stdout).toBe(0);
     expect(dispatchLines(fx)).toEqual(["workflow run ci.yml --repo o/r --ref " + QUEUE_REF, "workflow run ci.yml --repo o/r --ref " + nextRef]);
   }, T);
 
   test("a queue ref of another pull request or a malformed one is never dispatched", () => {
-    for (const name of ["gh-readonly-queue/main/pr-101-" + "f".repeat(40), "gh-readonly-queue/x"]) {
-      const fx = queuedFixture([json({ workflow_runs: [] })], [refsView(name)]);
-      const result = runQueued(fx, 3);
+    for (const name of ["pr-101-" + "f".repeat(40), "main/pr-101-" + "f".repeat(40), "gh-readonly-queue/x", "x"]) {
+      const fx = queuedFixture([json({ workflow_runs: [] })], [refsView(name)], queuedThenMerged(3));
+      const result = runQueued(fx);
       expect(result.status, result.stderr + result.stdout).toBe(0);
       expect(dispatchLines(fx), name).toEqual([]);
     }
@@ -778,8 +885,9 @@ describe("approve and enqueue", () => {
       { match: "auth setup-git", responses: [{ status: 0 }] },
       { match: "pr create", responses: [{ status: 0, stdout: "https://github.com/o/r/pull/100\n" }] },
       { match: "pr merge", responses: [{ status: 1, stderr: "auto merge is not allowed" }] },
-      { match: "pullRequest(number", responses: [pullView({ mergeStateStatus: "CLEAN" }), queuedView()] },
+      { match: "pullRequest(number", responses: [pullView({ mergeStateStatus: "CLEAN" }), queuedView(), mergedView()] },
       { match: "actions/runs?head_sha", responses: [json({ workflow_runs: [] })] },
+      { match: "refPrefix", responses: [emptyRefs] },
       { match: "enqueuePullRequest", responses: [{ status: 0, stdout: "{}" }] },
     ]);
     const result = runCli(fx, repo, selftestEnv);
