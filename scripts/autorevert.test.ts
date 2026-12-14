@@ -6,28 +6,35 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   BOT_MARKER,
-  CI_WORKFLOW,
+  DEFAULT_SETTLE_DELAYS,
   SELFTEST_SUBJECT,
+  approveRunArgs,
   assertRevertRef,
   associatedPullNumbers,
   decide,
+  enqueueArgs,
   fixForwardBody,
   ghCommandList,
   hasOpenRevert,
+  headRunsArgs,
   interpretGate,
   isBotRevertMessage,
   latestPushRun,
   parentCount,
+  parseDelays,
   pullNumberFromUrl,
+  pullStateArgs,
   pushRefspec,
   redact,
   ROTATION_NOTICE,
   revertBody,
   revertBranch,
   revertTitle,
+  runsNeedingApproval,
   safeGitHubUrl,
   selftestBody,
   selftestBranch,
+  settleDecision,
 } from "./autorevert.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./autorevert.mjs", import.meta.url));
@@ -125,6 +132,7 @@ function runCli(
       REPO: "o/r",
       SHA: repo.sha,
       AUTOREVERT_DELAYS: "0",
+      AUTOREVERT_SETTLE_DELAYS: "0",
       AUTOREVERT_CWD: repo.dir,
       ...env,
     },
@@ -147,6 +155,27 @@ const runPayload = (sha: string, patch: Record<string, unknown> = {}) =>
       },
     ],
   });
+
+const HEAD = "c".repeat(40);
+const pullView = (patch: Record<string, unknown> = {}) =>
+  json({
+    data: {
+      repository: {
+        pullRequest: {
+          id: "PR_kwDOtest",
+          state: "OPEN",
+          merged: false,
+          headRefOid: HEAD,
+          mergeStateStatus: "BLOCKED",
+          isInMergeQueue: false,
+          ...patch,
+        },
+      },
+    },
+  });
+const queuedView = () => pullView({ mergeStateStatus: "CLEAN", isInMergeQueue: true });
+const pendingRuns = (...ids: number[]) =>
+  json({ workflow_runs: ids.map((id) => ({ id, head_sha: HEAD, status: "completed", conclusion: "action_required" })) });
 
 const jobs = (conclusion: string, status = "completed") =>
   json({ jobs: [{ name: "CI Gate", status, conclusion }] });
@@ -254,9 +283,8 @@ describe("branch names and the loop guard", () => {
       body,
       number: 9,
     });
-    const flat = [...commands.create, ...commands.dispatch, ...commands.merge];
-    expect(flat).toContain(CI_WORKFLOW);
-    expect(commands.dispatch).toContain(`revert/${SHA}`);
+    const flat = [...commands.create, ...commands.merge];
+    expect(commands).not.toHaveProperty("dispatch");
     expect(commands.merge).toContain("--auto");
     expect(commands.merge).toContain("--squash");
     expect(commands.create).toContain("main");
@@ -303,6 +331,9 @@ describe("workflow file", () => {
     const job = yml.split(/^jobs:\n/m)[1] ?? "";
     expect(job).toContain("github.event.inputs.selftest == 'true' && github.ref == 'refs/heads/main'");
     expect(job).toMatch(/contents: write\n {6}pull-requests: write\n {6}actions: write\n/);
+    expect(job).toContain("timeout-minutes: 75");
+    expect(script).not.toContain('"workflow", "run"');
+    expect(script).toContain("approveRunArgs");
     expect(script).toContain('["revert", "--no-edit", cfg.sha]');
     expect(script).toContain('["commit", "--allow-empty", "-m", SELFTEST_SUBJECT]');
     expect(script).toContain('export const CI_WORKFLOW = "ci.yml"');
@@ -377,8 +408,8 @@ describe("autorevert run", () => {
       { match: "pr list", responses: [json([])] },
       { match: "auth setup-git", responses: [{ status: 0 }] },
       { match: "pr create", responses: [{ status: 0, stdout: "https://github.com/o/r/pull/99\n" }] },
-      { match: "workflow run", responses: [{ status: 0 }] },
       { match: "pr merge", responses: [{ status: 0 }] },
+      { match: "pullRequest(number", responses: [queuedView()] },
       { match: "pr comment", responses: [{ status: 0 }] },
     ]);
     const result = runCli(fx, repo, { MODE: "push" });
@@ -390,10 +421,10 @@ describe("autorevert run", () => {
     const message = spawnSync("git", ["-C", repo.dir, "log", "-1", "--format=%B", branch], { encoding: "utf8" });
     expect(isBotRevertMessage(message.stdout)).toBe(true);
     const ghLog = lines(fx.ghLog).join("\n");
-    expect(ghLog).toContain(`workflow run ${CI_WORKFLOW} --repo o/r --ref ${branch}`);
     expect(ghLog).toContain("pr merge 99 --repo o/r --auto --squash");
     expect(ghLog).toContain("pr comment 7");
     expect(ghLog).toContain(ROTATION_NOTICE);
+    expect(ghLog).not.toContain("workflow run");
     expect(ghLog).not.toContain("--admin");
     expect(ghLog).not.toContain("test-token");
     expect(result.stdout + result.stderr).not.toContain("test-token");
@@ -405,8 +436,8 @@ describe("autorevert run", () => {
     const fx = fixture([
       { match: "auth setup-git", responses: [{ status: 0 }] },
       { match: "pr create", responses: [{ status: 0, stdout: "https://github.com/o/r/pull/100\n" }] },
-      { match: "workflow run", responses: [{ status: 0 }] },
       { match: "pr merge", responses: [{ status: 0 }] },
+      { match: "pullRequest(number", responses: [queuedView()] },
     ]);
     const result = runCli(fx, repo, {
       MODE: "selftest",
@@ -424,9 +455,132 @@ describe("autorevert run", () => {
     expect(gitLog).toContain("commit --allow-empty -m chore: autorevert selftest");
     expect(gitLog).toContain("push origin HEAD:refs/heads/revert/selftest-44");
     const ghLog = lines(fx.ghLog).join("\n");
-    expect(ghLog).toContain("workflow run ci.yml --repo o/r --ref revert/selftest-44");
     expect(ghLog).toContain("--auto --squash");
     expect(ghLog).not.toContain("pr comment");
     expect(ghLog).not.toContain("/pulls");
+  }, T);
+});
+
+describe("approve and enqueue", () => {
+  test("commands approve by run id, read the pull request, and enqueue by node id", () => {
+    expect(approveRunArgs("o/r", 5)).toEqual(["api", "-X", "POST", "repos/o/r/actions/runs/5/approve"]);
+    expect(headRunsArgs("o/r", HEAD)).toEqual(["api", "repos/o/r/actions/runs?head_sha=" + HEAD + "&per_page=100"]);
+    expect(() => approveRunArgs("o/r", 0)).toThrow();
+    expect(() => headRunsArgs("o/r", "main")).toThrow();
+    const enqueue = enqueueArgs("PR_kwDOtest");
+    expect(enqueue.join(" ")).toContain("enqueuePullRequest(input:{pullRequestId:$id})");
+    expect(enqueue).toContain("id=PR_kwDOtest");
+    expect(() => enqueueArgs('PR x"')).toThrow();
+    expect(pullStateArgs(9, "o/r")).toContain("number=9");
+    expect(() => pullStateArgs(0, "o/r")).toThrow();
+    const flat = [...approveRunArgs("o/r", 5), ...enqueue, ...pullStateArgs(9, "o/r")].join(" ");
+    expect(flat).not.toMatch(/--admin|--force|(^| )-f( |$)/);
+    expect(parseDelays(DEFAULT_SETTLE_DELAYS, 80).length).toBeLessThanOrEqual(80);
+    expect(() => parseDelays(DEFAULT_SETTLE_DELAYS)).toThrow();
+  });
+
+  test("only runs on the head sha that wait for approval are approved", () => {
+    const runs = {
+      workflow_runs: [
+        { id: 1, head_sha: HEAD, status: "completed", conclusion: "action_required" },
+        { id: 2, head_sha: HEAD, status: "waiting", conclusion: null },
+        { id: 3, head_sha: HEAD, status: "completed", conclusion: "success" },
+        { id: 4, head_sha: HEAD, status: "in_progress", conclusion: null },
+        { id: 5, head_sha: "d".repeat(40), status: "completed", conclusion: "action_required" },
+      ],
+    };
+    expect(runsNeedingApproval(runs, HEAD)).toEqual([1, 2]);
+    expect(runsNeedingApproval({}, HEAD)).toEqual([]);
+    expect(runsNeedingApproval(null, HEAD)).toEqual([]);
+  });
+
+  test("settle decision waits until green, then enqueues, and stops on closed or conflicts", () => {
+    const pull = (patch: Record<string, unknown>) => ({ state: "OPEN", merged: false, isInMergeQueue: false, mergeStateStatus: "BLOCKED", ...patch });
+    expect(settleDecision(pull({})).action).toBe("wait");
+    expect(settleDecision(pull({ mergeStateStatus: "BEHIND" })).action).toBe("wait");
+    expect(settleDecision(pull({ mergeStateStatus: "CLEAN" })).action).toBe("enqueue");
+    expect(settleDecision(pull({ mergeStateStatus: "UNSTABLE" })).action).toBe("enqueue");
+    expect(settleDecision(pull({ mergeStateStatus: "CLEAN", isInMergeQueue: true }))).toEqual({ action: "done", reason: "in-merge-queue" });
+    expect(settleDecision(pull({ state: "MERGED", merged: true })).reason).toBe("merged");
+    expect(settleDecision(pull({ state: "CLOSED" })).action).toBe("stop");
+    expect(settleDecision(pull({ mergeStateStatus: "DIRTY" })).action).toBe("stop");
+    expect(settleDecision(null).action).toBe("wait");
+  });
+
+  const selftestRoutes = (settle: { match: string; responses: { status?: number; stdout?: string; stderr?: string }[] }[]) => [
+    { match: "auth setup-git", responses: [{ status: 0 }] },
+    { match: "pr create", responses: [{ status: 0, stdout: "https://github.com/o/r/pull/100\n" }] },
+    { match: "pr merge", responses: [{ status: 0 }] },
+    ...settle,
+  ];
+  const selftestEnv = { MODE: "selftest", RUN_ID: "44", RUN_URL: "https://github.com/o/r/actions/runs/44", AUTOREVERT_SETTLE_DELAYS: "0 0 0 0" };
+
+  test("selftest approves pending runs, waits for green, enqueues, and logs the response", () => {
+    const repo = gitRepo();
+    const fx = fixture(
+      selftestRoutes([
+        { match: "pullRequest(number", responses: [pullView(), pullView(), pullView({ mergeStateStatus: "CLEAN" }), queuedView()] },
+        { match: "actions/runs?head_sha", responses: [pendingRuns(11, 12), json({ workflow_runs: [] })] },
+        { match: "/approve", responses: [{ status: 0, stdout: "{}" }] },
+        {
+          match: "enqueuePullRequest",
+          responses: [{ status: 0, stdout: '{"data":{"enqueuePullRequest":{"mergeQueueEntry":{"id":"E1","state":"QUEUED","position":1}}}}' }],
+        },
+      ]),
+    );
+    const result = runCli(fx, repo, selftestEnv);
+    expect(result.status, result.stderr + result.stdout).toBe(0);
+    const ghLog = lines(fx.ghLog).join("\n");
+    expect(ghLog).toContain("api -X POST repos/o/r/actions/runs/11/approve");
+    expect(ghLog).toContain("api -X POST repos/o/r/actions/runs/12/approve");
+    expect(lines(fx.ghLog).filter((line) => line.includes("enqueuePullRequest")).length).toBe(1);
+    expect(ghLog).toContain("pr merge 100 --repo o/r --auto --squash");
+    expect(ghLog).not.toContain("workflow run");
+    expect(ghLog).not.toContain("--admin");
+    expect(result.stdout).toContain("approved run 11");
+    expect(result.stdout).toContain("enqueuePullRequest response: ");
+    expect(result.stdout).toContain("QUEUED");
+    expect(result.stdout).toContain("settled: pull 100 in-merge-queue");
+    expect(result.stdout + result.stderr).not.toContain("test-token");
+  }, T);
+
+  test("a pull request auto-merge already queued is not enqueued again", () => {
+    const repo = gitRepo();
+    const fx = fixture(selftestRoutes([{ match: "pullRequest(number", responses: [pullView(), queuedView()] }, { match: "actions/runs?head_sha", responses: [json({ workflow_runs: [] })] }]));
+    const result = runCli(fx, repo, selftestEnv);
+    expect(result.status, result.stderr + result.stdout).toBe(0);
+    expect(lines(fx.ghLog).some((line) => line.includes("enqueuePullRequest"))).toBe(false);
+  }, T);
+
+  test("a refused enqueue is logged, retried, and fails the job when the pull request never queues", () => {
+    const repo = gitRepo();
+    const fx = fixture(
+      selftestRoutes([
+        { match: "pullRequest(number", responses: [pullView({ mergeStateStatus: "CLEAN" })] },
+        { match: "actions/runs?head_sha", responses: [json({ workflow_runs: [] })] },
+        { match: "enqueuePullRequest", responses: [{ status: 1, stderr: "Resource not accessible by integration" }] },
+      ]),
+    );
+    const result = runCli(fx, repo, { ...selftestEnv, AUTOREVERT_SETTLE_DELAYS: "0 0" });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("enqueuePullRequest failed: Resource not accessible by integration");
+    expect(lines(fx.ghLog).filter((line) => line.includes("enqueuePullRequest")).length).toBe(2);
+    expect(result.stderr).toContain("did not reach the merge queue: timeout");
+    expect(result.stdout + result.stderr).not.toContain("test-token");
+  }, T);
+
+  test("a refused --auto does not stop the settle loop", () => {
+    const repo = gitRepo();
+    const fx = fixture([
+      { match: "auth setup-git", responses: [{ status: 0 }] },
+      { match: "pr create", responses: [{ status: 0, stdout: "https://github.com/o/r/pull/100\n" }] },
+      { match: "pr merge", responses: [{ status: 1, stderr: "auto merge is not allowed" }] },
+      { match: "pullRequest(number", responses: [pullView({ mergeStateStatus: "CLEAN" }), queuedView()] },
+      { match: "actions/runs?head_sha", responses: [json({ workflow_runs: [] })] },
+      { match: "enqueuePullRequest", responses: [{ status: 0, stdout: "{}" }] },
+    ]);
+    const result = runCli(fx, repo, selftestEnv);
+    expect(result.status, result.stderr + result.stdout).toBe(0);
+    expect(result.stdout).toContain("auto-merge not enabled: auto merge is not allowed");
   }, T);
 });

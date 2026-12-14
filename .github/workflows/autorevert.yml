@@ -1,11 +1,14 @@
 name: Auto-revert
 
 # When CI Gate fails on a push to main, open one revert pull request with the
-# repository GITHUB_TOKEN, dispatch ci.yml on that branch so the required
-# check is attached to the head commit, and enable auto-merge into the queue.
-# The queue starts its own CI run. This file stays separate from ci.yml so the
-# required-check workflow keeps a read-only token and its manual dispatch
-# stays the full suite the release workflow treats as evidence.
+# repository GITHUB_TOKEN and enable auto-merge. GitHub holds the pull_request
+# runs of a pull request opened with that token as action_required, so the job
+# approves them, waits for the required checks, and calls enqueuePullRequest if
+# auto-merge has not put the pull request in the merge queue. Runs started by
+# workflow_dispatch do not count toward a pull request, so none is started. This
+# file stays separate from ci.yml so the required-check workflow keeps a
+# read-only token and its manual dispatch stays the full suite the release
+# workflow treats as evidence.
 #
 # workflow_dispatch with selftest=true runs the same publish path on an empty
 # commit (revert/selftest-<run_id>) and does not revert main.
@@ -37,7 +40,7 @@ jobs:
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.selftest == 'true' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     permissions:
       contents: write
       pull-requests: write
