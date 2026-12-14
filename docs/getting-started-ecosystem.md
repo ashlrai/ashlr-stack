@@ -26,10 +26,10 @@ This guide sets up the tools side by side. Phantom (`phm`), Locus (`locus`), Sta
 |---|---|---|---|
 | Phantom `@ashlr/phantom` | 4.0.0 | 4.0.0 | `npm view @ashlr/phantom version` |
 | Locus `locus-cli` | 0.7.2 | 0.7.2 | `npm view locus-cli version` |
-| Stack `@ashlr/stack` | 0.3.14 | <!-- fresh:begin version-pin -->0.3.16<!-- fresh:end --> | `npm view @ashlr/stack version` |
-| Stack MCP `ashlr-stack-mcp` | 0.3.14 | <!-- fresh:begin version-pin -->0.3.16<!-- fresh:end --> | `npm view ashlr-stack-mcp version` |
+| Stack `@ashlr/stack` | 0.3.16 | <!-- fresh:begin version-pin -->0.3.16<!-- fresh:end --> | `npm view @ashlr/stack version` |
+| Stack MCP `ashlr-stack-mcp` | 0.3.16 | <!-- fresh:begin version-pin -->0.3.16<!-- fresh:end --> | `npm view ashlr-stack-mcp version` |
 
-The Stack publication rows were last checked against the npm registry on December 14, 2026 (0.3.14, each package declaring Node.js 20 or newer); the deeper archive, provenance and consumer verification below covers 0.3.6. The other tool rows and walkthrough observations remain historical; check their current registry versions and installed help before setup.
+The Stack publication rows were last checked against the npm registry on December 14, 2026 (0.3.16, each package declaring Node.js 20 or newer); the deeper archive, provenance and consumer verification below covers 0.3.6. The other tool rows and walkthrough observations remain historical; check their current registry versions and installed help before setup.
 
 Registry check, December 14, 2026: npm serves `@ashlr/phantom` 4.0.0 (Node.js 22.15 or newer) and `locus-cli` 0.7.2. In a clean install, `phm --version` printed 4.0.0 and `phm --ashlr-handshake` answered with version 4.0.0. The locus walkthrough below is from the October 25 run on source 0.5.1; check `locus --help` on your installed version.
 
@@ -73,7 +73,7 @@ Notes from the run:
 
 ## 3. Stack
 
-Registry check, December 14, 2026: npm serves 0.3.14 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`, each declaring Node.js 20 or newer. The deeper verification of November 6, 2026 below covers 0.3.6 only: the public npm archives for `@ashlr/stack-core`, `@ashlr/stack`, and `ashlr-stack-mcp` are version 0.3.6 and identify source `0009a742d83d7f25761e1f9bc33739aca8dfbda5`. Their archive integrity and release provenance were verified. The published 0.3.6 CLI and MCP manifests declare Node.js 20 or newer. The [GitHub v0.3.6 release](https://github.com/ashlrai/ashlr-stack/releases/tag/v0.3.6) provides four macOS/Linux arm64/x64 binaries and four checksum sidecars. Actual Node.js 22 CLI and MCP initialization/tool-list checks passed for the published packages, with MCP protocol versions `2025-06-18` and `2025-03-26`; the Mac arm64 native version and handshake checks also passed. These checks do not establish Linux native execution on this Mac or provider acceptance. Source and published versions describe separate artifacts; verify current registry versions and installed help.
+Registry check, December 14, 2026: npm serves 0.3.16 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`, each declaring Node.js 20 or newer. The deeper verification of November 6, 2026 below covers 0.3.6 only: the public npm archives for `@ashlr/stack-core`, `@ashlr/stack`, and `ashlr-stack-mcp` are version 0.3.6 and identify source `0009a742d83d7f25761e1f9bc33739aca8dfbda5`. Their archive integrity and release provenance were verified. The published 0.3.6 CLI and MCP manifests declare Node.js 20 or newer. The [GitHub v0.3.6 release](https://github.com/ashlrai/ashlr-stack/releases/tag/v0.3.6) provides four macOS/Linux arm64/x64 binaries and four checksum sidecars. Actual Node.js 22 CLI and MCP initialization/tool-list checks passed for the published packages, with MCP protocol versions `2025-06-18` and `2025-03-26`; the Mac arm64 native version and handshake checks also passed. These checks do not establish Linux native execution on this Mac or provider acceptance. Source and published versions describe separate artifacts; verify current registry versions and installed help.
 
 To run the source checkout (which uses Bun):
 
