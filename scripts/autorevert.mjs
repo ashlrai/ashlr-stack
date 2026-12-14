@@ -1,0 +1,478 @@
+#!/usr/bin/env node
+// Open a revert pull request when CI Gate fails on a push to main.
+//
+// The repository GITHUB_TOKEN pushes the branch and opens the pull request.
+// That token does not start pull-request workflows on its own, so this script
+// dispatches ci.yml on the new branch. CI Gate already runs on that event and
+// keeps the check name the ruleset requires. Auto-merge then enters the
+// merge queue; the queue starts its own run.
+//
+// A selftest mode does the same steps with an empty commit on
+// revert/selftest-<run_id> and does not revert main.
+//
+// Usage: node scripts/autorevert.mjs run
+//
+// Env:
+//   MODE            push | selftest
+//   GH_TOKEN        token gh uses (GITHUB_TOKEN is accepted). Never logged.
+//   REPO            owner/name (default GITHUB_REPOSITORY)
+//   SHA             failing commit on push (default GITHUB_SHA)
+//   RUN_ID          numeric run id used for the selftest branch
+//   RUN_URL         link to this run, used in the selftest body
+//   AUTOREVERT_DELAYS   seconds between CI Gate polls
+//   GH_BIN GIT_BIN  executables (tests point these at stubs)
+//   GITHUB_ACTIONS  must be "true" (tests set it; a laptop shell cannot push)
+
+import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+
+export const BOT_MARKER = "Autorevert-By: github-actions[bot]";
+export const BOT_NAME = "github-actions[bot]";
+export const BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
+export const SELFTEST_SUBJECT = "chore: autorevert selftest";
+export const ROTATION_NOTICE = "rotation required: a revert does not un-leak a key";
+export const DEFAULT_DELAYS = "0 20 20 30 30 60 60 60 60 60 90 90 90 90 90 90 120 120";
+export const CI_WORKFLOW = "ci.yml";
+
+const SHA_RE = /^[0-9a-f]{40}$/;
+const REVERT_REF_RE = /^revert\/(?:[0-9a-f]{40}|selftest-[0-9]{1,20})$/;
+const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const FORBIDDEN_GH = new Set(["--admin", "--force", "-f", "--force-with-lease", "--delete-branch"]);
+
+export function assertSha(sha) {
+  if (!SHA_RE.test(sha ?? "")) throw new Error("sha must be 40 lowercase hex characters");
+  return sha;
+}
+
+export function assertRepo(repo) {
+  if (!REPO_RE.test(repo ?? "")) throw new Error("repo must be owner/name");
+  return repo;
+}
+
+export function revertBranch(sha) {
+  return `revert/${assertSha(sha)}`;
+}
+
+export function selftestBranch(runId) {
+  if (!/^[0-9]{1,20}$/.test(String(runId ?? ""))) throw new Error("selftest run id must be numeric");
+  return `revert/selftest-${runId}`;
+}
+
+export function assertRevertRef(ref) {
+  const branch = String(ref ?? "").replace(/^refs\/heads\//, "");
+  if (!REVERT_REF_RE.test(branch)) throw new Error("refusing to push a branch that is not a revert ref");
+  return branch;
+}
+
+export function pushRefspec(branch) {
+  return `HEAD:refs/heads/${assertRevertRef(branch)}`;
+}
+
+export function isBotRevertMessage(message) {
+  const text = String(message ?? "").replace(/\r\n/g, "\n");
+  const subject = text.split("\n", 1)[0] ?? "";
+  if (!/^Revert\b/.test(subject)) return false;
+  return text.split("\n").some((line) => line.trim() === BOT_MARKER);
+}
+
+export function parseDelays(value) {
+  const parts = String(value ?? "").trim().split(/[\s,]+/).filter(Boolean);
+  if (parts.length === 0 || parts.length > 40) throw new Error("delay list must have 1 to 40 entries");
+  return parts.map((part) => {
+    if (!/^\d+$/.test(part)) throw new Error("delay must be whole seconds");
+    const seconds = Number(part);
+    if (seconds > 180) throw new Error("delay exceeds 180 seconds");
+    return seconds;
+  });
+}
+
+export function latestPushRun(payload, sha) {
+  const runs = (payload?.workflow_runs ?? []).filter(
+    (run) => run?.head_sha === sha && run?.event === "push",
+  );
+  runs.sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+  return runs[0] ?? null;
+}
+
+export function secretScanFailed(jobs) {
+  return (jobs ?? []).some((job) => {
+    const name = String(job?.name ?? "");
+    // The workflow id is secret-scan. The checks API reports the display name.
+    if (name !== "secret-scan" && name !== "Secret scan (diff)") return false;
+    return job?.status === "completed" && job?.conclusion === "failure";
+  });
+}
+
+export function interpretGate(run, jobs) {
+  const runUrl = safeGitHubUrl(run?.html_url);
+  const leaked = secretScanFailed(jobs);
+  if (!run) return { state: "missing", runUrl, secretScanFailed: leaked };
+  const gateJobs = (jobs ?? []).filter((job) => job?.name === "CI Gate");
+  if (gateJobs.length === 0) {
+    return { state: run.status === "completed" ? "absent" : "pending", runUrl, secretScanFailed: leaked };
+  }
+  const gate = gateJobs[gateJobs.length - 1];
+  if (gate.status !== "completed") return { state: "pending", runUrl, secretScanFailed: leaked };
+  if (gate.conclusion === "success" || gate.conclusion === "failure") {
+    return { state: gate.conclusion, runUrl, secretScanFailed: leaked };
+  }
+  return { state: gate.conclusion || "unknown", runUrl, secretScanFailed: leaked };
+}
+
+export function decide({ mode, gate, message, openPr }) {
+  if (mode === "selftest") return { action: "selftest", reason: "" };
+  if (mode !== "push") return { action: "refuse", reason: "unsupported mode" };
+  if (gate === "pending" || gate === "missing") {
+    return { action: "wait", reason: "CI Gate has not finished" };
+  }
+  if (gate !== "failure") return { action: "skip", reason: `CI Gate is ${gate}` };
+  if (isBotRevertMessage(message)) return { action: "skip", reason: "failing commit is a bot revert" };
+  if (openPr) return { action: "skip", reason: "open revert pull request exists" };
+  return { action: "revert", reason: "" };
+}
+
+export function hasOpenRevert(prs, branch) {
+  return (prs ?? []).some((pr) => pr?.headRefName === branch);
+}
+
+export function associatedPullNumbers(pulls) {
+  const numbers = [];
+  for (const pull of pulls ?? []) {
+    if (Number.isInteger(pull?.number) && pull.number > 0) numbers.push(pull.number);
+  }
+  return [...new Set(numbers)];
+}
+
+export function revertTitle(sha) {
+  return `Revert ${assertSha(sha)}`;
+}
+
+export function revertBody({ sha, runUrl, secretScanFailed: leaked = false }) {
+  const link = safeGitHubUrl(runUrl);
+  const lines = [
+    `CI Gate failed on \`${assertSha(sha)}\`.`,
+    "",
+    link ? `Failed run: ${link}` : "Failed run: (no run url)",
+    "",
+    "This pull request reverts that commit through the merge queue. Re-land the change as a new fix pull request.",
+  ];
+  if (leaked) lines.push("", ROTATION_NOTICE);
+  lines.push("", BOT_MARKER, "", `This reverts commit ${sha}.`);
+  return lines.join("\n");
+}
+
+export function selftestBody({ runId, runUrl }) {
+  const branch = selftestBranch(runId);
+  const link = safeGitHubUrl(runUrl);
+  return [
+    `Empty-commit proof for \`${branch}\`.`,
+    "",
+    link ? `Dispatching run: ${link}` : "Dispatching run: (no run url)",
+    "",
+    "This does not revert main. It checks that CI Gate attaches to a branch created with the repository token and that auto-merge can enter the queue.",
+  ].join("\n");
+}
+
+export function fixForwardBody({ sha, revertUrl, runUrl }) {
+  const failed = safeGitHubUrl(runUrl);
+  const revert = safeGitHubUrl(revertUrl);
+  const lines = [
+    `CI Gate failed on \`${assertSha(sha)}\`${revert ? ` and the commit was reverted in ${revert}` : ""}.`,
+    "",
+  ];
+  if (failed) lines.push(`Failed run: ${failed}`, "");
+  lines.push("Re-land the change as a new fix pull request.");
+  return lines.join("\n");
+}
+
+export function pullNumberFromUrl(url, repo) {
+  const match = String(url ?? "").trim().match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/);
+  if (!match || match[1] !== assertRepo(repo)) throw new Error("unexpected pull request url");
+  return Number(match[2]);
+}
+
+export function headFilter(repo, branch) {
+  const owner = assertRepo(repo).split("/")[0];
+  return `${owner}:${assertRevertRef(branch)}`;
+}
+
+export function parentCount(revListLine) {
+  const parts = String(revListLine ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0 || !SHA_RE.test(parts[0])) throw new Error("could not read the commit parents");
+  return parts.length - 1;
+}
+
+export function redact(text, secret) {
+  let out = String(text ?? "");
+  if (secret) out = out.split(secret).join("***");
+  return out
+    .replace(/ghs_[A-Za-z0-9_]+/g, "ghs_***")
+    .replace(/github_pat_[A-Za-z0-9_]+/g, "github_pat_***")
+    .replace(/x-access-token:[^@\s]+/gi, "x-access-token:***")
+    .replace(/bearer\s+\S+/gi, "bearer ***");
+}
+
+export function safeGitHubUrl(value) {
+  const url = String(value ?? "").trim();
+  if (!url) return "";
+  if (!/^https:\/\/github\.com\/[A-Za-z0-9_./=-]+$/.test(url)) return "";
+  return url;
+}
+
+function assertSafeGh(args) {
+  for (const arg of args) {
+    if (FORBIDDEN_GH.has(arg)) throw new Error("refusing a forbidden gh flag");
+  }
+}
+
+export function ghCommandList({ repo, branch, title, body, number }) {
+  if (!Number.isInteger(number) || number < 1) throw new Error("pull number must be positive");
+  const safeRepo = assertRepo(repo);
+  const safeBranch = assertRevertRef(branch);
+  const create = ["pr", "create", "--repo", safeRepo, "--base", "main", "--head", safeBranch, "--title", title, "--body", body];
+  const dispatch = ["workflow", "run", CI_WORKFLOW, "--repo", safeRepo, "--ref", safeBranch];
+  const merge = [
+    "pr", "merge", String(number),
+    "--repo", safeRepo,
+    "--auto",
+    "--squash",
+    "--subject", title,
+    "--body", body,
+  ];
+  for (const command of [create, dispatch, merge]) assertSafeGh(command);
+  return { create, dispatch, merge };
+}
+
+function spawn(bin, args, cwd, token) {
+  const script = /\.[cm]?js$/.test(bin);
+  const result = script
+    ? spawnSync(process.execPath, [bin, ...args], { encoding: "utf8", cwd })
+    : spawnSync(bin, args, { encoding: "utf8", cwd });
+  if (result.error) throw new Error(redact(result.error.message, token));
+  return result;
+}
+
+function must(result, what, token) {
+  if (result.status !== 0) {
+    const detail = redact((result.stderr || result.stdout || "").trim(), token);
+    throw new Error(`${what} failed${detail ? `: ${detail}` : ""}`);
+  }
+  return result;
+}
+
+function gh(cfg, args) {
+  assertSafeGh(args);
+  return spawn(cfg.ghBin, args, cfg.cwd, cfg.token);
+}
+
+function git(cfg, args) {
+  return spawn(cfg.gitBin, ["-c", "commit.gpgsign=false", ...args], cfg.cwd, cfg.token);
+}
+
+function ghJson(cfg, args) {
+  const result = must(gh(cfg, args), `gh ${args.slice(0, 2).join(" ")}`, cfg.token);
+  const text = (result.stdout || "").trim();
+  if (!text) return null;
+  return JSON.parse(text);
+}
+
+function gitText(cfg, args) {
+  return must(git(cfg, args), `git ${args[0]}`, cfg.token).stdout.trim();
+}
+
+function sleepSync(seconds) {
+  if (seconds <= 0) return;
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
+  } catch {
+    spawnSync("sleep", [String(seconds)]);
+  }
+}
+
+function configureIdentity(cfg) {
+  must(git(cfg, ["config", "user.name", BOT_NAME]), "git config user.name", cfg.token);
+  must(git(cfg, ["config", "user.email", BOT_EMAIL]), "git config user.email", cfg.token);
+}
+
+function requireSingleParent(cfg, sha) {
+  const line = gitText(cfg, ["rev-list", "--parents", "-n", "1", sha]);
+  const count = parentCount(line);
+  if (count !== 1) throw new Error(`refusing to revert a commit with ${count} parents`);
+}
+
+function requireHead(cfg, branch) {
+  const head = gitText(cfg, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  if (head !== branch) throw new Error("HEAD is not the revert branch");
+}
+
+function requireAtSha(cfg) {
+  const head = gitText(cfg, ["rev-parse", "HEAD"]);
+  if (head !== cfg.sha) throw new Error("checkout is not the failing commit");
+}
+
+function loadGate(cfg) {
+  const payload = ghJson(cfg, [
+    "api",
+    `repos/${cfg.repo}/actions/workflows/${CI_WORKFLOW}/runs?head_sha=${cfg.sha}&event=push&per_page=20`,
+  ]);
+  const run = latestPushRun(payload, cfg.sha);
+  if (!run) return { state: "missing", runUrl: "" };
+  const jobs = ghJson(cfg, ["api", `repos/${cfg.repo}/actions/runs/${run.id}/jobs?per_page=100`]);
+  return interpretGate(run, jobs?.jobs ?? []);
+}
+
+function loadMessage(cfg) {
+  const commit = ghJson(cfg, ["api", `repos/${cfg.repo}/commits/${cfg.sha}`]);
+  return commit?.commit?.message ?? "";
+}
+
+function loadOpen(cfg, branch) {
+  const prs = ghJson(cfg, [
+    "pr", "list",
+    "--repo", cfg.repo,
+    "--state", "open",
+    "--head", headFilter(cfg.repo, branch),
+    "--json", "number,headRefName",
+  ]);
+  return hasOpenRevert(prs, branch);
+}
+
+function publish(cfg, branch, title, body) {
+  requireHead(cfg, branch);
+  must(gh(cfg, ["auth", "setup-git"]), "gh auth setup-git", cfg.token);
+  must(git(cfg, ["push", "origin", pushRefspec(branch)]), "git push", cfg.token);
+  const created = must(
+    gh(cfg, ["pr", "create", "--repo", cfg.repo, "--base", "main", "--head", branch, "--title", title, "--body", body]),
+    "gh pr create",
+    cfg.token,
+  ).stdout.trim();
+  const number = pullNumberFromUrl(created, cfg.repo);
+  const commands = ghCommandList({ repo: cfg.repo, branch, title, body, number });
+  must(gh(cfg, commands.dispatch), "gh workflow run", cfg.token);
+  must(gh(cfg, commands.merge), "gh pr merge", cfg.token);
+  console.log(`opened ${created} on ${branch} and enabled auto-merge`);
+  return { number, url: created.split("\n").pop() };
+}
+
+function commentOnOriginal(cfg, createdNumber, revertUrl, runUrl) {
+  const pulls = ghJson(cfg, ["api", `repos/${cfg.repo}/commits/${cfg.sha}/pulls`]);
+  const numbers = associatedPullNumbers(Array.isArray(pulls) ? pulls : []).filter((n) => n !== createdNumber);
+  if (numbers.length === 0) {
+    console.log("no linked pull request; the revert pull request asks for a fix pull request");
+    return;
+  }
+  const body = fixForwardBody({ sha: cfg.sha, revertUrl, runUrl });
+  for (const number of numbers) {
+    must(
+      gh(cfg, ["pr", "comment", String(number), "--repo", cfg.repo, "--body", body]),
+      "gh pr comment",
+      cfg.token,
+    );
+    console.log(`commented on #${number}`);
+  }
+}
+
+function performRevert(cfg, runUrl, leaked) {
+  const branch = revertBranch(cfg.sha);
+  const title = revertTitle(cfg.sha);
+  const body = revertBody({ sha: cfg.sha, runUrl, secretScanFailed: leaked });
+  requireAtSha(cfg);
+  requireSingleParent(cfg, cfg.sha);
+  configureIdentity(cfg);
+  must(git(cfg, ["switch", "-c", branch]), "git switch", cfg.token);
+  must(git(cfg, ["revert", "--no-edit", cfg.sha]), "git revert", cfg.token);
+  must(git(cfg, ["commit", "--amend", "--no-edit", "--trailer", BOT_MARKER]), "git commit", cfg.token);
+  const message = gitText(cfg, ["log", "-1", "--format=%B"]);
+  if (!isBotRevertMessage(message)) throw new Error("revert commit is missing the bot marker");
+  const published = publish(cfg, branch, title, body);
+  commentOnOriginal(cfg, published.number, published.url, runUrl);
+  return 0;
+}
+
+function performSelftest(cfg) {
+  const branch = selftestBranch(cfg.runId);
+  const title = SELFTEST_SUBJECT;
+  const body = selftestBody({ runId: cfg.runId, runUrl: cfg.runUrl });
+  configureIdentity(cfg);
+  must(git(cfg, ["switch", "-c", branch]), "git switch", cfg.token);
+  must(git(cfg, ["commit", "--allow-empty", "-m", SELFTEST_SUBJECT]), "git commit", cfg.token);
+  const subject = gitText(cfg, ["log", "-1", "--format=%s"]);
+  if (subject !== SELFTEST_SUBJECT) throw new Error("selftest subject drifted");
+  publish(cfg, branch, title, body);
+  return 0;
+}
+
+function waitForFailure(cfg) {
+  const branch = revertBranch(cfg.sha);
+  let decision = { action: "wait", reason: "CI Gate has not finished" };
+  let runUrl = "";
+  let leaked = false;
+  for (const delay of cfg.delays) {
+    if (delay > 0) sleepSync(delay);
+    const gate = loadGate(cfg);
+    runUrl = gate.runUrl;
+    leaked = gate.secretScanFailed === true;
+    const message = gate.state === "failure" ? loadMessage(cfg) : "";
+    const openPr = gate.state === "failure" ? loadOpen(cfg, branch) : false;
+    decision = decide({ mode: "push", gate: gate.state, message, openPr });
+    console.log(`CI Gate: ${gate.state}${decision.action === "wait" ? "" : ` (${decision.action})`}`);
+    if (decision.action !== "wait") break;
+  }
+  return { decision, runUrl, secretScanFailed: leaked };
+}
+
+export function configFromEnv(env) {
+  const token = env.GH_TOKEN || env.GITHUB_TOKEN || "";
+  if (!token) throw new Error("GH_TOKEN is required");
+  const mode = env.MODE || "push";
+  if (mode !== "push" && mode !== "selftest") throw new Error("MODE must be push or selftest");
+  return {
+    mode,
+    token,
+    repo: assertRepo(env.REPO || env.GITHUB_REPOSITORY || ""),
+    sha: mode === "push" ? assertSha(env.SHA || env.GITHUB_SHA || "") : "",
+    runId: mode === "selftest" ? String(env.RUN_ID || env.GITHUB_RUN_ID || "") : "",
+    runUrl: env.RUN_URL || "",
+    delays: parseDelays(env.AUTOREVERT_DELAYS || DEFAULT_DELAYS),
+    ghBin: env.GH_BIN || "gh",
+    gitBin: env.GIT_BIN || "git",
+    cwd: env.AUTOREVERT_CWD || process.cwd(),
+    actions: env.GITHUB_ACTIONS === "true",
+  };
+}
+
+export function main(argv, env = process.env) {
+  if (argv[0] !== "run") {
+    console.log("usage: node scripts/autorevert.mjs run");
+    return argv.length === 0 ? 0 : 1;
+  }
+  const cfg = configFromEnv(env);
+  if (!cfg.actions) throw new Error("autorevert runs inside GitHub Actions");
+  if (cfg.mode === "selftest") return performSelftest(cfg);
+  const waited = waitForFailure(cfg);
+  if (waited.decision.action === "wait") {
+    console.error("::error::CI Gate did not finish before the wait ended");
+    return 1;
+  }
+  if (waited.decision.action === "skip") {
+    console.log(waited.decision.reason);
+    return 0;
+  }
+  if (waited.decision.action !== "revert") {
+    console.error(`::error::${waited.decision.reason}`);
+    return 1;
+  }
+  return performRevert(cfg, waited.runUrl, waited.secretScanFailed);
+}
+
+const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (invoked) {
+  try {
+    process.exit(main(process.argv.slice(2)));
+  } catch (error) {
+    const secret = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "";
+    const message = redact(error instanceof Error ? error.message : String(error), secret);
+    console.error(`::error::${message}`);
+    process.exit(1);
+  }
+}

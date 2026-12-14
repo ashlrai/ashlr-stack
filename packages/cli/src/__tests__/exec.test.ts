@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 
@@ -98,7 +98,7 @@ function runExec(args: string[], cwd: string) {
       ...process.env,
       NO_COLOR: "1",
       STACK_NO_TELEMETRY: "1",
-      PATH: `${fakePhantomDir()}:${process.env.PATH ?? ""}`,
+      PATH: `${fakePhantomDir()}${delimiter}${process.env.PATH ?? ""}`,
     },
   });
   return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", code: r.status ?? 0 };
@@ -166,7 +166,7 @@ unixDescribe("stack exec exit status", () => {
         ...process.env,
         NO_COLOR: "1",
         STACK_NO_TELEMETRY: "1",
-        PATH: `${fakePhantomDir()}:${process.env.PATH ?? ""}`,
+        PATH: `${fakePhantomDir()}${delimiter}${process.env.PATH ?? ""}`,
       },
     });
     const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) =>
@@ -245,7 +245,7 @@ sys.exit(os.waitstatus_to_exitcode(status))
               ...process.env,
               NO_COLOR: "1",
               STACK_NO_TELEMETRY: "1",
-              PATH: `${fakePhantomDir()}:${process.env.PATH ?? ""}`,
+              PATH: `${fakePhantomDir()}${delimiter}${process.env.PATH ?? ""}`,
             },
           },
         );

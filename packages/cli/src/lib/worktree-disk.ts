@@ -3,8 +3,14 @@ import { lstat, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseWorktreePorcelain } from "./fleet-gc.ts";
 
+type ReadDir = (path: string) => Promise<string[]>;
+
 /** Allocated bytes, without following symlinks. Errors make the total a lower bound. */
-export async function measureWorktree(path: string): Promise<{ bytes: number; complete: boolean }> {
+export async function measureWorktree(
+  path: string,
+  fs: { readdir?: ReadDir } = {},
+): Promise<{ bytes: number; complete: boolean }> {
+  const readDirectory = fs.readdir ?? readdir;
   let bytes = 0;
   let complete = true;
   const pending = [path];
@@ -12,9 +18,10 @@ export async function measureWorktree(path: string): Promise<{ bytes: number; co
     const current = pending.pop() as string;
     try {
       const stat = await lstat(current);
-      bytes += stat.blocks * 512;
+      const blocks = stat.blocks;
+      bytes += typeof blocks === "number" && Number.isFinite(blocks) ? blocks * 512 : stat.size;
       if (stat.isDirectory()) {
-        for (const name of await readdir(current)) pending.push(join(current, name));
+        for (const name of await readDirectory(current)) pending.push(join(current, name));
       }
     } catch {
       complete = false;

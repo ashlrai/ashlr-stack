@@ -16,6 +16,11 @@ on:
   schedule:
     # Daily full suite at 06:00 ET (10:00 UTC).
     - cron: "0 10 * * *"
+  # Kept so a revert branch can receive a CI Gate run on its head commit.
+  # The job name stays "CI Gate" on every event, including this one
+  # (the gate job uses if: always()). This event still runs the full suite,
+  # which is the evidence the release workflow accepts. pull_request and
+  # merge_group are unchanged.
   workflow_dispatch:
 
 permissions:

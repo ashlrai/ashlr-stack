@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 import { wirePhantomForRecipe } from "../ai/phantom-wire.ts";
 import { StackError } from "../errors.ts";
 import {
@@ -68,7 +68,7 @@ describe.skipIf(!enabled)("phantom CLI contract (real binary)", () => {
     for (const k of ["PATH", "HOME", "PHANTOM_VAULT_PASSPHRASE", "RUST_BACKTRACE"]) {
       saved[k] = process.env[k];
     }
-    process.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
+    process.env.PATH = `${bin}${delimiter}${process.env.PATH ?? ""}`;
     process.env.HOME = join(root, "home");
     process.env.PHANTOM_VAULT_PASSPHRASE = "stack-contract-throwaway-passphrase";
     process.env.RUST_BACKTRACE = "0";

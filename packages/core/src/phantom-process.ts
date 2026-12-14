@@ -6,10 +6,20 @@ import {
   openSync,
   readSync,
   readdirSync,
+  realpathSync,
   statSync,
 } from "node:fs";
 import * as nodePath from "node:path";
 import { PhantomNotInstalledError, StackError } from "./errors.ts";
+
+/** OS spelling of a directory, so Git bash and Node name the same cwd. */
+export function nativeCwd(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+}
 
 function fileStartsWithShebang(file: string): boolean {
   let fd: number | undefined;
@@ -97,7 +107,10 @@ export function phantomBinaryNames(
     const suffix = ext.startsWith(".") ? ext : `.${ext}`;
     names.push(`phantom${suffix}`);
   }
-  return names.length > 0 ? names : ["phantom.exe"];
+  if (names.length === 0) names.push("phantom.exe");
+  // After PATHEXT. Git bash can run an extensionless shebang when no shim exists.
+  if (!names.some((name) => name.toLowerCase() === "phantom")) names.push("phantom");
+  return names;
 }
 
 /** `.cmd` and `.bat` shims do not start with CreateProcess. They need a shell. */
@@ -159,8 +172,18 @@ function existingPhantom(candidate: string, platform: NodeJS.Platform): string |
 }
 
 function windowsGitBash(): string | undefined {
-  if (!existsSync("C:\\Program Files\\Git\\bin\\bash.exe")) return undefined;
-  return "C:\\Program Files\\Git\\bin\\bash.exe";
+  const roots = [
+    process.env.ProgramFiles,
+    process.env["ProgramFiles(x86)"],
+    "C:\\Program Files",
+    "C:\\Program Files (x86)",
+  ];
+  for (const root of roots) {
+    if (!root) continue;
+    const candidate = nodePath.win32.join(root, "Git", "bin", "bash.exe");
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
 }
 
 const BAT_UNQUOTED = new Set("#$*+-./:?@_\\".split(""));

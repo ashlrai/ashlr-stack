@@ -29,8 +29,13 @@ export function writeShimmedExecutable(
     chmodSync(binPath, 0o700);
   }
   if (process.platform === "win32") {
-    const bash = gitBash();
-    writeFileSync(join(dir, `${name}.cmd`), `@echo off\r\n"${bash}" "%~dp0${name}" %*\r\n`);
+    const scripted = ext === "sh";
+    const launcher = scripted ? gitBash() : process.execPath;
+    const target = scripted ? name : `${name}.${ext}`;
+    writeFileSync(
+      join(dir, `${name}.cmd`),
+      `@echo off\r\n"${launcher}" "%~dp0${target}" %*\r\nexit /b %ERRORLEVEL%\r\n`,
+    );
   }
   return binPath;
 }
@@ -211,8 +216,9 @@ esac
 `;
   writeShimmedExecutable(dir, "phantom", script);
   if (process.platform === "win32") {
-    // PATHEXT lookup finds phantom.cmd. An extensionless bash script is invisible.
-    writeFileSync(join(dir, "phantom.cmd"), `@echo off\r\n"${gitBash()}" "%~dp0phantom" %*\r\n`);
+    // Drop the .cmd so lookup reaches the extensionless script and Git bash is
+    // the direct child. A cmd.exe wrapper hides kill -TERM as exit 0.
+    rmSync(join(dir, "phantom.cmd"), { force: true });
   }
 
   const previousPath = process.env.PATH ?? "";

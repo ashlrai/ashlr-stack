@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
+import { nativeCwd } from "../../../core/src/phantom-process.ts";
 
 const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 const quote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
@@ -64,7 +65,7 @@ describe("CLI Phantom admission with an inert producer", () => {
           ? "echo not-json"
           : opts.list === "wrongshape"
             ? "echo '[\"OPENAI_API_KEY\"]'"
-            : `if [ -f .stack.local.toml ]; then echo ${quote(known)}; else echo '[]'; fi`;
+            : `cwd=$(pwd -W 2>/dev/null || pwd -P); want=$(cd ${quote(nativeCwd(target))} && (pwd -W 2>/dev/null || pwd -P)); if [ "$cwd" = "$want" ]; then echo ${quote(known)}; else echo '[]'; fi`;
     const script = `#!/bin/sh
 printf '%s\\n' "$1" >> ${quote(log)}
 case "$1" in
