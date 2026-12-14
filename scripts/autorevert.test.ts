@@ -11,7 +11,22 @@ import {
   approveRunArgs,
   assertRevertRef,
   associatedPullNumbers,
+  assessParentGate,
+  collectGateHistory,
   decide,
+  decideRevertGuard,
+  findFlagIssue,
+  flagAnnotation,
+  flagBody,
+  flagSummary,
+  flagTitle,
+  gateChainArgs,
+  gateStatesArgs,
+  openIssuesArgs,
+  openRevertPulls,
+  openRevertRefsArgs,
+  planFlag,
+  pushGateState,
   dispatchQueueArgs,
   enqueueArgs,
   fixForwardBody,
@@ -233,7 +248,15 @@ describe("branch names and the loop guard", () => {
       action: "skip",
       reason: "open revert pull request exists",
     });
-    expect(decide({ mode: "push", gate: "failure", message: "feat: break", openPr: false }).action).toBe("revert");
+    const green = { action: "revert" };
+    expect(decide({ mode: "push", gate: "failure", message: "feat: break", openPr: false, guard: green }).action).toBe("revert");
+    expect(decide({ mode: "push", gate: "failure", message: "feat: break", openPr: false })).toMatchObject({
+      action: "skip",
+      reason: "revert guard could not be read",
+    });
+    expect(
+      decide({ mode: "push", gate: "failure", message: "feat: break", openPr: false, guard: { action: "skip", reason: "parent-gate-red" } }),
+    ).toEqual({ action: "skip", reason: "parent-gate-red" });
     expect(decide({ mode: "push", gate: "success", message: "feat: break", openPr: false }).action).toBe("skip");
     expect(decide({ mode: "push", gate: "cancelled", message: "feat: break", openPr: false }).action).toBe("skip");
     expect(decide({ mode: "push", gate: "pending", message: "", openPr: false }).action).toBe("wait");
@@ -326,6 +349,250 @@ describe("branch names and the loop guard", () => {
   });
 });
 
+const PARENT = "d".repeat(40);
+const gsuite = (
+  event: string,
+  conclusion: string | null,
+  status = "COMPLETED",
+  name = "CI Gate",
+  workflow = "CI",
+  resourcePath = "/o/r/actions/workflows/ci.yml",
+) => ({
+  workflowRun: { event, workflow: { name: workflow, resourcePath } },
+  checkRuns: { nodes: [{ name, status, conclusion }] },
+});
+const gnode = (oid: string, parent: string | null, suites: unknown[]) => ({
+  oid,
+  parents: { nodes: parent ? [{ oid: parent }] : [] },
+  checkSuites: { nodes: suites },
+});
+const chainPayload = (nodes: ReturnType<typeof gnode>[]) => ({
+  data: { repository: { object: { history: { nodes: nodes.map((n) => ({ oid: n.oid, parents: n.parents })) } } } },
+});
+const statesPayload = (nodes: ReturnType<typeof gnode>[]) => ({
+  data: { repository: Object.fromEntries(nodes.map((n, i) => [`c${i}`, { oid: n.oid, checkSuites: n.checkSuites }])) },
+});
+// A fake gh read over a commit list, serving the chain query and the batched state query.
+function fakeRead(nodes: ReturnType<typeof gnode>[], calls: string[] = []) {
+  return (args: string[]) => {
+    const query = args.find((arg) => arg.startsWith("query=")) ?? "";
+    calls.push(query);
+    if (query.includes("history(first:")) return JSON.stringify(chainPayload(nodes));
+    const repository: Record<string, unknown> = {};
+    for (const match of query.matchAll(/(c\d+):object\(oid:"([0-9a-f]{40})"\)/g)) {
+      const found = nodes.find((n) => n.oid === match[2]);
+      repository[match[1] ?? ""] = found ? { oid: found.oid, checkSuites: found.checkSuites } : null;
+    }
+    return JSON.stringify({ data: { repository } });
+  };
+}
+const hist = (...rows: [string, string | null, string][]) => rows.map(([sha, parent, state]) => ({ sha, parent, state }));
+const guardRoutes = (nodes: ReturnType<typeof gnode>[], reverts: unknown[] = []) => [
+  { match: "history(first:", responses: [json(chainPayload(nodes))] },
+  { match: "checkSuites(first:50)", responses: [json(statesPayload(nodes.slice(1)))] },
+  { match: "refs/heads/revert/", responses: [json({ data: { repository: { refs: { nodes: reverts } } } })] },
+];
+
+describe("revert guard", () => {
+  test("push gate state reads only the push run of the CI workflow's CI Gate job", () => {
+    const n = (suites: unknown[]) => gnode(SHA, null, suites);
+    expect(pushGateState(n([gsuite("push", "SUCCESS")]))).toBe("success");
+    expect(pushGateState(n([gsuite("merge_group", "SUCCESS")]))).toBe("missing");
+    expect(pushGateState(n([gsuite("workflow_dispatch", "SUCCESS")]))).toBe("missing");
+    expect(pushGateState(n([gsuite("push", "SUCCESS", "COMPLETED", "Other job")]))).toBe("missing");
+    expect(pushGateState(n([gsuite("push", "SUCCESS", "COMPLETED", "CI Gate", "Release")]))).toBe("missing");
+    expect(pushGateState(n([gsuite("push", "SUCCESS", "COMPLETED", "CI Gate", "CI", "/o/r/actions/workflows/other.yml")]))).toBe("missing");
+    expect(pushGateState(n([gsuite("push", "FAILURE")]))).toBe("failure");
+    expect(pushGateState(n([gsuite("push", "TIMED_OUT")]))).toBe("failure");
+    expect(pushGateState(n([gsuite("push", "CANCELLED")]))).toBe("cancelled");
+    expect(pushGateState(n([gsuite("push", "SKIPPED")]))).toBe("cancelled");
+    expect(pushGateState(n([gsuite("push", null, "IN_PROGRESS")]))).toBe("pending");
+    expect(pushGateState(n([gsuite("push", "FAILURE"), gsuite("push", "SUCCESS")]))).toBe("success");
+    expect(pushGateState({})).toBe("missing");
+  });
+
+  test("the parent gate must be a completed push success, each other state skips with its own reason", () => {
+    expect(assessParentGate({ failedSha: SHA, history: hist([SHA, PARENT, "failure"], [PARENT, null, "success"]) })).toEqual({
+      ok: true,
+      lastGreen: PARENT,
+    });
+    for (const [state, reason] of [
+      ["failure", "parent-gate-red"],
+      ["missing", "parent-gate-missing"],
+      ["cancelled", "parent-gate-cancelled"],
+      ["pending", "parent-gate-pending"],
+    ] as const) {
+      const got = assessParentGate({ failedSha: SHA, history: hist([SHA, PARENT, "failure"], [PARENT, "e".repeat(40), state]) });
+      expect([got.ok, got.reason, got.flag]).toEqual([false, reason, undefined]);
+    }
+    expect(assessParentGate({ failedSha: SHA, history: null }).reason).toBe("gate-history-unreadable");
+    expect(assessParentGate({ failedSha: SHA, history: hist([SHA, PARENT, "failure"]) }).reason).toBe("gate-history-unreadable");
+    expect(assessParentGate({ failedSha: SHA, history: hist([SHA, null, "failure"]) }).reason).toBe("no-parent-commit");
+    const red = assessParentGate({
+      failedSha: SHA,
+      history: hist([SHA, PARENT, "failure"], [PARENT, "e".repeat(40), "failure"], ["e".repeat(40), null, "success"]),
+    });
+    expect(red).toEqual({ ok: false, reason: "parent-gate-red", lastGreen: "e".repeat(40) });
+  });
+
+  test("a push run gap between the last green sha and the failure flags the range", () => {
+    const got = assessParentGate({
+      failedSha: SHA,
+      history: hist([SHA, PARENT, "failure"], [PARENT, "e".repeat(40), "missing"], ["e".repeat(40), null, "success"]),
+    });
+    expect(got.reason).toBe("culprit-unclear");
+    expect(got.flag).toEqual({
+      lastGreen: "e".repeat(40),
+      sha: SHA,
+      suspects: [
+        { sha: PARENT, state: "missing" },
+        { sha: SHA, state: "failed-here" },
+      ],
+    });
+  });
+
+  test("the open revert cap counts every revert/ pull request except this commit's own branch", () => {
+    const history = hist([SHA, PARENT, "failure"], [PARENT, null, "success"]);
+    expect(decideRevertGuard({ failedSha: SHA, history, openReverts: [] })).toEqual({ action: "revert", lastGreen: PARENT });
+    expect(decideRevertGuard({ failedSha: SHA, history, openReverts: [{ number: 9, headRefName: `revert/${"f".repeat(40)}` }] })).toEqual({
+      action: "skip",
+      reason: "revert-pr-open",
+      openNumbers: [9],
+    });
+    expect(decideRevertGuard({ failedSha: SHA, history, openReverts: [{ number: 9, headRefName: "revert/selftest-5" }] }).reason).toBe("revert-pr-open");
+    expect(decideRevertGuard({ failedSha: SHA, history, openReverts: [{ number: 9, headRefName: revertBranch(SHA) }] }).action).toBe("revert");
+    expect(decideRevertGuard({ failedSha: SHA, history, openReverts: null as never }).reason).toBe("open-reverts-unreadable");
+    expect(decideRevertGuard({ failedSha: SHA, history: null as never, openReverts: [] }).reason).toBe("gate-history-unreadable");
+  });
+
+  test("a culprit with no push run and four red commits after it gives 0 reverts and 1 flag", () => {
+    const [g, c, d1, d2, d3, d4] = ["1", "2", "3", "4", "5", "6"].map((ch) => ch.repeat(40)) as [string, string, string, string, string, string];
+    const nodes = [
+      gnode(d4, d3, [gsuite("merge_group", "SUCCESS"), gsuite("push", "FAILURE")]),
+      gnode(d3, d2, [gsuite("merge_group", "SUCCESS"), gsuite("push", "FAILURE")]),
+      gnode(d2, d1, [gsuite("merge_group", "SUCCESS"), gsuite("push", "FAILURE")]),
+      gnode(d1, c, [gsuite("merge_group", "SUCCESS"), gsuite("push", "FAILURE")]),
+      gnode(c, g, [gsuite("merge_group", "SUCCESS")]),
+      gnode(g, "0".repeat(40), [gsuite("merge_group", "SUCCESS"), gsuite("push", "SUCCESS")]),
+    ];
+    const read = fakeRead(nodes);
+    let reverts = 0;
+    let opened = 0;
+    const issues: { number: number; title: string }[] = [];
+    for (const failedSha of [d1, d2, d3, d4]) {
+      const history = collectGateHistory({ repo: "o/r", failedSha, read });
+      const guard = decideRevertGuard({ failedSha, history, openReverts: [] });
+      const decision = decide({ mode: "push", gate: "failure", message: "feat: x", openPr: false, guard });
+      if (decision.action === "revert") reverts += 1;
+      expect(decision).toMatchObject({ action: "skip", reason: "culprit-unclear" });
+      const outcome = planFlag(decision.flag, issues, "https://github.com/o/r/actions/runs/1");
+      if (outcome.action === "open") {
+        opened += 1;
+        issues.push({ number: 100 + opened, title: outcome.title });
+      } else {
+        expect(outcome.number).toBe(101);
+      }
+    }
+    expect(reverts).toBe(0);
+    expect(opened).toBe(1);
+    expect(issues[0]?.title).toBe(`auto-revert: main red, culprit unclear (${g.slice(0, 12)}..${d1.slice(0, 12)})`);
+    const flag = decideRevertGuard({ failedSha: d4, history: collectGateHistory({ repo: "o/r", failedSha: d4, read }), openReverts: [] }).flag;
+    expect(flag.suspects.map((row: { sha: string }) => row.sha)).toEqual([d3, d2, d1, c, d4]);
+    expect(flagAnnotation(flag)).toBe(
+      `::error::auto-revert skipped, culprit unclear: last green push CI Gate is ${g}, suspect range ${g.slice(0, 12)}..${d4.slice(0, 12)} (5 commits)`,
+    );
+  });
+
+  test("gate history reads the parent first and stops at the first green push gate", () => {
+    const [a, b2, c, d] = ["1", "2", "3", "4"].map((ch) => ch.repeat(40)) as [string, string, string, string];
+    const nodes = [
+      gnode(a, b2, [gsuite("push", "FAILURE")]),
+      gnode(b2, c, [gsuite("push", "SUCCESS")]),
+      gnode(c, d, [gsuite("push", "SUCCESS")]),
+      gnode(d, null, [gsuite("push", "SUCCESS")]),
+    ];
+    const calls: string[] = [];
+    const rows = collectGateHistory({ repo: "o/r", failedSha: a, read: fakeRead(nodes, calls) });
+    expect(rows?.map((row) => row.sha)).toEqual([a, b2]);
+    expect(calls.length).toBe(2);
+    expect(collectGateHistory({ repo: "o/r", failedSha: "9".repeat(40), read: fakeRead(nodes) })).toBeNull();
+    expect(collectGateHistory({ repo: "o/r", failedSha: a, read: () => '{"data":{"repository":{"object":null}}}' })).toBeNull();
+  });
+
+  test("gate history walks past a batch of five and ends at the window end without a green", () => {
+    const ids = Array.from({ length: 9 }, (_, i) => (i + 1).toString(16).repeat(40));
+    const nodes = ids.map((id, i) => gnode(id, ids[i + 1] ?? null, [gsuite("push", "FAILURE")]));
+    const calls: string[] = [];
+    const rows = collectGateHistory({ repo: "o/r", failedSha: ids[0] ?? "", read: fakeRead(nodes, calls) });
+    expect(rows?.length).toBe(9);
+    expect(calls.length).toBe(3);
+    const got = decideRevertGuard({ failedSha: ids[0] ?? "", history: rows as never, openReverts: [] });
+    expect([got.action, got.reason, got.flag]).toEqual(["skip", "parent-gate-red", undefined]);
+  });
+
+  test("flag issue text names the last green sha and the suspects, and dedupes on the last green sha", () => {
+    const flag = {
+      lastGreen: "1".repeat(40),
+      sha: SHA,
+      suspects: [
+        { sha: PARENT, state: "missing" },
+        { sha: SHA, state: "failed-here" },
+      ],
+    };
+    expect(flagTitle(flag)).toBe("auto-revert: main red, culprit unclear (111111111111..aaaaaaaaaaaa)");
+    const body = flagBody(flag, "https://github.com/o/r/actions/runs/1");
+    expect(body).toContain(`Last green push CI Gate: ${"1".repeat(40)}`);
+    expect(body).toContain(`- ${PARENT} push CI Gate: missing`);
+    expect(body).toContain(`- ${SHA} failed in this run`);
+    expect(flagSummary(flag, { action: "exists", number: 7 })).toContain("issue #7 already open");
+    expect(flagSummary(flag, { action: "open" })).toContain("issue opened");
+    for (const text of [body, flagSummary(flag, { action: "open" }), flagAnnotation(flag), flagTitle(flag)]) {
+      expect(text.includes("\u2014")).toBe(false);
+    }
+    expect(findFlagIssue([{ number: 5, title: "other" }], flag)).toBeNull();
+    expect(findFlagIssue([{ number: 9, title: flagTitle({ ...flag, sha: "9".repeat(40) }) }, { number: 6, title: flagTitle(flag) }], flag)?.number).toBe(6);
+    expect(findFlagIssue([{ number: 9, title: flagTitle({ lastGreen: "2".repeat(40), sha: SHA }) }], flag)).toBeNull();
+    expect(planFlag(flag, [{ number: 4, title: flagTitle(flag) }], "").action).toBe("exists");
+    expect(planFlag(flag, [], "").action).toBe("open");
+  });
+
+  test("guard queries are GraphQL with a bounded window and the revert refs prefix", () => {
+    const chain = gateChainArgs("o/r", SHA);
+    expect(chain.slice(0, 3)).toEqual(["api", "graphql", "--raw-field"]);
+    expect(chain).toContain(`sha=${SHA}`);
+    expect(chain).toContain("n=26");
+    expect(() => gateChainArgs("o/r", "nothex")).toThrow();
+    const states = gateStatesArgs("o/r", [SHA, PARENT]);
+    expect(states[3]).toContain(`c0:object(oid:"${SHA}")`);
+    expect(states[3]).toContain(`c1:object(oid:"${PARENT}")`);
+    expect(states[3]).toContain('filterBy:{checkName:"CI Gate"}');
+    expect(() => gateStatesArgs("o/r", [])).toThrow();
+    expect(() => gateStatesArgs("o/r", Array(6).fill(SHA))).toThrow();
+    expect(() => gateStatesArgs("o/r", ['x" ) { id }'])).toThrow();
+    expect(openRevertRefsArgs("o/r")[3]).toContain('refPrefix:"refs/heads/revert/"');
+    expect(openRevertRefsArgs("o/r")).not.toContain("after=abc");
+    expect(openRevertRefsArgs("o/r", "abc")).toContain("after=abc");
+    expect(openIssuesArgs("o/r")[3]).toContain("issues(states:OPEN");
+    for (const args of [chain, states, openRevertRefsArgs("o/r"), openIssuesArgs("o/r")]) {
+      expect(args.some((arg) => arg.startsWith("/") || arg.includes("repos/"))).toBe(false);
+    }
+  });
+
+  test("open revert pull requests come from the revert refs pages and ignore other branches", () => {
+    const page = (nodes: unknown[]) => ({ data: { repository: { refs: { nodes } } } });
+    expect(
+      openRevertPulls([
+        page([
+          { name: SHA, associatedPullRequests: { nodes: [{ number: 12, headRefName: `revert/${SHA}` }] } },
+          { name: "e", associatedPullRequests: { nodes: [] } },
+        ]),
+        page([{ name: "x", associatedPullRequests: { nodes: [{ number: 13, headRefName: "feature/x" }] } }]),
+      ]),
+    ).toEqual([{ number: 12, headRefName: `revert/${SHA}` }]);
+    expect(openRevertPulls([null, {}])).toEqual([]);
+  });
+});
+
 describe("workflow file", () => {
   const yml = readFileSync(join(ROOT, ".github/workflows/autorevert.yml"), "utf8");
   const script = readFileSync(SCRIPT, "utf8");
@@ -348,7 +615,7 @@ describe("workflow file", () => {
     expect(top).not.toMatch(/contents: write|pull-requests:|actions: write/);
     const job = yml.split(/^jobs:\n/m)[1] ?? "";
     expect(job).toContain("github.event.inputs.selftest == 'true' && github.ref == 'refs/heads/main'");
-    expect(job).toMatch(/contents: write\n {6}pull-requests: write\n {6}actions: write\n/);
+    expect(job).toMatch(/contents: write\n {6}pull-requests: write\n {6}actions: write\n {6}issues: write\n/);
     expect(job).toContain("timeout-minutes: 75");
     // The only dispatch is ci.yml on this pull request's merge queue ref, which
     // closes the merge_group trigger gap for GITHUB_TOKEN-enqueued entries.
@@ -399,6 +666,80 @@ describe("autorevert run", () => {
     }
   }, T);
 
+  test("a red parent, an open revert pull request elsewhere, or an unreadable guard do not push", () => {
+    const parentRed = [gnode(SHA, PARENT, []), gnode(PARENT, "e".repeat(40), [gsuite("push", "FAILURE")]), gnode("e".repeat(40), null, [gsuite("push", "SUCCESS")])];
+    const green = [gnode(SHA, PARENT, []), gnode(PARENT, null, [gsuite("push", "SUCCESS")])];
+    const base = [
+      { match: "workflows/ci.yml/runs", responses: [runPayload(SHA)] },
+      { match: "/jobs?", responses: [jobs("failure")] },
+      { match: "/commits/", responses: [json({ commit: { message: "feat: break\n" } })] },
+      { match: "pr list", responses: [json([])] },
+    ];
+    const cases: [string, ReturnType<typeof guardRoutes>, string][] = [
+      ["parent-gate-red", guardRoutes(parentRed), "parent-gate-red"],
+      [
+        "revert-pr-open",
+        guardRoutes(green, [{ name: "x", associatedPullRequests: { nodes: [{ number: 5, headRefName: `revert/${"f".repeat(40)}` }] } }]),
+        "revert-pr-open",
+      ],
+      ["unreadable", [], "revert guard could not be read"],
+    ];
+    for (const [label, guard, reason] of cases) {
+      const repo = gitRepo();
+      const summary = join(mkdtempSync(join(tmpdir(), "autorevert-sum-")), "summary.md");
+      writeFileSync(summary, "");
+      const fx = fixture([...guard, ...base]);
+      const result = runCli(fx, repo, { MODE: "push", SHA, GITHUB_STEP_SUMMARY: summary });
+      expect(result.status, label + result.stderr + result.stdout).toBe(0);
+      expect(result.stdout, label).toContain(reason);
+      expect(readFileSync(summary, "utf8"), label).toContain("Auto-revert skipped");
+      expect(lines(fx.gitLog).some((line) => line.includes(" push ")), label).toBe(false);
+      expect(lines(fx.ghLog).join("\n"), label).not.toContain("issue create");
+      expect(result.stdout + result.stderr).not.toContain("test-token");
+    }
+  }, T);
+
+  test("a culprit with no push run is flagged once: annotation, summary, one issue, no push", () => {
+    const g = "1".repeat(40);
+    const nodes = [gnode(SHA, PARENT, []), gnode(PARENT, g, [gsuite("merge_group", "SUCCESS")]), gnode(g, null, [gsuite("push", "SUCCESS")])];
+    const title = flagTitle({ lastGreen: g, sha: SHA });
+    const run = (issueResponses: { status?: number; stdout?: string }[]) => {
+      const repo = gitRepo();
+      const summary = join(mkdtempSync(join(tmpdir(), "autorevert-sum-")), "summary.md");
+      writeFileSync(summary, "");
+      const fx = fixture([
+        ...guardRoutes(nodes),
+        { match: "issues(states", responses: issueResponses },
+        { match: "issue create", responses: [{ status: 0, stdout: "https://github.com/o/r/issues/31\n" }] },
+        { match: "workflows/ci.yml/runs", responses: [runPayload(SHA)] },
+        { match: "/jobs?", responses: [jobs("failure")] },
+        { match: "/commits/", responses: [json({ commit: { message: "feat: break\n" } })] },
+        { match: "pr list", responses: [json([])] },
+      ]);
+      const result = runCli(fx, repo, { MODE: "push", SHA, RUN_URL: "https://github.com/o/r/actions/runs/77", GITHUB_STEP_SUMMARY: summary });
+      return { result, fx, summary: readFileSync(summary, "utf8") };
+    };
+    const issues = (rows: { number: number; title: string }[]) => json({ data: { repository: { issues: { nodes: rows } } } });
+    const first = run([issues([]), issues([{ number: 31, title }])]);
+    expect(first.result.status, first.result.stderr + first.result.stdout).toBe(0);
+    expect(first.result.stdout).toContain(`::error::auto-revert skipped, culprit unclear: last green push CI Gate is ${g}`);
+    expect(first.result.stdout).toContain("opened https://github.com/o/r/issues/31");
+    expect(lines(first.fx.ghLog).filter((line) => line.startsWith("issue create")).length).toBe(1);
+    expect(lines(first.fx.ghLog).join("\n")).toContain(title);
+    expect(lines(first.fx.ghLog).join("\n")).not.toContain("issue close");
+    expect(lines(first.fx.gitLog).some((line) => line.includes(" push "))).toBe(false);
+    expect(first.summary).toContain("Auto-revert skipped: culprit unclear");
+    expect(first.summary).toContain(g);
+    expect(first.summary).toContain("issue opened");
+    expect(first.result.stdout + first.result.stderr).not.toContain("test-token");
+    const again = run([issues([{ number: 31, title }])]);
+    expect(again.result.status).toBe(0);
+    expect(lines(again.fx.ghLog).some((line) => line.startsWith("issue create"))).toBe(false);
+    expect(again.summary).toContain("issue #31 already open");
+    const race = run([issues([]), issues([{ number: 30, title }, { number: 31, title }])]);
+    expect(lines(race.fx.ghLog).join("\n")).toContain("issue close 31");
+  }, T);
+
   test("a missing CI Gate fails closed without pushing", () => {
     const repo = gitRepo();
     const fx = fixture([{ match: "workflows/ci.yml/runs", responses: [json({ workflow_runs: [] })] }]);
@@ -413,6 +754,7 @@ describe("autorevert run", () => {
     const repo = gitRepo();
     const branch = `revert/${repo.sha}`;
     const fx = fixture([
+      ...guardRoutes([gnode(repo.sha, PARENT, []), gnode(PARENT, null, [gsuite("push", "SUCCESS")])]),
       { match: "/pulls", responses: [json([{ number: 7 }])] },
       { match: "/commits/", responses: [json({ commit: { message: "feat: break\n" } })] },
       { match: "workflows/ci.yml/runs", responses: [runPayload(repo.sha)] },

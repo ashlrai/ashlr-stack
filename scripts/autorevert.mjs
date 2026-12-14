@@ -10,6 +10,10 @@
 // response. Runs started by workflow_dispatch do not count toward a pull
 // request, so none is started.
 //
+// Culprit guard: only a commit whose first parent has a completed green push
+// CI Gate run is reverted, and only one revert/ pull request is open at a time.
+// A gap in the push runs flags the range in an issue instead of guessing.
+//
 // A selftest mode does the same steps with an empty commit on
 // revert/selftest-<run_id> and does not revert main.
 //
@@ -31,6 +35,7 @@
 //   GITHUB_ACTIONS  must be "true" (tests set it; a laptop shell cannot push)
 
 import { spawnSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export const BOT_MARKER = "Autorevert-By: github-actions[bot]";
@@ -126,7 +131,7 @@ export function interpretGate(run, jobs) {
   return { state: gate.conclusion || "unknown", runUrl, secretScanFailed: leaked };
 }
 
-export function decide({ mode, gate, message, openPr }) {
+export function decide({ mode, gate, message, openPr, guard }) {
   if (mode === "selftest") return { action: "selftest", reason: "" };
   if (mode !== "push") return { action: "refuse", reason: "unsupported mode" };
   if (gate === "pending" || gate === "missing") {
@@ -135,6 +140,9 @@ export function decide({ mode, gate, message, openPr }) {
   if (gate !== "failure") return { action: "skip", reason: `CI Gate is ${gate}` };
   if (isBotRevertMessage(message)) return { action: "skip", reason: "failing commit is a bot revert" };
   if (openPr) return { action: "skip", reason: "open revert pull request exists" };
+  // The guard result of decideRevertGuard. Without it the failing commit is not proven to be the culprit.
+  if (!guard) return { action: "skip", reason: "revert guard could not be read" };
+  if (guard.action !== "revert") return { action: "skip", reason: guard.reason, ...(guard.flag ? { flag: guard.flag } : {}) };
   return { action: "revert", reason: "" };
 }
 
@@ -343,6 +351,252 @@ export function ghCommandList({ repo, branch, title, body, number }) {
   return { create, merge };
 }
 
+// ---- Revert guard -----------------------------------------------------------
+// A revert is only safe when the failing commit itself turned main from green to
+// red. That is proven from the first parent's own push run: its CI Gate job
+// (workflow CI, event push, not the merge_group run that shares the sha) must be
+// a completed success. Anything else, red, missing, cancelled or pending, skips.
+// When a commit between the last green push run and the failing one has no
+// completed push run, the culprit is unclear: skip and flag instead of guessing.
+
+export const GATE_JOB = "CI Gate";
+export const GATE_WORKFLOW = "CI";
+export const GUARD_WINDOW = 25;
+export const GATE_BATCH = 5;
+export const FLAG_TITLE = "auto-revert: main red, culprit unclear";
+
+const CHAIN_QUERY =
+  "query($owner:String!,$name:String!,$sha:GitObjectID!,$n:Int!){repository(owner:$owner,name:$name){object(oid:$sha){... on Commit{history(first:$n){nodes{oid parents(first:2){nodes{oid}}}}}}}}";
+const GATE_FIELDS = `oid checkSuites(first:50){nodes{workflowRun{event workflow{name resourcePath}} checkRuns(first:3,filterBy:{checkName:"${GATE_JOB}"}){nodes{name status conclusion}}}}`;
+const REVERT_REFS_QUERY =
+  'query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){refs(refPrefix:"refs/heads/revert/",first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{name associatedPullRequests(first:5,states:OPEN){nodes{number headRefName}}}}}}';
+const OPEN_ISSUES_QUERY =
+  "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){issues(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number title}}}}";
+
+export function gateChainArgs(repo, sha) {
+  assertSha(sha);
+  const [owner, name] = assertRepo(repo).split("/");
+  return ["api", "graphql", "--raw-field", `query=${CHAIN_QUERY}`, "--raw-field", `owner=${owner}`, "--raw-field", `name=${name}`, "--raw-field", `sha=${sha}`, "--field", `n=${GUARD_WINDOW + 1}`];
+}
+
+export function gateStatesArgs(repo, shas) {
+  const [owner, name] = assertRepo(repo).split("/");
+  if (!Array.isArray(shas) || shas.length < 1 || shas.length > GATE_BATCH) {
+    throw new Error(`gate state batch must hold 1 to ${GATE_BATCH} shas`);
+  }
+  const fields = shas.map((sha, i) => `c${i}:object(oid:"${assertSha(sha)}"){... on Commit{${GATE_FIELDS}}}`).join(" ");
+  return [
+    "api", "graphql", "--raw-field",
+    `query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${fields}}}`,
+    "--raw-field", `owner=${owner}`, "--raw-field", `name=${name}`,
+  ];
+}
+
+export function openRevertRefsArgs(repo, after = null) {
+  const [owner, name] = assertRepo(repo).split("/");
+  const args = ["api", "graphql", "--raw-field", `query=${REVERT_REFS_QUERY}`, "--raw-field", `owner=${owner}`, "--raw-field", `name=${name}`];
+  if (after) args.push("--raw-field", `after=${after}`);
+  return args;
+}
+
+export function openIssuesArgs(repo) {
+  const [owner, name] = assertRepo(repo).split("/");
+  return ["api", "graphql", "--raw-field", `query=${OPEN_ISSUES_QUERY}`, "--raw-field", `owner=${owner}`, "--raw-field", `name=${name}`];
+}
+
+/**
+ * State of one commit's own push run of the CI Gate job: success, failure,
+ * pending, cancelled (skipped and neutral too) or missing (no push run at all).
+ * checkSuites carry the event, so the merge_group and dispatch runs on the same
+ * sha never count.
+ */
+export function pushGateState(commit) {
+  const runs = [];
+  for (const suite of commit?.checkSuites?.nodes ?? []) {
+    const run = suite?.workflowRun;
+    if (run?.event !== "push" || run?.workflow?.name !== GATE_WORKFLOW) continue;
+    if (!String(run?.workflow?.resourcePath ?? "").endsWith(`/${CI_WORKFLOW}`)) continue;
+    for (const check of suite?.checkRuns?.nodes ?? []) if (check?.name === GATE_JOB) runs.push(check);
+  }
+  if (runs.length === 0) return "missing";
+  const done = runs.filter((check) => check.status === "COMPLETED");
+  if (done.some((check) => check.conclusion === "SUCCESS")) return "success";
+  if (done.length < runs.length) return "pending";
+  if (done.some((check) => ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"].includes(check.conclusion))) return "failure";
+  return "cancelled";
+}
+
+/** First-parent chain, newest first: [{ sha, parent }], or null when unreadable. */
+export function parseGateChain(payload) {
+  const nodes = payload?.data?.repository?.object?.history?.nodes;
+  if (!Array.isArray(nodes)) return null;
+  return nodes
+    .filter((node) => SHA_RE.test(node?.oid ?? ""))
+    .map((node) => ({ sha: node.oid, parent: node.parents?.nodes?.[0]?.oid ?? null }));
+}
+
+/** Map of sha to push gate state from a gateStatesArgs payload. */
+export function parseGateStates(payload) {
+  const repository = payload?.data?.repository;
+  const states = new Map();
+  for (const commit of repository && typeof repository === "object" ? Object.values(repository) : []) {
+    if (SHA_RE.test(commit?.oid ?? "")) states.set(commit.oid, pushGateState(commit));
+  }
+  return states;
+}
+
+/**
+ * Rows for assessParentGate, newest first: the failing commit, then its first
+ * parents until the first green push gate or the end of the window. The failing
+ * commit's own state is not read. Null when any read is unusable. read(args)
+ * returns the gh stdout.
+ */
+export function collectGateHistory({ repo, failedSha, read }) {
+  const chain = parseGateChain(JSON.parse(read(gateChainArgs(repo, failedSha))));
+  const parentOf = new Map((chain ?? []).map((commit) => [commit.sha, commit.parent]));
+  if (!parentOf.has(failedSha)) return null;
+  const rows = [{ sha: failedSha, parent: parentOf.get(failedSha), state: "failure" }];
+  let next = parentOf.get(failedSha);
+  while (next && parentOf.has(next)) {
+    const shas = [];
+    for (let sha = next; sha && parentOf.has(sha) && shas.length < GATE_BATCH; sha = parentOf.get(sha)) shas.push(sha);
+    const states = parseGateStates(JSON.parse(read(gateStatesArgs(repo, shas))));
+    for (const sha of shas) {
+      const state = states.get(sha);
+      if (!state) return null;
+      rows.push({ sha, parent: parentOf.get(sha), state });
+      if (state === "success") return rows;
+    }
+    next = parentOf.get(shas.at(-1));
+  }
+  return rows;
+}
+
+/**
+ * Walk the first-parent chain from the failing commit back to the last commit
+ * whose push gate completed green. The failing commit may be reverted only when
+ * that commit is its immediate parent. A missing or cancelled push run between
+ * them makes the culprit unclear: skip with a flag.
+ */
+export function assessParentGate({ failedSha, history }) {
+  assertSha(failedSha);
+  if (!Array.isArray(history)) return { ok: false, reason: "gate-history-unreadable" };
+  const bySha = new Map(history.map((commit) => [commit.sha, commit]));
+  const failed = bySha.get(failedSha);
+  if (!failed) return { ok: false, reason: "gate-history-unreadable" };
+  if (!failed.parent) return { ok: false, reason: "no-parent-commit" };
+  const chain = [];
+  let lastGreen = null;
+  for (let sha = failed.parent; sha; ) {
+    const commit = bySha.get(sha);
+    if (!commit) break;
+    chain.push(commit);
+    if (commit.state === "success") {
+      lastGreen = commit.sha;
+      break;
+    }
+    sha = commit.parent;
+  }
+  const parent = chain[0];
+  if (!parent) return { ok: false, reason: "gate-history-unreadable" };
+  if (parent.state === "success") return { ok: true, lastGreen: parent.sha };
+  const suspects = (lastGreen ? chain.slice(0, -1) : chain).map(({ sha, state }) => ({ sha, state }));
+  suspects.push({ sha: failedSha, state: "failed-here" });
+  const unclear = suspects.some((commit) => commit.state === "missing" || commit.state === "cancelled");
+  if (unclear && lastGreen) {
+    return { ok: false, reason: "culprit-unclear", flag: { lastGreen, sha: failedSha, suspects } };
+  }
+  const label = { failure: "red", pending: "pending", missing: "missing", cancelled: "cancelled" }[parent.state] ?? parent.state;
+  return { ok: false, reason: `parent-gate-${label}`, lastGreen };
+}
+
+/** Open revert/* pull requests from the revert refs pages: [{ number, headRefName }]. */
+export function openRevertPulls(payloads) {
+  const out = [];
+  for (const payload of Array.isArray(payloads) ? payloads : [payloads]) {
+    for (const ref of payload?.data?.repository?.refs?.nodes ?? []) {
+      for (const pull of ref?.associatedPullRequests?.nodes ?? []) {
+        if (Number.isInteger(pull?.number) && String(pull?.headRefName ?? "").startsWith("revert/")) {
+          out.push({ number: pull.number, headRefName: pull.headRefName });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The whole guard as one pure decision: the parent gate first (it can flag),
+ * then the cap of one open revert pull request per repo. An open pull request on
+ * this commit's own revert branch is the reuse case and does not count.
+ */
+export function decideRevertGuard({ failedSha, history, openReverts }) {
+  const gate = assessParentGate({ failedSha, history });
+  if (!gate.ok) return { action: "skip", reason: gate.reason, ...(gate.flag ? { flag: gate.flag } : {}) };
+  if (!Array.isArray(openReverts)) return { action: "skip", reason: "open-reverts-unreadable" };
+  const others = openReverts.filter((pull) => pull.headRefName !== revertBranch(failedSha));
+  if (others.length > 0) return { action: "skip", reason: "revert-pr-open", openNumbers: others.map((pull) => pull.number) };
+  return { action: "revert", lastGreen: gate.lastGreen };
+}
+
+const short = (sha) => String(sha).slice(0, 12);
+
+export function flagTitle({ lastGreen, sha }) {
+  return `${FLAG_TITLE} (${short(lastGreen)}..${short(sha)})`;
+}
+
+/** An open issue for the same window: the last green sha pins the range, the tip moves. */
+export function findFlagIssue(issues, { lastGreen }) {
+  const prefix = `${FLAG_TITLE} (${short(lastGreen)}..`;
+  const hit = (Array.isArray(issues) ? issues : []).filter((issue) => String(issue?.title ?? "").startsWith(prefix));
+  return hit.length === 0 ? null : hit.reduce((a, b) => (b.number < a.number ? b : a));
+}
+
+export function flagAnnotation(flag) {
+  return `::error::auto-revert skipped, culprit unclear: last green push CI Gate is ${flag.lastGreen}, suspect range ${short(flag.lastGreen)}..${short(flag.sha)} (${flag.suspects.length} commits)`;
+}
+
+function suspectLine(commit, withGate) {
+  if (commit.state === "failed-here") return `- ${commit.sha} failed in this run`;
+  return withGate ? `- ${commit.sha} push CI Gate: ${commit.state}` : `- ${commit.sha} ${commit.state}`;
+}
+
+export function flagBody(flag, runUrl) {
+  return [
+    "Main is red and auto-revert did not revert anything: a commit between the last green push run and the failing one has no completed push CI Gate run, so the culprit cannot be told from the history.",
+    "",
+    `Last green push CI Gate: ${flag.lastGreen}`,
+    `Failing commit: ${flag.sha}`,
+    `Suspect range: ${short(flag.lastGreen)}..${short(flag.sha)} (newest first)`,
+    ...flag.suspects.map((commit) => suspectLine(commit, true)),
+    "",
+    `Failed run: ${runUrl || "unknown"}`,
+    "",
+    "Find the commit that broke main (start with the ones marked missing or cancelled), then fix forward or open one revert pull request by hand. Auto-revert will not open another while a revert/ pull request is open.",
+  ].join("\n");
+}
+
+/** Pure: open the deduped issue, or point at the open one for this window. */
+export function planFlag(flag, issues, runUrl) {
+  const existing = findFlagIssue(issues, flag);
+  if (existing) return { action: "exists", number: existing.number };
+  const title = flagTitle(flag);
+  return { action: "open", title, body: flagBody(flag, runUrl) };
+}
+
+export function flagSummary(flag, outcome) {
+  const issue = outcome.action === "exists" ? `issue #${outcome.number} already open for this range` : "issue opened for this range";
+  return [
+    "### Auto-revert skipped: culprit unclear",
+    "",
+    `Last green push CI Gate: ${flag.lastGreen}`,
+    `Suspect range: ${short(flag.lastGreen)}..${short(flag.sha)}`,
+    ...flag.suspects.map((commit) => suspectLine(commit, false)),
+    "",
+    `No revert was opened. ${issue}.`,
+  ].join("\n");
+}
+
 function spawn(bin, args, cwd, token) {
   const script = /\.[cm]?js$/.test(bin);
   const result = script
@@ -425,6 +679,74 @@ function loadGate(cfg) {
 function loadMessage(cfg) {
   const commit = ghJson(cfg, ["api", `repos/${cfg.repo}/commits/${cfg.sha}`]);
   return commit?.commit?.message ?? "";
+}
+
+function readText(cfg, args) {
+  return must(gh(cfg, args), `gh ${args.slice(0, 2).join(" ")}`, cfg.token).stdout;
+}
+
+function loadOpenReverts(cfg) {
+  const pages = [];
+  let after = null;
+  for (let page = 0; page < 5; page += 1) {
+    const payload = JSON.parse(readText(cfg, openRevertRefsArgs(cfg.repo, after)));
+    pages.push(payload);
+    const info = payload?.data?.repository?.refs?.pageInfo;
+    if (!info?.hasNextPage) return openRevertPulls(pages);
+    after = info.endCursor;
+  }
+  return null;
+}
+
+// Reads fail closed: a null guard makes decide skip.
+function loadGuard(cfg) {
+  try {
+    const history = collectGateHistory({ repo: cfg.repo, failedSha: cfg.sha, read: (args) => readText(cfg, args) });
+    return decideRevertGuard({ failedSha: cfg.sha, history, openReverts: loadOpenReverts(cfg) });
+  } catch (error) {
+    console.log(`revert guard read failed: ${redact(error instanceof Error ? error.message : String(error), cfg.token)}`);
+    return null;
+  }
+}
+
+function appendSummary(cfg, text) {
+  if (cfg.summary) appendFileSync(cfg.summary, `${text}\n`);
+}
+
+// Two jobs for one window can race past the listing: the higher number closes itself.
+function closeDuplicateFlag(cfg, flag, ours) {
+  if (!Number.isInteger(ours)) return;
+  try {
+    const issues = JSON.parse(readText(cfg, openIssuesArgs(cfg.repo))).data.repository.issues.nodes;
+    const keep = findFlagIssue(issues, flag);
+    if (keep && keep.number !== ours) {
+      must(gh(cfg, ["issue", "close", String(ours), "--repo", cfg.repo, "--reason", "not planned", "--comment", `Duplicate of #${keep.number}: same last green sha.`]), "gh issue close", cfg.token);
+      console.log(`closed duplicate issue #${ours} in favor of #${keep.number}`);
+    }
+  } catch (error) {
+    console.log(`duplicate check failed: ${redact(error instanceof Error ? error.message : String(error), cfg.token)}`);
+  }
+}
+
+// The ::error:: line, one deduped issue per window, and the step summary.
+function reportFlag(cfg, flag) {
+  console.log(flagAnnotation(flag));
+  let outcome = { action: "open" };
+  try {
+    const issues = JSON.parse(readText(cfg, openIssuesArgs(cfg.repo))).data.repository.issues.nodes;
+    outcome = planFlag(flag, issues, cfg.runUrl);
+    if (outcome.action === "open") {
+      const url = readText(cfg, ["issue", "create", "--repo", cfg.repo, "--title", outcome.title, "--body", outcome.body]).trim();
+      console.log(`opened ${url}`);
+      outcome = { ...outcome, number: Number(url.match(/\/issues\/(\d+)/)?.[1]) };
+      closeDuplicateFlag(cfg, flag, outcome.number);
+    } else {
+      console.log(`issue #${outcome.number} is already open for this range`);
+    }
+  } catch (error) {
+    console.log(`::error::could not open the flag issue: ${redact(error instanceof Error ? error.message : String(error), cfg.token)}`);
+  }
+  appendSummary(cfg, flagSummary(flag, outcome));
 }
 
 function loadOpen(cfg, branch) {
@@ -782,7 +1104,8 @@ function waitForFailure(cfg) {
     leaked = gate.secretScanFailed === true;
     const message = gate.state === "failure" ? loadMessage(cfg) : "";
     const openPr = gate.state === "failure" ? loadOpen(cfg, branch) : false;
-    decision = decide({ mode: "push", gate: gate.state, message, openPr });
+    const guard = gate.state === "failure" && !openPr && !isBotRevertMessage(message) ? loadGuard(cfg) : null;
+    decision = decide({ mode: "push", gate: gate.state, message, openPr, guard });
     console.log(`CI Gate: ${gate.state}${decision.action === "wait" ? "" : ` (${decision.action})`}`);
     if (decision.action !== "wait") break;
   }
@@ -801,6 +1124,7 @@ export function configFromEnv(env) {
     sha: mode === "push" ? assertSha(env.SHA || env.GITHUB_SHA || "") : "",
     runId: mode === "selftest" ? String(env.RUN_ID || env.GITHUB_RUN_ID || "") : "",
     runUrl: env.RUN_URL || "",
+    summary: env.GITHUB_STEP_SUMMARY || "",
     delays: parseDelays(env.AUTOREVERT_DELAYS || DEFAULT_DELAYS),
     settleDelays: parseDelays(env.AUTOREVERT_SETTLE_DELAYS || DEFAULT_SETTLE_DELAYS, 80),
     queuePoll: parseQueuePoll(env.AUTOREVERT_QUEUE_POLL || DEFAULT_QUEUE_POLL),
@@ -826,6 +1150,8 @@ export function main(argv, env = process.env) {
   }
   if (waited.decision.action === "skip") {
     console.log(waited.decision.reason);
+    if (waited.decision.flag) reportFlag(cfg, waited.decision.flag);
+    else appendSummary(cfg, `### Auto-revert skipped\n\nReason: ${waited.decision.reason}`);
     return 0;
   }
   if (waited.decision.action !== "revert") {
