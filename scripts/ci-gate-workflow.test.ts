@@ -51,7 +51,8 @@ test("fork pull requests cannot fail on a cache write", () => {
   );
   for (const block of blocks) {
     if (!/uses: actions\/cache@/.test(block)) continue;
-    expect(block).toMatch(/if: github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'/);
+    // Full-suite jobs with a writable cache never run on pull requests, and not on a merge queue ref dispatch.
+    expect(block).toMatch(/if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && !startsWith\(github\.ref, 'refs\/heads\/gh-readonly-queue\/'\)\)/);
   }
 });
 
