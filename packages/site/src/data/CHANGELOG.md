@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Since v0.3.16
+
+**Changed**
+
+- The macOS and Windows jobs (typecheck plus affected tests, install smoke) run only on pushes to `main`, the daily schedule and manual dispatch, so they cannot hold the merge queue. `Gate (windows)` and `Gate (macos)` accept those skips on pull requests (#1662).
+- Auto-revert acts only on a commit whose own push run turned `main` red and whose first parent has a green push CI Gate run. Otherwise it skips, and when a commit in the suspect range has no completed push run it opens one issue per window naming the last green SHA. At most one `revert/` pull request is open at a time (#1663).
+- The secret-shape scan reads binary-flagged diffs with `git diff --text` (#1665).
+- GitHub Actions dependencies bumped (3 updates) (#1664).
+
+**Documentation**
+
+- Docs point published claims at 0.3.16 (#1661).
+
 ### Included in v0.3.14 (detailed notes)
 
 These notes were listed here before the `v0.3.14` tag and ship in [0.3.14](#0314-2026-12-14). They remain for existing documentation links and are not new changes for the next release.

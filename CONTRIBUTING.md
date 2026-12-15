@@ -128,13 +128,13 @@ The one required check is **CI Gate** in `.github/workflows/ci.yml`. On a pull r
 | Secret scan (diff) | Pinned Gitleaks over the commits the PR adds |
 | Secret-shape scan | The pinned `scrub.pl` over the added lines of the diff |
 
-On a pull request the checks list also shows the full-suite jobs (the Bun test matrix, the site build and Lint) as skipped. That is expected: CI Gate accepts those three as skipped on pull requests and in the merge queue, and fails if any other job does not pass. No other workflow runs on a pull request; CodeQL, coverage and Scorecard run on `main`.
+On a pull request the checks list also shows the full-suite jobs (the Bun test matrix, the site build and Lint) as skipped. That is expected: CI Gate accepts those three as skipped on pull requests and in the merge queue, and fails if any other job does not pass. The macOS and Windows legs do not run on pull requests or in the merge queue; they run on pushes to `main`, the daily schedule and manual dispatch. No other workflow runs on a pull request; CodeQL, coverage and Scorecard run on `main`.
 
 For a Coverage failure, run `bun scripts/coverage-diagnostic.ts` from the repo root. It reports test-command failures separately from missing LCOV files; see the [coverage diagnostic guide](scripts/coverage-diagnostic.md) for JSON fields and exit codes.
 
 The full suite (the Bun test matrix, the site build with `astro check`, and Biome lint) runs daily on `main` and on manual dispatch, not on each PR. A red daily run opens a FIX-MAIN issue and agents fix `main` forward. Run the full suite locally before you open anything large, so your change does not turn the daily run red. Its commands are in [STACK.md](STACK.md#commands-the-ci-expects-to-pass).
 
-A red CI Gate on a push to `main` opens an automatic revert pull request. That pull request merges only through the normal merge queue, after CI Gate passes. Re-land the reverted change as a fix pull request. A red daily full suite is not reverted.
+A red CI Gate on a push to `main` opens an automatic revert pull request, but only for a commit whose own push run turned `main` red and whose parent has a green push run. Otherwise it files one issue naming the suspect range. That pull request merges only through the normal merge queue, after CI Gate passes. Re-land the reverted change as a fix pull request. A red daily full suite is not reverted.
 
 Never commit secret values. Use Phantom Secrets placeholders in examples and fixtures; the two secret scans fail closed.
 
