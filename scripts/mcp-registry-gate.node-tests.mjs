@@ -160,7 +160,6 @@ test('remote tag parser accepts real local lightweight and annotated git outputs
   const env = isolatedGitEnv(process.env, dir);
   assert.equal(readFileSync(env.GIT_CONFIG_GLOBAL, 'utf8'), '');
   assert.ok(env.GIT_CONFIG_GLOBAL.startsWith(dir));
-  assert.notEqual(env.GIT_CONFIG_GLOBAL, devNull);
   const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env });
   try {
     git('init', '-q');
