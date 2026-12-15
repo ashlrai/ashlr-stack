@@ -2,39 +2,6 @@
 
 ## Unreleased
 
-### Next release (since v0.3.11)
-
-This section records merged work since `v0.3.11`. Check your installed version before relying on these changes.
-
-**Added**
-
-- The release build cross-compiles `stack-windows-x64.exe` and publishes it with its sha256 next to the Linux and macOS binaries. The outfile keeps the `.exe` suffix, and that file is not passed to chmod.
-- `bun scripts/git-coordination.ts` coordinates concurrent fetches, creates isolated detached worktrees, and retries index contention within a deadline while preserving live Git locks; typed APIs and usage are in `scripts/git-coordination.md`.
-- `bun scripts/coverage-diagnostic.ts` reproduces coverage locally with JSON outcomes for test-command failures, missing LCOV, and runner errors, using an isolated HOME and fresh artifacts.
-- Contributing points a failing Coverage check at `bun scripts/coverage-diagnostic.ts` and its [guide](scripts/coverage-diagnostic.md).
-- A new [upgrade questions guide for the old apply placeholder](docs/apply-placeholder-upgrade-questions.md) answers whether the historical placeholder was a usable credential and what to check after upgrading.
-
-**Changed**
-
-- On Windows, Phantom lookup finds `phantom.cmd` and `phantom.bat` when `phantom.exe` is absent. Those shims start through `cmd.exe /e:ON /v:OFF /d /c` with each argument quoted, so a secret name or path cannot break out of the command. `phantom.exe` still wins when both are installed and is spawned with no shell. The published Windows release file the smoke downloads is `stack-windows-x64.exe`.
-- Affected test selection ignores a trailing carriage return on a path, so a Windows checkout of a docs-only fixture no longer selects the full suite.
-- Pull requests and the merge queue now report `Gate (linux)`, `Gate (windows)` and `Gate (macos)` next to CI Gate. Windows and macOS run typecheck and the affected tests when the diff touches path handling, shell scripts, installers, manifests, lockfiles or the workflow. Install smoke on each OS runs on a pull request only for those paths. A published-release smoke downloads the checksum first and refuses to run the binary when the checksum is missing or wrong. The daily run still smoke-tests this commit and the latest release on all three OS.
-- A push to `main` runs CI again. The workflow had no `push` trigger, so a merge onto `main` started Scorecard, CodeQL and Coverage and did not start `ci.yml`. The full suite stays on the daily schedule. The push secret scan uses the previous tip from the push event.
-- The apply placeholder terminology and wiring history docs now name the two historical `phantom add` calls (with and without `--rotate`) and call the old value a dummy value that was never stored. The review checklist says to review the affected wiring for the required secret names and providers.
-- The apply changelog reader glossary now lists `present` and `missing` as separate rows. `present` only confirms a declared secret name exists in a readable vault, and says nothing about whether its value is valid.
-
-**Fixed**
-
-- A Windows `.cmd` or `.bat` Phantom shim is not started when `SystemRoot` is unset. Stack no longer falls back to a bare `cmd.exe`.
-- The coverage diagnostic stops a stalled test module on Bun 1.2.0. That runtime ignores `spawnSync` timeouts and reports a nonzero exit as a `SystemError`, so the deadline never fired and the scheduled Bun 1.2.0 job failed the timeout regression.
-
-**Testing**
-
-- Added coverage for the fleet reds report, the apply placeholder guides, the Phantom wire documentation guides and the site changelog parser (inline code, multi-entry versions, Unicode, TODO markers).
-- The Phantom wire comment-context test now derives the covered handlers from the materializer's `WEBHOOK_PROVIDERS` set and checks that, in each generated stub, the body read precedes the verification reminder and the reminder precedes the success response.
-- Added a Phantom wire test that keeps every line of the generated `TODO(security)` signature reminder commented in the Stripe, Clerk, Supabase, GitHub and generic webhook stubs, so generated handlers cannot ship executable code in that block.
-- The site changelog inline-code test lexes the changelog once for all releases instead of once per release, so it no longer approaches the default 5 second test timeout as the changelog grows.
-
 ### Included in v0.3.11 (detailed notes)
 
 These notes were listed here before the `v0.3.11` tag and ship in [0.3.11](#0311-2026-11-24). They remain for existing documentation links and are not new changes for the next release.
@@ -104,6 +71,39 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 ### Documentation
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
+
+## 0.3.12 (2026-12-13)
+
+A Windows x64 release binary, Windows Phantom shim lookup, per-OS CI gates, and a coverage diagnostic that stops a stalled test module on Bun 1.2.0.
+
+### Added
+
+- The release build cross-compiles `stack-windows-x64.exe` and publishes it with its sha256 next to the Linux and macOS binaries. The outfile keeps the `.exe` suffix, and that file is not passed to chmod.
+- `bun scripts/git-coordination.ts` coordinates concurrent fetches, creates isolated detached worktrees, and retries index contention within a deadline while preserving live Git locks; typed APIs and usage are in `scripts/git-coordination.md`.
+- `bun scripts/coverage-diagnostic.ts` reproduces coverage locally with JSON outcomes for test-command failures, missing LCOV, and runner errors, using an isolated HOME and fresh artifacts.
+- Contributing points a failing Coverage check at `bun scripts/coverage-diagnostic.ts` and its [guide](scripts/coverage-diagnostic.md).
+- A new [upgrade questions guide for the old apply placeholder](docs/apply-placeholder-upgrade-questions.md) answers whether the historical placeholder was a usable credential and what to check after upgrading.
+
+### Changed
+
+- On Windows, Phantom lookup finds `phantom.cmd` and `phantom.bat` when `phantom.exe` is absent. Those shims start through `cmd.exe /e:ON /v:OFF /d /c` with each argument quoted, so a secret name or path cannot break out of the command. `phantom.exe` still wins when both are installed and is spawned with no shell. The published Windows release file the smoke downloads is `stack-windows-x64.exe`.
+- Affected test selection ignores a trailing carriage return on a path, so a Windows checkout of a docs-only fixture no longer selects the full suite.
+- Pull requests and the merge queue now report `Gate (linux)`, `Gate (windows)` and `Gate (macos)` next to CI Gate. Windows and macOS run typecheck and the affected tests when the diff touches path handling, shell scripts, installers, manifests, lockfiles or the workflow. Install smoke on each OS runs on a pull request only for those paths. A published-release smoke downloads the checksum first and refuses to run the binary when the checksum is missing or wrong. The daily run still smoke-tests this commit and the latest release on all three OS.
+- A push to `main` runs CI again. The workflow had no `push` trigger, so a merge onto `main` started Scorecard, CodeQL and Coverage and did not start `ci.yml`. The full suite stays on the daily schedule. The push secret scan uses the previous tip from the push event.
+- The apply placeholder terminology and wiring history docs now name the two historical `phantom add` calls (with and without `--rotate`) and call the old value a dummy value that was never stored. The review checklist says to review the affected wiring for the required secret names and providers.
+- The apply changelog reader glossary now lists `present` and `missing` as separate rows. `present` only confirms a declared secret name exists in a readable vault, and says nothing about whether its value is valid.
+
+### Fixed
+
+- A Windows `.cmd` or `.bat` Phantom shim is not started when `SystemRoot` is unset. Stack no longer falls back to a bare `cmd.exe`.
+- The coverage diagnostic stops a stalled test module on Bun 1.2.0. That runtime ignores `spawnSync` timeouts and reports a nonzero exit as a `SystemError`, so the deadline never fired and the scheduled Bun 1.2.0 job failed the timeout regression.
+
+### Testing
+
+- Added coverage for the fleet reds report, the apply placeholder guides, the Phantom wire documentation guides and the site changelog parser (inline code, multi-entry versions, Unicode, TODO markers).
+- The Phantom wire comment-context test now derives the covered handlers from the materializer's `WEBHOOK_PROVIDERS` set and checks that, in each generated stub, the body read precedes the verification reminder and the reminder precedes the success response.
+- Added a Phantom wire test that keeps every line of the generated `TODO(security)` signature reminder commented in the Stripe, Clerk, Supabase, GitHub and generic webhook stubs, so generated handlers cannot ship executable code in that block.
+- The site changelog inline-code test lexes the changelog once for all releases instead of once per release, so it no longer approaches the default 5 second test timeout as the changelog grows.
 
 ## 0.3.11 (2026-11-24)
 
