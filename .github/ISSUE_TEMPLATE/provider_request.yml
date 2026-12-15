@@ -70,6 +70,7 @@ body:
     id: notes
     attributes:
       label: Additional notes
+      description: Link to public documentation and use placeholders for credential values.
       placeholder: |
         Official API docs:
         Official MCP server (if any):

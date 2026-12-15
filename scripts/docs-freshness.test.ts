@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import ts from "typescript";
@@ -254,11 +254,13 @@ describe("source documentation freshness", () => {
       ...readme.matchAll(/`stack ([^`\n]+)`/g),
       ...readme.matchAll(/^stack ([^\n]+)/gm),
     ];
+    const flagsByCommand = new Map<string, Set<string>>();
     let checked = 0;
     for (const [, example] of examples) {
       const command = example.split(/\s/)[0]!;
       if (!commands.some(({ name }) => name === command)) continue;
-      const flags = declaredFlags(command);
+      const flags = flagsByCommand.get(command) ?? declaredFlags(command);
+      flagsByCommand.set(command, flags);
       // Comments and argv after -- belong to prose or the child process.
       const invocation = example.split(/\s+#|\s+--(?:\s|$)/)[0]!;
       for (const [, flag] of invocation.matchAll(/--([a-zA-Z][\w-]*)/g)) {
@@ -271,34 +273,49 @@ describe("source documentation freshness", () => {
 
   test("every shipped doc names only real commands, subcommands and flags", async () => {
     const helpHome = mkdtempSync(join(tmpdir(), "stack-docs-help-"));
+    const project = join(helpHome, "project");
+    mkdirSync(project);
     const cli = (args: string[]) =>
       Bun.spawnSync([process.execPath, resolve(root, "packages/cli/src/index.ts"), ...args], {
         // Minimal env: the test runner's own variables make the CLI skip main.
         env: {
           PATH: process.env.PATH ?? "",
           HOME: helpHome,
+          USERPROFILE: helpHome,
           NO_COLOR: "1",
           STACK_NO_UPDATE_CHECK: "1",
           STACK_TELEMETRY: "0",
         },
-        cwd: helpHome,
+        cwd: project,
         timeout: 20_000,
       });
     const help = cli(["--help"]);
-    const start = readme.split("## Get started\n")[1]?.split("\n### ")[0];
-    expect(start).toBeDefined();
-    expect(start!.match(/^\d+\. /gm)?.length).toBeLessThanOrEqual(5);
-    expect(start).toContain("npm i -g @ashlr/stack");
-    const firstCommand = examples(start!)[0]!.text;
-    expect(firstCommand).toBe("providers --json"); // Only execute this local catalog read.
-    const first = cli(firstCommand.split(" "));
-    rmSync(helpHome, { recursive: true, force: true });
-    expect(first.exitCode).toBe(0);
-    const report = JSON.parse(first.stdout.toString());
-    expect(report.schema).toBe("ashlr.stack.providers/v1");
-    expect(report.total).toBe(report.providers.length);
-    expect(report.total).toBeGreaterThan(0);
-    expect(report.unavailable).toEqual([]);
+    try {
+      const start = readme.split("## Get started\n")[1]?.split("\n## ")[0];
+      expect(start).toBeDefined();
+      const quickstart = examples(start!).filter(({ runnable }) => runnable).map(({ text }) => text);
+      expect(quickstart).toEqual([
+        "providers --json",
+        'recommend "B2B SaaS with auth, AI, and payments" --json',
+        "scan --json",
+      ]);
+      const reports = quickstart.map((command) => {
+        const args = [...command.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!);
+        const result = cli(args);
+        expect(result.exitCode, command).toBe(0);
+        return JSON.parse(result.stdout.toString());
+      });
+      const [catalog, recommendation, scan] = reports;
+      expect(catalog.schema).toBe("ashlr.stack.providers/v1");
+      expect(catalog.total).toBe(catalog.providers.length);
+      expect(catalog.total).toBeGreaterThan(0);
+      expect(catalog.unavailable).toEqual([]);
+      expect(recommendation.hits.length).toBeGreaterThan(0);
+      expect(scan).toEqual({ hits: [] });
+      expect(readdirSync(project)).toEqual([]);
+    } finally {
+      rmSync(helpHome, { recursive: true, force: true });
+    }
     expect(help.exitCode).toBe(0);
     expect(help.stdout.toString()).toContain("USAGE stack");
     const options = help.stdout.toString().split("\nOPTIONS\n")[1]!.split("\nCOMMANDS\n")[0]!;
