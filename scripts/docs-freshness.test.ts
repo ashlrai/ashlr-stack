@@ -269,7 +269,7 @@ describe("source documentation freshness", () => {
       }
     }
     expect(checked).toBeGreaterThan(0);
-  });
+  }, 180_000); // Four cold CLI spawns exceed bun's 5s default on Windows runners.
 
   test("every shipped doc names only real commands, subcommands and flags", async () => {
     const helpHome = mkdtempSync(join(tmpdir(), "stack-docs-help-"));
@@ -287,7 +287,7 @@ describe("source documentation freshness", () => {
           STACK_TELEMETRY: "0",
         },
         cwd: project,
-        timeout: 20_000,
+        timeout: 60_000,
       });
     const help = cli(["--help"]);
     try {
