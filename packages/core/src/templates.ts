@@ -1,32 +1,26 @@
 import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { parse as parseToml } from "smol-toml";
 import type { StackConfig } from "./config.ts";
+import { BUILTIN_TEMPLATES } from "./templates-builtin.ts";
 
 /**
- * Starter `.stack.toml` templates live in `templates/<name>/stack.toml` at the
- * monorepo root, and are also published with the CLI so `stack init --template`
- * works globally after install.
+ * Starter templates live in `templates/<name>/stack.toml` at the monorepo root
+ * and are embedded in `templates-builtin.ts`, so the npm bundle and compiled
+ * binaries carry them. `STACK_TEMPLATES_DIR` replaces them with a directory on
+ * disk. The working directory is never searched: a project's own `templates/`
+ * folder is not a Stack template source.
  */
 
-export function resolveTemplatesDir(): string | undefined {
-  const candidates = [
-    // Explicit override — useful in tests or custom installs.
-    process.env.STACK_TEMPLATES_DIR ?? "",
-    resolve(join(process.cwd(), "templates")),
-    // When running from source inside the monorepo (packages/core/src → root):
-    resolve(join(fileURLToPath(dirname(import.meta.url)), "..", "..", "..", "templates")),
-    // Legacy: one extra level up (kept for backward compat with old dist layouts).
-    resolve(join(fileURLToPath(dirname(import.meta.url)), "..", "..", "..", "..", "templates")),
-  ].filter(Boolean);
-  return candidates.find((p) => existsSync(p));
+function overrideDir(): string | undefined {
+  const dir = process.env.STACK_TEMPLATES_DIR;
+  return dir && existsSync(dir) ? dir : undefined;
 }
 
 export function listTemplates(): string[] {
-  const dir = resolveTemplatesDir();
-  if (!dir) return [];
+  const dir = overrideDir();
+  if (!dir) return Object.keys(BUILTIN_TEMPLATES).sort();
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
@@ -34,10 +28,13 @@ export function listTemplates(): string[] {
 }
 
 export async function loadTemplate(name: string): Promise<StackConfig | undefined> {
-  const dir = resolveTemplatesDir();
-  if (!dir) return undefined;
-  const path = join(dir, name, "stack.toml");
-  if (!existsSync(path)) return undefined;
-  const raw = await readFile(path, "utf-8");
-  return parseToml(raw) as unknown as StackConfig;
+  const dir = overrideDir();
+  let raw: string | undefined;
+  if (dir) {
+    const path = join(dir, name, "stack.toml");
+    if (existsSync(path)) raw = await readFile(path, "utf-8");
+  } else if (Object.hasOwn(BUILTIN_TEMPLATES, name)) {
+    raw = BUILTIN_TEMPLATES[name];
+  }
+  return raw === undefined ? undefined : (parseToml(raw) as unknown as StackConfig);
 }

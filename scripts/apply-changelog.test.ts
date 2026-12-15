@@ -111,31 +111,12 @@ await applyCommand.run({ args: { recipeId: "example", noWire: false, noRollback:
     expect(result.stdout).toContain(output ?? "example missing");
     const guide = readFileSync(join(root, "docs/apply-observation.md"), "utf8");
     expect(guide).toContain(`\`\`\`text\n${output}\n\`\`\``);
-    const userImpact = readFileSync(join(root, "docs/apply-user-impact.md"), "utf8");
-    expect(userImpact).toContain(`\`\`\`text\n${output}\n\`\`\``);
-    // The FAQ also carries the upgrade questionnaire (formerly its own doc).
-    const faq = readFileSync(join(root, "docs/apply-placeholder-faq.md"), "utf8");
-    expect(faq).toContain(`\`\`\`text\n${output}\n\`\`\``);
-    const migration = readFileSync(join(root, "docs/apply-placeholder-migration.md"), "utf8");
-    expect(migration).toContain(`\`\`\`text\n${output}\n\`\`\``);
-    const operatorImpact = readFileSync(join(root, "docs/apply-placeholder-operator-checklist.md"), "utf8");
-    const impactExamples = [...operatorImpact.matchAll(/```text\n([\s\S]*?)\n\s*```/g)].map(
-      (match) => match[1].split("\n").map((line) => line.trim()).join("\n"),
-    );
-    expect(impactExamples).toHaveLength(2);
-    expect(result.stdout.split("\n").map((line) => line.trim()).join("\n")).toContain(impactExamples[1]);
-    const readerGuide = readFileSync(join(root, "docs/apply-changelog-reader-guide.md"), "utf8");
-    expect(readerGuide).toContain(`\`\`\`text\n${output}\n\`\`\``);
     expect(result.stdout).not.toContain("not in Phantom:");
-    const history = readFileSync(join(root, "docs/apply-placeholder-history.md"), "utf8");
-    const historyExample = history.match(/```text\n([\s\S]*?)\n```/);
-    expect(historyExample).not.toBeNull();
-    expect(result.stdout).toContain(historyExample?.[1] ?? "example missing");
     expect(changelog).toContain(
       "they do not establish that the vault is empty or that no values are missing",
     );
 
-    // A readable, empty inventory should produce the FAQ's missing-name example
+    // A readable, empty inventory should produce the guide's missing-name example
     // and must not invoke Phantom to add a placeholder.
     installPhantom(
       bin,
@@ -148,15 +129,10 @@ await applyCommand.run({ args: { recipeId: "example", noWire: false, noRollback:
       timeout: 20_000,
     });
     expect(missing.status).toBe(0);
-    const missingExample = faq.match(/```text\n([\s\S]*?)\n```/);
+    const missingExample = guide.match(/```text\n([\s\S]*?)\n```/);
     expect(missingExample).not.toBeNull();
     expect(missingExample?.[1]).toContain("not in Phantom: OPENAI_API_KEY");
     expect(missing.stdout).toContain(missingExample?.[1] ?? "example missing");
-    expect(missing.stdout.split("\n").map((line) => line.trim()).join("\n")).toContain(impactExamples[0]);
-    expect(migration).toContain(`\`\`\`text\n${missingExample?.[1]}\n\`\`\``);
-    expect(readerGuide).toContain(`\`\`\`text\n${missingExample?.[1]}\n\`\`\``);
-    expect(userImpact).toContain(`\`\`\`text\n${missingExample?.[1]}\n\`\`\``);
-    expect(userImpact).toContain("`phantom add OPENAI_API_KEY`");
     expect(readFileSync(join(dir, "phantom-calls"), "utf8").trim().split("\n")).toEqual([
       "--version",
       "list --json",

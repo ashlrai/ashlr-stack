@@ -174,6 +174,18 @@ try {
     `stack status --json exit ${status.status}: ${(status.stdout || status.stderr).trim().slice(0, 300)}`,
   );
 
+  // Starters must ship inside the package; this project has no templates/ folder.
+  const templates = run(bin("stack"), ["templates", "list", "--json"], { env, cwd: project, shell });
+  let total = 0;
+  try {
+    total = JSON.parse(templates.stdout).total;
+  } catch {}
+  must(
+    total > 0,
+    `stack templates list --json: ${total} templates`,
+    `stack templates list --json found no templates: ${(templates.stdout || templates.stderr).trim().slice(0, 300)}`,
+  );
+
   for (const protocolVersion of PROTOCOL_VERSIONS) {
     const result = await handshake(bin("ashlr-stack-mcp"), { env, cwd: project, protocolVersion, shell });
     const missingTools = REQUIRED_TOOLS.filter((t) => !result.tools?.includes(t));

@@ -87,8 +87,7 @@ differ, and a higher status indicates an error such as a missing file. Review
 any differences in context before updating the root and syncing. This is
 separate from deciding whether two entries agree; for the full mirroring
 procedure, see [the mirroring guide](changelog-mirroring.md). These checks cover
-repository files, not a deployed site. For the wider history, see the
-[placeholder timeline](changelog-placeholder-timeline.md).
+repository files, not a deployed site.
 
 ## Apply entry source map
 
@@ -171,6 +170,3 @@ Wiring does not fill missing values; provider setup may store real credentials
 separately. Supply each required missing value with `phantom add <NAME>` in a
 trusted terminal. A missing name alone does not fail apply, but provider
 failures do. `--noWire` skips the wiring checks and webhook stubs.
-
-For the broader history and related guidance, see the
-[placeholder-secret timeline](changelog-placeholder-timeline.md).

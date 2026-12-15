@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getProvider, listProviderNames } from "../providers/index.ts";
@@ -38,13 +45,32 @@ describe("provider registry", () => {
 });
 
 describe("templates", () => {
-  test("templates directory resolves inside the monorepo", async () => {
-    const { resolveTemplatesDir, loadTemplate } = await import("../templates.ts");
-    const dir = resolveTemplatesDir();
-    expect(dir).toBeDefined();
-    const template = await loadTemplate("nextjs-supabase-posthog");
-    expect(template).toBeDefined();
-    expect(template?.services.supabase?.provider).toBe("supabase");
+  test("embedded templates match templates/*/stack.toml", async () => {
+    const { BUILTIN_TEMPLATES } = await import("../templates-builtin.ts");
+    const dir = join(import.meta.dir, "..", "..", "..", "..", "templates");
+    const names = readdirSync(dir)
+      .filter((name) => existsSync(join(dir, name, "stack.toml")))
+      .sort();
+    expect(Object.keys(BUILTIN_TEMPLATES)).toEqual(names);
+    // Regenerate with: node scripts/gen-builtin-templates.mjs
+    for (const name of names) {
+      expect(BUILTIN_TEMPLATES[name]).toBe(readFileSync(join(dir, name, "stack.toml"), "utf8"));
+    }
+  });
+
+  test("templates load from any directory and ignore its templates/ folder", async () => {
+    const { listTemplates, loadTemplate } = await import("../templates.ts");
+    const cwd = mkdtempSync(join(tmpdir(), "stack-tpl-"));
+    mkdirSync(join(cwd, "templates", "emails"), { recursive: true });
+    const before = process.cwd();
+    try {
+      process.chdir(cwd);
+      expect(listTemplates()).not.toContain("emails");
+      const template = await loadTemplate("nextjs-supabase-posthog");
+      expect(template?.services.supabase?.provider).toBe("supabase");
+    } finally {
+      process.chdir(before);
+    }
   });
 
   test("loadTemplate returns undefined for unknown names", async () => {
