@@ -36,6 +36,24 @@ describe("Phantom wire boundary", () => {
         const stub = readFileSync(path, "utf8");
         expect(stub).toContain(excerpt);
         expect(stub.split("\n").every((line) => !line || line.startsWith("//"))).toBe(true);
+        const lines = stub.split("\n");
+        const bodyLine = lines.indexOf("//   const body = await req.text();");
+        const successLine = lines.indexOf('//   return new Response("ok", { status: 200 });');
+        expect(bodyLine).toBeGreaterThanOrEqual(0);
+        expect(successLine).toBeGreaterThan(bodyLine + 1);
+        const reminderLines = lines.slice(bodyLine + 1, successLine);
+        expect(reminderLines.some((line) => line.includes("TODO(security): signature verification is NOT implemented here."))).toBe(true);
+        expect(reminderLines.join("\n")).toContain("parse, trust, or act on the body.");
+        expect(reminderLines.every((line) => line.startsWith("//   // "))).toBe(true);
+
+        // The generated file must keep the verification reminder as comments
+        // inside the commented example. Removing the file-level `//` should
+        // still leave only comment lines here, not executable verification code.
+        const reminderInsideExample = reminderLines.map((line) => line.replace(/^\/\/ ?/, ""));
+        expect(
+          reminderInsideExample.every((line) => !line.trim() || line.trimStart().startsWith("//")),
+        ).toBe(true);
+
         const header = stub.match(/req\.headers\.get\("([^"]+)"\)/)?.[1];
         const example = stub.match(/^\/\/ export async function [\s\S]*?^\/\/ }$/m)?.[0];
         if (!header || !example) throw new Error(`Missing ${providers[index]} handler or header`);
