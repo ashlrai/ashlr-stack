@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Docs and fixes
+
+- Starter templates now ship inside the CLI. `stack templates list`, `stack templates apply` and `stack init --template` previously found none from an npm install. A `templates/` folder in your project is no longer read as a Stack template source.
+- Removed the history pages about the placeholder writes that 0.2.1 removed. Use [apply troubleshooting](docs/apply-troubleshooting.md) and [inspecting an apply result](docs/apply-observation.md).
+
 ### Since v0.3.16
 
 **Changed**
@@ -57,7 +62,6 @@ These notes were listed here before the `v0.3.12` tag and ship in [0.3.12](#0312
 - `bun scripts/git-coordination.ts` coordinates concurrent fetches, creates isolated detached worktrees, and retries index contention within a deadline while preserving live Git locks; typed APIs and usage are in `scripts/git-coordination.md`.
 - `bun scripts/coverage-diagnostic.ts` reproduces coverage locally with JSON outcomes for test-command failures, missing LCOV, and runner errors, using an isolated HOME and fresh artifacts.
 - Contributing points a failing Coverage check at `bun scripts/coverage-diagnostic.ts` and its [guide](scripts/coverage-diagnostic.md).
-- A new [upgrade questions guide for the old apply placeholder](docs/apply-placeholder-upgrade-questions.md) answers whether the historical placeholder was a usable credential and what to check after upgrading.
 
 **Changed**
 
@@ -105,7 +109,7 @@ These notes were listed here before the `v0.3.11` tag and ship in [0.3.11](#0311
 
 - The diff secret scan fails closed when a pull request or merge queue run has no base commit. It no longer scans only the newest commit in that case. A scheduled run still scans the newest commit, and fails if that parent is missing.
 - CI Gate on a pull request from a fork no longer needs a cache write. The Bun install cache is restored when one exists and saved only for a same-repository pull request, the merge queue, or a scheduled run. The secret scans fetch a missing base commit from this repository before they diff, so a stale fork is still scanned on the commits it added.
-- Related notes are consolidated into the [apply changelog reader guide](docs/apply-changelog-reader-guide.md), [changelog mirroring guide](docs/changelog-mirroring.md), [site changelog review](docs/site-changelog-review.md), and [Phantom wiring example guide](docs/phantom-wire-example-reading-guide.md), with duplicate pages removed and their regression coverage retained in the guide tests.
+- Related notes are consolidated into the [changelog mirroring guide](docs/changelog-mirroring.md), [site changelog review](docs/site-changelog-review.md), and [Phantom wiring example guide](docs/phantom-wire-example-reading-guide.md), with duplicate pages removed and their regression coverage retained in the guide tests.
 - Installation guides, MCP setup examples and agent references now record published version 0.3.10 and its Node.js 20 minimum, while keeping older verification results clearly dated.
 - Regression checks now cover more command help, unknown commands, fleet reports, wiring documentation, repository checks and Git hooks; coverage and security scans also run after merges to main.
 - `stack list --json` and `stack status --json` report failures as `ashlr.stack.error/v1` with exit code 1.

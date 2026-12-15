@@ -29,7 +29,7 @@ Many docs below are dated snapshots, research notes or proposals. Each one says 
 - [Contribute with an agent](../CONTRIBUTING.md#contribute-with-an-agent): fork, install, the checks to run, what the required CI Gate check needs, and how PRs merge.
 - [Adding a provider](adding-a-provider.md): every file to touch.
 - [Releasing Ashlr Stack](RELEASE.md): the automatic release path, package identities and the last verified npm publication.
-- Changelog upkeep: [format](changelog-format.md), [update and mirroring guide](changelog-mirroring.md), [source locations](changelog-source-locations.md), [entry source reference](changelog-entry-source-reference.md) and [reader note](changelog-reader-note.md).
+- Changelog upkeep: [format](changelog-format.md) and [update and mirroring guide](changelog-mirroring.md).
 - Site changelog: [review guide, checklist, apply entry source map and placeholder timeline](site-changelog-review.md).
 - [Post-quantum readiness](PQ-READINESS.md): what cryptography Stack uses today.
 
@@ -55,12 +55,6 @@ How `stack apply` wires Phantom for a recipe, and what its webhook examples do a
 - Review: [signature and verification review](phantom-wire-signature-review.md) and [review and verification questions](phantom-wire-verification-questions.md).
 - Webhook examples: [reading guide](phantom-wire-example-reading-guide.md) (with its trust boundary, wiring outputs, caveats, source map and review questions).
 
-## The `stack apply` placeholder change
+## `stack apply` results
 
-In 0.2.1, `stack apply` stopped trying to write placeholder secrets into Phantom. Start with the [placeholder history](apply-placeholder-history.md) or the [placeholder FAQ](apply-placeholder-faq.md), then [troubleshooting `stack apply`](apply-troubleshooting.md) or [inspecting a result](apply-observation.md).
-
-- For operators: [FAQ, remediation and upgrade questionnaire](apply-placeholder-faq.md), [migration and migration questions](apply-placeholder-migration.md), [operator questions](apply-operator-questions.md), [operator checklist and migration unknowns](apply-placeholder-operator-checklist.md), [verify real values](apply-operator-verification.md), [review existing placeholders](apply-placeholder-review-checklist.md), [user impact](apply-user-impact.md), [upgrade check](apply-upgrade-check.md) and [upgrade note](apply-upgrade-note.md).
-- History: [placeholder history and timeline](apply-placeholder-history.md), [history](stack-apply-history.md), [where to find the history](apply-history-location.md), [reading the history](apply-history-reader-guide.md), [historical command](apply-placeholder-command-history.md), [removal](apply-placeholder-removal.md) and [wiring history](apply-wiring-history.md).
-- Terminology: [short changelog glossary](apply-changelog-reader-glossary.md), [terminology, examples and changelog wording](apply-placeholder-terminology.md) and [reader note](apply-placeholder-reader-note.md).
-- Changelog entries for the change: [reader guide, exact locations, release timeline, glossary and file differences](apply-changelog-reader-guide.md), [notes for upgraders](apply-changelog-reader-guide.md#upgrading-from-the-old-wiring), [term citations by entry](apply-changelog-reader-guide.md#term-citations-by-entry), [root and site comparison, consistency check and 0.2.1 cross-reference](apply-changelog-reader-guide.md#entry-by-entry-comparison), [maintenance and 0.2.1 review checklist](apply-changelog-reader-guide.md#maintaining-these-notes) and [site entry reference](apply-site-entry-reference.md).
-- The same entries seen from the changelog side: [why the old wording stays](apply-changelog-reader-guide.md#why-the-old-wording-stays-in-the-changelogs), [reading the report](apply-changelog-reader-guide.md#reading-the-report), [comparison](apply-changelog-reader-guide.md#the-021-fix-entry), [placeholder timeline](changelog-placeholder-timeline.md) and [site change reference](site-apply-change-reference.md).
+- [Troubleshooting `stack apply`](apply-troubleshooting.md) and [inspecting a result](apply-observation.md).

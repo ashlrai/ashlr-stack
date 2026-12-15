@@ -323,7 +323,7 @@ Release steps for maintainers are in [docs/RELEASE.md](docs/RELEASE.md).
 
 **Does getting started need an account?**
 
-No. The first command reads the bundled provider catalog. The four additional `npx` examples rank providers, scan the current directory, or list catalog entries and templates without configuring services.
+No. The first command reads the bundled provider catalog. The other quickstart commands rank providers and scan the current directory without configuring services.
 
 **Where do secrets go?**
 

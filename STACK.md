@@ -111,6 +111,8 @@ Things that trip agents up:
 
 The full checklist is [docs/adding-a-provider.md](docs/adding-a-provider.md).
 
+After adding or editing a starter in `templates/<name>/stack.toml`, run `node scripts/gen-builtin-templates.mjs` and commit `packages/core/src/templates-builtin.ts`; the CLI ships that copy.
+
 ### Add a new CLI command
 
 1. `packages/cli/src/commands/<name>.ts`.

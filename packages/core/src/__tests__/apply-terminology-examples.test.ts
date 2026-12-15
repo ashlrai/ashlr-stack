@@ -1,16 +1,11 @@
 import { afterEach, beforeEach, expect, it, setDefaultTimeout } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { wirePhantomForRecipe } from "../ai/phantom-wire.ts";
 import type { Recipe } from "../ai/recipe.ts";
 import { type Harness, setupFakePhantom } from "./_harness.ts";
 
 setDefaultTimeout(30_000);
 
-const doc = readFileSync(
-  new URL("../../../../docs/apply-placeholder-terminology.md", import.meta.url),
-  "utf-8",
-);
-const examples = [...doc.matchAll(/```json\n([^\n]+)\n```/g)].map((match) => JSON.parse(match[1]));
 const recipe: Recipe = {
   id: "example",
   query: "example",
@@ -24,15 +19,24 @@ beforeEach(() => {
 });
 afterEach(() => harness.cleanup());
 
-it("documents the readable inventory examples without writing placeholders", async () => {
-  expect(examples).toHaveLength(3);
-  expect(await wirePhantomForRecipe(recipe, { cwd: harness.dir })).toEqual(examples[0]);
+it("classifies a readable inventory without writing placeholders", async () => {
+  expect(await wirePhantomForRecipe(recipe, { cwd: harness.dir })).toEqual({
+    present: ["openai:OPENAI_API_KEY"],
+    missing: [],
+    webhooks: [],
+    skipped: [],
+  });
   writeFileSync(harness.vaultPath, "{}");
-  expect(await wirePhantomForRecipe(recipe, { cwd: harness.dir })).toEqual(examples[1]);
+  expect(await wirePhantomForRecipe(recipe, { cwd: harness.dir })).toEqual({
+    present: [],
+    missing: ["openai:OPENAI_API_KEY"],
+    webhooks: [],
+    skipped: [],
+  });
   expect(harness.callsTo("add")).toEqual([]);
 });
 
-it("documents an unreadable inventory alongside the generated Stripe stub", async () => {
+it("skips an unreadable inventory but still generates the Stripe stub", async () => {
   writeFileSync(harness.vaultPath, "not json");
   const result = await wirePhantomForRecipe(
     { ...recipe, providers: [{ name: "stripe" }] },
@@ -43,6 +47,11 @@ it("documents an unreadable inventory alongside the generated Stripe stub", asyn
     webhooks: result.webhooks.map((path) =>
       path.replaceAll("\\", "/").replace(harness.dir.replaceAll("\\", "/"), "<project>"),
     ),
-  }).toEqual(examples[2]);
+  }).toEqual({
+    present: [],
+    missing: [],
+    webhooks: ["<project>/.stack/webhooks/stripe.ts"],
+    skipped: ["stripe"],
+  });
   expect(harness.callsTo("add")).toEqual([]);
 });

@@ -43,3 +43,33 @@ test.each([
   },
   30_000,
 );
+
+test("repeated providers are counted per entry, and noWire skips the vault", async () => {
+  const phantom = setupFakePhantom();
+  const recipe = {
+    id: "migration",
+    query: "ai",
+    createdAt: "2026-10-17T00:00:00.000Z",
+    providers: [{ name: "openai" }, { name: "openai" }],
+  };
+  try {
+    const result = await wirePhantomForRecipe(recipe, { cwd: phantom.dir });
+    expect(result).toEqual({
+      present: [],
+      missing: ["openai:OPENAI_API_KEY", "openai:OPENAI_API_KEY"],
+      webhooks: [],
+      skipped: [],
+    });
+    expect(phantom.callsTo("add")).toEqual([]);
+    expect(await readVault(phantom.dir)).toEqual({});
+    expect(await wirePhantomForRecipe(recipe, { cwd: phantom.dir, noWire: true })).toEqual({
+      present: [],
+      missing: [],
+      webhooks: [],
+      skipped: [],
+    });
+    expect(phantom.callsTo("list")).toHaveLength(1);
+  } finally {
+    phantom.cleanup();
+  }
+});
