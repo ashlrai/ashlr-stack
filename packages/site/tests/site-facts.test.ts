@@ -110,7 +110,7 @@ describe("site facts: sources of truth agree", () => {
 
   test("root registry install guidance does not pin the source version", () => {
     const readme = readRepo("README.md");
-    const section = readme.split("npm / bun registry:")[1]?.split("**Dev install**")[0];
+    const section = readme.split("## Install\n")[1]?.split("\n## ")[0];
     expect(section).toBeDefined();
     expect(section).toContain("npm i -g @ashlr/stack ashlr-stack-mcp");
     expect(section).not.toMatch(/(?:@ashlr\/stack|ashlr-stack-mcp)@\d+\.\d+\.\d+/);

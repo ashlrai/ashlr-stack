@@ -151,6 +151,15 @@ test("no job condition keeps the bare gh-readonly-queue prefix", () => {
   }
 });
 
+test("the full-suite jobs use event conditions at job level", () => {
+  const condition = "    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/pr-'))";
+  for (const id of ["test", "site", "lint"]) {
+    const block = job(id);
+    expect(block.split("\n")).toContain(condition);
+    expect(block).not.toMatch(/github\.event\.pull_request|steps\.scope\.outputs/);
+  }
+});
+
 // Run the real CI Gate script: the queue ref dispatch takes the fast path only for the exact ref.
 test("CI Gate accepts only the exact queue ref on the fast path and fails closed otherwise", () => {
   const gate = job("gate");

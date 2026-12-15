@@ -19,104 +19,27 @@ New projects stall on account setup, copied keys, and agent config. Stack turns 
 
 ## Get started
 
-Use Node.js 20 or newer. No account or API key is needed for this first command.
-
-1. Install the CLI: `npm i -g @ashlr/stack`. One command per system is below.
-2. Run `stack providers --json`.
-3. Look for `schema: "ashlr.stack.providers/v1"`, a `total`, and a `providers` list with names, categories, and authentication methods. An empty `unavailable` list means every provider loaded.
-
-This command reads the bundled catalog without configuring services. If your shell cannot find `stack`, reopen it after installation. For more tasks, use the [command map](docs/cli-command-map.md) or the examples below.
-
-### macOS
-
-```bash
-curl -fsSL https://stack.ashlr.ai/install.sh | bash
-```
-
-`npm i -g @ashlr/stack` installs the same CLI from the npm registry.
-
-### Linux
-
-```bash
-curl -fsSL https://stack.ashlr.ai/install.sh | bash
-```
-
-`npm i -g @ashlr/stack` installs the same CLI from the npm registry.
-
-### Windows
-
-In PowerShell:
-
-```powershell
-irm https://stack.ashlr.ai/install.ps1 | iex
-```
-
-`npm i -g @ashlr/stack` installs the same CLI from the npm registry. The explicit `https://` scheme matters: Windows PowerShell 5.1 will not follow the redirect if the scheme is omitted.
-
-### Try more read-only commands
-
-Agents: read [llms.txt](https://stack.ashlr.ai/llms.txt) (short index) and [llms-full.txt](https://stack.ashlr.ai/llms-full.txt) (full reference). In this repo those files are [packages/site/public/llms.txt](packages/site/public/llms.txt) and [packages/site/public/llms-full.txt](packages/site/public/llms-full.txt).
-
-These four commands are read-only. They need no account and no API key. They print JSON and write nothing. Node.js 20 or newer is what the published 0.3.16 packages declare. More copy-paste blocks: [docs/examples.md](docs/examples.md).
+Use Node.js 20 or newer with npm. Run these examples from an empty directory to try the published CLI. They need no provider account or API key and leave project files alone. npm downloads and caches the package on the first run.
 
 ```bash
 npx -y -p @ashlr/stack stack providers --json
 npx -y -p @ashlr/stack stack recommend "B2B SaaS with auth, AI, and payments" --json
 npx -y -p @ashlr/stack stack scan --json
-npx -y -p @ashlr/stack stack templates list --json
 ```
 
-The recommend JSON has `query`, `hits`, `byCategory`, and `guidance`. `stack scan --json` returns `{ "hits": [] }` in an empty directory.
+The first command returns the catalog with schema `ashlr.stack.providers/v1`. An empty `unavailable` array means every provider loaded. The scan returns `{ "hits": [] }` in an empty directory. Run it from a project directory to detect services used there.
 
-After install, this prints a plan and writes nothing:
+See [Install](#install) for a permanent CLI installation, [Examples](docs/examples.md) for more commands, and [llms.txt](llms.txt) for the agent guide.
 
-```bash
-stack onboard --json
-```
+## MCP server
 
-### MCP server
-
-The same stdio server works for Claude Code, Codex, and Cursor. Each tool runs the `stack` CLI. If no CLI can be launched, the server can still list tools, and tool calls return `Could not run the 'stack' CLI`.
-
-Claude Code:
-
-```bash
-claude mcp add ashlr-stack -- npx -y -p @ashlr/stack -p ashlr-stack-mcp ashlr-stack-mcp
-```
-
-Codex:
-
-```bash
-codex mcp add ashlr-stack -- npx -y -p @ashlr/stack -p ashlr-stack-mcp ashlr-stack-mcp
-```
-
-Cursor, in `~/.cursor/mcp.json` or the project `.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "ashlr-stack": {
-      "command": "npx",
-      "args": ["-y", "-p", "@ashlr/stack", "-p", "ashlr-stack-mcp", "ashlr-stack-mcp"]
-    }
-  }
-}
-```
-
-Claude Code can also install the plugin. Paste these in the Claude session:
-
-```text
-/plugin marketplace add ashlrai/ashlr-stack
-/plugin install stack@ashlr
-```
-
-That adds `/stack:add`, `/stack:apply`, `/stack:doctor`, `/stack:list`, `/stack:recommend`, and `/stack:status`.
+Use the [MCP setup guide](docs/examples.md#mcp-server) to connect Stack to Claude Code, Codex, or Cursor. Each MCP tool calls the CLI. Claude Code also supports the [Stack plugin](packages/plugin/README.md#install).
 
 ## How it works
 
 ![Read JSON, authorize a provider, then Stack records config and selected secrets](docs/assets/readme-how-it-works.svg)
 
-1. **Read.** The four commands in the start block only print data.
+1. **Read.** The quickstart commands print catalog data, recommendations, and scan results.
 2. **Authorize.** A later write uses that provider's OAuth, a personal access token, or an API key you supply. Vercel does not get a new token from Stack.
 3. **Record.** When you ask Stack to add a service, it stores selected secrets in Phantom, writes `.stack.toml` (committed shape) and `.stack.local.toml` (gitignored ids), and can add provider MCP entries. It does not generate your app or a filled `.env`. `stack env export --example` writes an empty `KEY=` file at `.env.example`.
 
@@ -133,7 +56,7 @@ Stack configures supported services for agents in the [AshlrAI open-source ecosy
 ![JSON CLI, one MCP server, and the llms.txt indexes](docs/assets/readme-features.svg)
 
 - **JSON for agents.** Put `--json` after the subcommand: `stack providers --json`. A flag the command does not declare exits 1 and names the closest real option.
-- **One MCP server.** Claude Code, Cursor, and Codex share the snippet above. The server declares <!-- fresh:begin tool-count -->19<!-- fresh:end --> tools, a subset of the CLI. Tool results are CLI text plus an `isError` flag. They are not a secret-redaction boundary.
+- **One MCP server.** The server declares <!-- fresh:begin tool-count -->19<!-- fresh:end --> tools for Claude Code, Cursor, and Codex. Treat tool output as CLI output. Review it for credentials before sharing.
 - **Phantom holds selected secrets.** Stack handles credential values in memory during setup. Persistent entries go through Phantom. Talk about slot names, not secret values.
 - **Local service removal.** `stack remove <service> --json` removes local configuration and MCP wiring and reports any retained vault names in `secrets_kept`. Headless removal can leave secrets in Phantom; upstream resources are retained. See [removal examples](docs/examples.md#remove-local-service-wiring).
 - **Fleet diagnostics.** `stack fleet` and the other fleet commands report fleet state from local data or GitHub. `stack fleet-act --apply` appends an audit request; a separate dispatcher must consume it. See [fleet commands](docs/fleet-commands.md). The core package also exports a staged job runner for structured run records; see [job run records](docs/fleet-job-runs.md).
@@ -142,9 +65,7 @@ Stack configures supported services for agents in the [AshlrAI open-source ecosy
 
 ## Install
 
-The npm command in [Get started](#get-started) installs the CLI. To also install the MCP server:
-
-npm / bun registry:
+Install the CLI globally with `npm i -g @ashlr/stack`, or install both the CLI and MCP server below. The [installation guide](https://stack.ashlr.ai/docs/quickstart/) covers standalone binaries.
 
 > Verified December 14, 2026: npm serves 0.3.16 for all three Stack packages, each declaring Node.js 20 or newer, and the [v0.3.16 GitHub release](https://github.com/ashlrai/ashlr-stack/releases/tag/v0.3.16) provides macOS and Linux arm64 and x64 binaries, a Windows x64 binary, and a checksum sidecar for each. Check `npm view @ashlr/stack-core version`, `npm view @ashlr/stack version` and `npm view ashlr-stack-mcp version` for current versions. This checkout declares the source version shown above; a source version alone does not establish publication. Source development uses Bun.
 
@@ -461,4 +382,4 @@ Ashlr Stack is one of the open-source tools from [AshlrAI](https://ashlr.ai). Se
 
 ## License
 
-MIT.
+[MIT](LICENSE).

@@ -91,31 +91,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Docs-only PRs skip the steps below, but the job still runs and reports,
-      # so the required check never strands. docs/provider-auth-matrix.md (read
-      # by provider-parity.test.ts) and README.md (read by release-preflight)
-      # count as code. Pushes, dispatches, other PRs and an unreadable diff run
-      # everything.
-      - name: Classify changes
-        id: scope
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: |
-          code=true
-          # G1: draft PRs skip the heavy steps; the job name still reports.
-          if [ "$DRAFT" = "true" ]; then code=false; fi
-          if [ "$EVENT" = "pull_request" ] && files="$(git diff --name-only "$BASE...HEAD")" && [ -n "$files" ]; then
-            if ! printf '%s\n' "$files" | grep -Ev '^(docs/provider-auth-matrix\.md|README\.md)$' | grep -Evq '^(docs/[^/]+\.md|[A-Za-z_-]+\.md|LICENSE)$' && ! printf '%s\n' "$files" | grep -Eq '^(docs/provider-auth-matrix\.md|README\.md)$'; then
-              code=false
-            fi
-          fi
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "full suite: $code"
-
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: steps.scope.outputs.code == 'true'
         with:
           bun-version: ${{ matrix.bun }}
 
@@ -127,27 +103,21 @@ jobs:
           restore-keys: bun-${{ runner.os }}-${{ matrix.bun }}-
 
       - name: Install
-        if: steps.scope.outputs.code == 'true'
         run: bun install --frozen-lockfile
 
       - name: Typecheck (root workspace)
-        if: steps.scope.outputs.code == 'true'
         run: bunx tsc --noEmit -p tsconfig.json
 
       - name: Test (bun test)
-        if: steps.scope.outputs.code == 'true'
         run: bun test
 
       - name: Smoke test CLI help
-        if: steps.scope.outputs.code == 'true'
         run: bun run packages/cli/src/index.ts --help
 
       - name: Smoke test providers list
-        if: steps.scope.outputs.code == 'true'
         run: bun run packages/cli/src/index.ts providers
 
       - name: Smoke test stack recommend --json
-        if: steps.scope.outputs.code == 'true'
         run: |
           set -e
           OUT=$(bun run packages/cli/src/index.ts recommend "B2B SaaS with auth and payments" --json)
@@ -162,12 +132,10 @@ jobs:
       # The npm packages ship Bun-built bundles that run under Node >= 20.
       # Build them and drive both under Node 20 so Node compat can't regress.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.scope.outputs.code == 'true'
         with:
           node-version: "20"
 
       - name: Smoke test dist bundles under Node 20
-        if: steps.scope.outputs.code == 'true'
         run: |
           bun run --cwd packages/cli build
           bun run --cwd packages/mcp build
@@ -178,7 +146,7 @@ jobs:
       # the tarballs together and drives the installed bins through the
       # surface Phantom uses (status --json, MCP stack_status/stack_list).
       - name: Release preflight (pack, install, Phantom contract)
-        if: steps.scope.outputs.code == 'true' && (matrix.bun == 'latest')
+        if: matrix.bun == 'latest'
         run: node scripts/release-preflight.mjs
 
   site:
@@ -192,12 +160,10 @@ jobs:
           persist-credentials: false
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: github.event.pull_request.draft != true
         with:
           bun-version: latest
 
       - name: Cache Bun install
-        if: github.event.pull_request.draft != true
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
@@ -205,21 +171,17 @@ jobs:
           restore-keys: bun-${{ runner.os }}-latest-
 
       - name: Install root
-        if: github.event.pull_request.draft != true
         run: bun install --frozen-lockfile
 
       - name: Install site deps
-        if: github.event.pull_request.draft != true
         working-directory: packages/site
         run: bun install --frozen-lockfile
 
       - name: astro check
-        if: github.event.pull_request.draft != true
         working-directory: packages/site
         run: bunx astro check
 
       - name: astro build
-        if: github.event.pull_request.draft != true
         working-directory: packages/site
         run: bun run build
 
@@ -227,11 +189,9 @@ jobs:
       # the deployed site is always current; this keeps the committed copy
       # (what reviewers and source readers see) from drifting behind it.
       - name: CLI reference is committed up to date
-        if: github.event.pull_request.draft != true
         run: git diff --exit-code -- packages/site/src/lib/cli-ref.generated.ts || { echo "::error::Run 'bun packages/site/scripts/gen-cli-ref.ts' and commit packages/site/src/lib/cli-ref.generated.ts"; exit 1; }
 
       - name: Smoke — key public routes exist in dist/
-        if: github.event.pull_request.draft != true
         working-directory: packages/site
         run: |
           set -e
@@ -246,7 +206,6 @@ jobs:
           echo "All public routes present."
 
       - name: Validate public JSON is actually JSON
-        if: github.event.pull_request.draft != true
         working-directory: packages/site
         run: |
           for f in dist/openapi.json dist/mcp.json dist/.well-known/ai-plugin.json dist/manifest.webmanifest; do
@@ -264,31 +223,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Docs-only PRs skip the steps below, but the job still runs and reports,
-      # so the required check never strands. docs/provider-auth-matrix.md (read
-      # by provider-parity.test.ts) and README.md (read by release-preflight)
-      # count as code. Pushes, dispatches, other PRs and an unreadable diff run
-      # everything.
-      - name: Classify changes
-        id: scope
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: |
-          code=true
-          # G1: draft PRs skip the heavy steps; the job name still reports.
-          if [ "$DRAFT" = "true" ]; then code=false; fi
-          if [ "$EVENT" = "pull_request" ] && files="$(git diff --name-only "$BASE...HEAD")" && [ -n "$files" ]; then
-            if ! printf '%s\n' "$files" | grep -Ev '^(docs/provider-auth-matrix\.md|README\.md)$' | grep -Evq '^(docs/[^/]+\.md|[A-Za-z_-]+\.md|LICENSE)$' && ! printf '%s\n' "$files" | grep -Eq '^(docs/provider-auth-matrix\.md|README\.md)$'; then
-              code=false
-            fi
-          fi
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "full suite: $code"
-
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: steps.scope.outputs.code == 'true'
         with:
           bun-version: latest
 
@@ -300,11 +235,9 @@ jobs:
           restore-keys: bun-${{ runner.os }}-latest-
 
       - name: Install
-        if: steps.scope.outputs.code == 'true'
         run: bun install --frozen-lockfile
 
       - name: Biome check
-        if: steps.scope.outputs.code == 'true'
         run: bunx biome check . --reporter=github
 
   secret-scan:
