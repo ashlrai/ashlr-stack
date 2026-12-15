@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, posix, win32 } from "node:path";
 
 export function compileTarget(platform, arch) {
   const cpu = arch === "arm64" || arch === "aarch64" ? "arm64" : arch === "x64" || arch === "x86_64" ? "x64" : "";
@@ -30,8 +30,10 @@ export function releaseAsset(platform, arch) {
 }
 
 export function commitInstallPath(platform, home) {
-  if (platform === "win32") return join(home, ".local", "bin", "stack.exe");
-  return join(home, ".ashlr", "bin", "stack");
+  // Join with the requested platform's rules, not the host's, so the result is
+  // the same whichever OS runs this (the unit test runs on all three).
+  if (platform === "win32") return win32.join(home, ".local", "bin", "stack.exe");
+  return posix.join(home, ".ashlr", "bin", "stack");
 }
 
 function run(command, args, env) {
