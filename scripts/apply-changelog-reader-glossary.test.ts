@@ -9,6 +9,10 @@ const flat = doc.replace(/\s+/g, " ");
 const sources = ["CHANGELOG.md", "packages/site/src/data/CHANGELOG.md"];
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const section = (heading: string) => doc.split(`\n## ${heading}\n`)[1]?.split("\n## ")[0] ?? "";
+const glossaryRows = () =>
+  section("Other words in the entries")
+    .split("\n")
+    .filter((line) => line.startsWith("| ") && !line.startsWith("| Word ") && !line.startsWith("| --- "));
 
 describe("apply changelog reader glossary", () => {
   test("identifies the placeholder as a dummy value, not a secret name or credential", () => {
@@ -49,9 +53,18 @@ describe("apply changelog reader glossary", () => {
     expect(flat).toContain("bun test scripts/apply-changelog-reader-glossary.test.ts");
   });
 
+  test("every glossary term has a nonempty plain-language explanation", () => {
+    for (const row of glossaryRows()) {
+      const cells = row.split("|").map((cell) => cell.trim());
+      const term = cells[1] ?? "";
+      const explanation = cells[2] ?? "";
+      expect(term, `Expected a glossary term in row: ${row}`).not.toBe("");
+      expect(explanation, `Expected a nonempty explanation for ${term || "glossary term"}`).not.toBe("");
+    }
+  });
+
   test.each(["present", "missing"])("defines `%s` in the glossary", (term) => {
-    const rows = section("Other words in the entries").split("\n");
-    const row = rows.find((line) => line.startsWith(`| \`${term}\` |`));
+    const row = glossaryRows().find((line) => line.startsWith(`| \`${term}\` |`));
     const definition = row?.split("|")[2]?.trim() ?? "";
     expect(definition, `Expected a definition for \`${term}\``).not.toBe("");
   });
