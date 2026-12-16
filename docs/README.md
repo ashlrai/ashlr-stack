@@ -50,6 +50,8 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 
 [Phantom wiring in `stack apply`](phantom-wiring-status.md): the vault inventory check, what each result means, and what the generated webhook examples do and do not verify.
 
+Previous location of the webhook guidance: [Verification comment context](phantom-wire-comment-context.md).
+
 ## The `stack apply` placeholder change
 
 In 0.2.1, `stack apply` stopped trying to write placeholder secrets into Phantom. Start with the [placeholder history](apply-placeholder-history.md) or the [placeholder FAQ](apply-placeholder-faq.md), then [troubleshooting `stack apply`](apply-troubleshooting.md) or [inspecting a result](apply-observation.md).
