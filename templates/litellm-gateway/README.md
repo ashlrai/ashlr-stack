@@ -52,7 +52,7 @@ In a new project directory, write the template shape without attempting automati
 stack init --template litellm-gateway --noProvision
 ```
 
-The service entries already exist after init, so `stack add openai` (and the equivalent for the other declared services) reports that the service is already in the stack. The default init provisioning path also encounters these existing entries. Add the provider keys you need to Phantom in a trusted terminal using their names in the table, and create `LITELLM_MASTER_KEY` separately with `phantom add LITELLM_MASTER_KEY`. These actions do not configure LiteLLM or establish that placeholder forwarding works. Keep the master key out of agent environments and do not put secret values in config files or command arguments.
+The service entries already exist after init, so `stack add openai` (and the equivalent for the other declared services) reports that the service is already in the stack. Without `--noProvision`, `stack init` instead runs `stack add` for each declared service and records the ones that succeed. Add the provider keys you need to Phantom in a trusted terminal using their names in the table, and create `LITELLM_MASTER_KEY` separately with `phantom add LITELLM_MASTER_KEY`. These actions do not configure LiteLLM or establish that placeholder forwarding works. Keep the master key out of agent environments and do not put secret values in config files or command arguments.
 
 ## Local verification
 

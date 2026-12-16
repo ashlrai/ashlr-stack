@@ -105,11 +105,14 @@ export const initCommand = defineCommand({
       config = emptyConfig();
     }
 
-    await writeConfig(config, cwd);
+    // `addService` rejects a service that is already listed, so a run that is
+    // about to provision starts with none and records each one as it lands.
+    const serviceNames = Object.keys(config.services);
+    const provisioning = !args.noProvision && !args.dryRun;
+    await writeConfig(provisioning ? { ...config, services: {} } : config, cwd);
 
     // When no template was selected (blank init or --noInteractive), provisioning
     // has nothing to do. Also skip when --noProvision is explicitly passed.
-    const serviceNames = Object.keys(config.services);
     if (templateName && serviceNames.length > 0 && !args.noProvision) {
       const targets = serviceNames.map((name) => ({ name }));
 

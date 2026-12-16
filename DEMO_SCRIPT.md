@@ -1,4 +1,4 @@
-# Stack v0.2 — 60-Second Demo Script
+# Stack 60-Second Demo Script
 
 ## Table of Contents
 
@@ -26,11 +26,11 @@
 |---|---|---|---|---|
 | 0–5 | Show empty directory | `ls` (returns nothing) | Empty prompt | Terminal, directory path visible in prompt |
 | 5–12 | Install Stack via brew | `brew install ashlrai/ashlr/stack` | Tap clone + bottle install, completes in ~5s | Full terminal — watch the brew progress line |
-| 12–18 | Verify install + show version | `stack --version` | `stack 0.2.0` | Terminal |
-| 18–28 | Init project with template | `stack init --template nextjs-supabase-posthog` | Template scaffold: creates Next.js files, `.stack.toml`, `.env.local` skeleton, `.mcp.json` | Terminal — let the file-creation lines scroll |
+| 12–18 | Verify install + show version | `stack --version` | The installed version number | Terminal |
+| 18–28 | Init project with template | `stack init --template nextjs-supabase-posthog` | Writes `.stack.toml` and `.stack.local.toml`, then starts adding each template service (no app files are generated) | Terminal: let the file-creation lines scroll |
 | 28–38 | Provision Supabase | *(automatic — part of init flow)* | Browser jumps to Supabase OAuth consent screen | Switch visual focus to browser for 3–4s, then back to terminal as spinner runs: `provisioning supabase… ✓` |
-| 38–46 | SDK install prompts | *(automatic — part of init flow)* | Terminal: `install @supabase/supabase-js? (Y/n)` → Y; `install posthog-js? (Y/n)` → Y; spinner for each | Terminal — type Y for each prompt, watch the install spinners |
-| 46–50 | Show wired secrets (no values) | `stack doctor` | Green checkmarks for supabase + posthog; phantom placeholder tokens visible, not raw keys | Terminal |
+| 38–46 | SDK install prompts | *(automatic — part of init flow)* | Terminal: Supabase `Install SDK packages?` → Y; PostHog `Install SDK packages?` → Y; spinner for each | Terminal: type Y for each prompt, watch the install spinners |
+| 46–50 | Show wired secrets (no values) | `stack doctor` | Health result for supabase + posthog; no secret values shown | Terminal |
 | 50–55 | Boot the app | `stack exec -- bun dev` | `bun dev` output: `ready - started server on 0.0.0.0:3000` | Terminal, then quick pan to browser |
 | 55–60 | Browser shows live app | *(switch to browser, open localhost:3000)* | Next.js default page loads; Supabase health indicator green | Browser — hold 2–3s, then cut to end card |
 
@@ -45,7 +45,7 @@ Sync one sentence per ~7-second beat. Write these out on a teleprompter doc or s
 | Beat | Time (s) | Line |
 |---|---|---|
 | 1 | 0–7 | "Every new project starts with the same hour: tab-hopping between six dashboards, copying keys, pasting them wrong." |
-| 2 | 7–14 | "Stack v0.2 collapses that into one command — install takes about five seconds." |
+| 2 | 7–14 | "Stack collapses that into one command, and install takes about five seconds." |
 | 3 | 14–21 | "Stack init with a template picks your stack and starts provisioning immediately." |
 | 4 | 21–28 | "The Supabase OAuth dance opens automatically — pick your org, and Stack creates the project." |
 | 5 | 28–35 | "SDKs get installed inline — no separate npm install, no copy-pasting package names." |
@@ -65,7 +65,7 @@ Sync one sentence per ~7-second beat. Write these out on a teleprompter doc or s
 
 > 39 providers. One command.
 >
-> Stack v0.2 — `stack init --template nextjs-supabase-posthog` provisions Supabase, installs the SDKs, wires Phantom secrets, and boots your app in under 60 seconds.
+> Stack: `stack init --template nextjs-supabase-posthog` provisions Supabase, installs the SDKs, wires Phantom secrets, and boots your app in under 60 seconds.
 >
-> Free. MIT. No telemetry.
+> Free. MIT. Telemetry is off unless you opt in.
 > stack.ashlr.ai
