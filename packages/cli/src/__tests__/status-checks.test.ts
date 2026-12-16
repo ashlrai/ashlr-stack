@@ -427,3 +427,39 @@ describe("loadStatus failure reporting", () => {
     expect(loaded.secretCount).toBe(1);
   });
 });
+
+describe("runStatusChecks edge cases", () => {
+  test("a nonsensical concurrency still runs every check", async () => {
+    for (const concurrency of [0, -4, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const results = await runStatusChecks([{ name: "x", run: async () => 1 }], {
+        timeoutMs: 5_000,
+        concurrency,
+      });
+      expect(results).toEqual([{ name: "x", state: "ok", value: 1 }]);
+    }
+  });
+
+  test("no checks is an empty result", async () => {
+    expect(await runStatusChecks([], fastOpts)).toEqual([]);
+  });
+
+  test("a check that throws before returning a promise is an error result, not a crash", async () => {
+    const err = new Error("sync");
+    const results = await runStatusChecks<number>(
+      [
+        {
+          name: "sync-throw",
+          run: () => {
+            throw err;
+          },
+        },
+        { name: "ok", run: async () => 1 },
+      ],
+      fastOpts,
+    );
+    expect(results).toEqual([
+      { name: "sync-throw", state: "error", error: err },
+      { name: "ok", state: "ok", value: 1 },
+    ]);
+  });
+});
