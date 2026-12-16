@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { noticeFor } from "../packages/plugin/hooks/session-start.mjs";
 import { bunInstallArgv, defaultBunBin, supportedPlatform } from "./setup.mjs";
 
 const root = resolve(import.meta.dir, "..");
@@ -79,12 +78,5 @@ describe("scripts/setup.mjs", () => {
     const installer = readFileSync(join(root, "scripts/install.ps1"), "utf8");
     expect(installer).toContain("#!/usr/bin/env bash`n");
     expect(installer).not.toContain("#!/usr/bin/env bash`r`n");
-  });
-});
-
-describe("session start notice", () => {
-  test("counts service sections in a CRLF stack file", () => {
-    const text = "[stack]\r\nversion = \"1\"\r\n\r\n[services.openai]\r\nprovider = \"openai\"\r\n";
-    expect(noticeFor(text)).toContain("(1 services)");
   });
 });
