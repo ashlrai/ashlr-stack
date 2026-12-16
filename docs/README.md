@@ -42,9 +42,9 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 - [Fleet job run records](fleet-job-runs.md) and [fleet job prompts](fleet-job-prompts.md).
 - [Fleet outcome trends](fleet-metrics.md).
 - [Worktree disk report](worktree-disk.md) and the [safe fleet worktree GC proposal](worktree-gc-proposal.md).
-- [Fleet repo hygiene report](fleet-repo-hygiene.md) (data: [fleet-repo-hygiene.json](fleet-repo-hygiene.json)).
+- Fleet repo hygiene: `bun scripts/repo-hygiene.ts --md <file>` writes a current, read-only report on demand. No snapshot is committed.
 - [Autonomous fleet recovery](AUTONOMOUS-RECOVERY.md): operator runbook and proposal.
-- Research and proposals: [leader fleet context](leader-fleet-context-proposal.md), [frontier local model evaluation](LOCAL-MODELS.md) and [Devin Local assessment](DDEVIN-LOCAL.md).
+- [Leader fleet context](leader-fleet-context-proposal.md): audit and integration proposal.
 
 ## Phantom wiring in `stack apply`
 
