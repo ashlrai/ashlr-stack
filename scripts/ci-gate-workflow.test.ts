@@ -107,13 +107,6 @@ test("secret scan does not fall back to HEAD~1 on pull_request or merge_group", 
 
 test("OS gates report beside CI Gate and do not join its needs", () => {
   expect(job("gate")).toMatch(/needs: \[fast, secret-scan, test, site, lint, secret-shape\]/);
-  const testJob = job("test");
-  expect(testJob).toContain("name: Test + smoke (Bun ${{ matrix.bun }}, ${{ matrix.shard }})");
-  expect(testJob).toContain("shard: core-cli-mcp");
-  expect(testJob).toContain("shard: site-scripts");
-  expect(testJob).toContain("run: bun test ${{ matrix.paths }}");
-  expect(testJob).toContain("if: matrix.smoke == 'true'");
-  expect(testJob).toContain("hashFiles('bun.lock', 'bun.lockb')");
   for (const [id, name] of [
     ["gate-linux", "Gate (linux)"],
     ["gate-windows", "Gate (windows)"],
@@ -140,7 +133,6 @@ test("OS gates report beside CI Gate and do not join its needs", () => {
   expect(job("install-smoke-windows")).toContain("run_windows_install == 'true'");
   expect(job("os-windows")).toContain("timeout-minutes: 13");
   expect(job("install-smoke-windows")).toContain("timeout-minutes: 3");
-  expect(job("os-windows")).toContain("deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}");
   expect(job("os-windows")).toContain("run_foreign_os == 'true'");
   expect(job("os-macos")).toContain("run_foreign_os == 'true'");
   expect(job("install-smoke-macos")).toContain("run_foreign_os == 'true'");
@@ -150,6 +142,80 @@ test("OS gates report beside CI Gate and do not join its needs", () => {
   expect(job("classify")).toContain("node scripts/ci-os-scope.mjs");
   expect(job("install-smoke-linux")).toContain("bun scripts/ci-install-smoke.mjs release");
   expect(ci).not.toMatch(/pull_request_target|workflow_run|id-token:|secrets\./);
+});
+
+test("both Bun versions run every tracked Bun test in exactly one Linux shard", () => {
+  const linux = job("test");
+  expect(linux).toContain("name: Test + smoke (Bun ${{ matrix.bun }}, ${{ matrix.shard }})");
+  expect(linux).toContain("run: bun test ${{ matrix.paths }}");
+  expect(linux).toContain("if: matrix.smoke == 'true'");
+  const rows = [...linux.matchAll(/^ {10}- bun: ("1\.2\.0"|latest)\n {12}shard: (\S+)\n {12}paths: (.+)\n {12}smoke: "(true|false)"/gm)];
+  expect(rows).toHaveLength(4);
+
+  const tracked = spawnSync("git", ["ls-files", "-z"], {
+    cwd: join(import.meta.dir, ".."),
+    encoding: "utf8",
+  });
+  expect(tracked.status).toBe(0);
+  const tests = tracked.stdout.split("\0").filter((path) =>
+    /[._](?:test|spec)\.[cm]?[jt]sx?$/.test(path) &&
+    !path.split("/").some((part) => part.startsWith(".") || part === "node_modules")
+  );
+  expect(tests).toContain("test/cli-help-exit.test.ts");
+  expect(tests).toContain("tests/changelog-parity.test.ts");
+
+  for (const version of ['"1.2.0"', "latest"]) {
+    const shards = rows.filter((row) => row[1] === version);
+    expect(shards.map((row) => [row[2], row[4]])).toEqual([
+      ["core-cli-mcp", "true"],
+      ["site-repo", "false"],
+    ]);
+    for (const path of tests) {
+      // Bun 1.2 treats these arguments as substring filters.
+      const matches = shards.filter((row) =>
+        row[3]?.split(" ").some((filter) => path.includes(filter))
+      );
+      expect(matches.length, `${version} ${path}`).toBe(1);
+    }
+  }
+});
+
+test("Windows runs both full-suite shards with one typecheck and one cache writer", () => {
+  const windows = job("os-windows");
+  expect(windows).toContain('shard: ["1/2", "2/2"]');
+  expect(windows).toContain("fail-fast: false");
+  expect(windows).toContain("run: bun test --only-failures --shard=${{ matrix.shard }}");
+  expect(windows).toMatch(/if: matrix\.shard == '1\/2'\n {8}run: bunx tsc --noEmit -p tsconfig\.json/);
+  const key = "bun-${{ runner.os }}-${{ runner.arch }}-1.4.4-${{ hashFiles('bun.lock', 'bun.lockb') }}";
+  expect(windows.match(/^ {10}key: (.+)$/gm)).toEqual([`          key: ${key}`, `          key: ${key}`]);
+  expect(windows).toContain("matrix.shard == '1/2' &&\n          steps.deps-cache.outputs.cache-hit != 'true'");
+  expect(windows).not.toMatch(/npm-cache|packages\/(cli|mcp)\/dist/);
+});
+
+test("all install smoke jobs build the CLI from a scoped install and verify published releases", () => {
+  for (const os of ["linux", "windows", "macos"]) {
+    const smoke = job(`install-smoke-${os}`);
+    expect(smoke).toContain("run: bun install --frozen-lockfile --filter '@ashlr/stack'");
+    expect(smoke).not.toContain("uses: actions/cache");
+    expect(smoke).toContain("run: bun scripts/ci-install-smoke.mjs commit");
+    expect(smoke).toContain(
+      "if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')\n" +
+      "        run: bun scripts/ci-install-smoke.mjs release",
+    );
+  }
+});
+
+test("daily Linux jobs share the workspace lockfile cache and install site dependencies once", () => {
+  const lockfile = "hashFiles('bun.lock', 'bun.lockb')";
+  for (const id of ["test", "site", "lint"]) {
+    const keys = job(id).match(/^ {10}key: .+$/gm) ?? [];
+    expect(keys.length).toBeGreaterThan(0);
+    for (const key of keys) expect(key).toContain(lockfile);
+  }
+  const site = job("site");
+  expect(site.match(/bun install --frozen-lockfile/g)).toHaveLength(1);
+  expect(site).toContain("run: bunx astro check");
+  expect(site).toContain("run: bun run build");
 });
 
 test("no job condition keeps the bare gh-readonly-queue prefix", () => {
