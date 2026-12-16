@@ -11,6 +11,7 @@
 
 import { lstatSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { isEnoent } from "@ashlr/stack-core/errors";
 import type { ToolDef } from "./tools.ts";
 import { validateToolInput } from "./tools.ts";
 
@@ -108,13 +109,13 @@ function canonicalPath(path: string): string {
   try {
     return realpathSync(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (!isEnoent(error)) throw error;
     // A dangling symlink is not a missing ordinary file. Refuse it rather
     // than assuming that its target will eventually be inside the project.
     try {
       if (lstatSync(path).isSymbolicLink()) throw error;
     } catch (statError) {
-      if (statError === error || (statError as NodeJS.ErrnoException).code !== "ENOENT") {
+      if (statError === error || !isEnoent(statError)) {
         throw statError;
       }
     }

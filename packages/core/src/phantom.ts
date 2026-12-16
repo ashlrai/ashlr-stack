@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { PhantomNotInstalledError, StackError } from "./errors.ts";
+import { PhantomNotInstalledError, StackError, isEnoent } from "./errors.ts";
 import {
   nativeCwd,
   phantomEnv,
@@ -245,7 +245,7 @@ export async function exec(args: string[], opts: ExecOptions = {}): Promise<Phan
       if (settled) return;
       settled = true;
       clearTimer();
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if (isEnoent(err)) {
         reject(new PhantomNotInstalledError());
         return;
       }

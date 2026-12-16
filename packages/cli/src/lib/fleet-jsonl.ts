@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { type FileHandle, lstat, open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { isRecord } from "@ashlr/stack-core";
+import { isEnoent, isRecord } from "@ashlr/stack-core";
 
 /** A path under the fleet runs root, `~/.ashlr-runs`; the default source for every `stack fleet` reader. */
 export const fleetRunsPath = (...parts: string[]): string =>
@@ -94,7 +94,7 @@ export async function readFleetText(
     }
   } catch (error) {
     return {
-      status: (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : ioStatus,
+      status: isEnoent(error) ? "missing" : ioStatus,
       text: "",
     };
   }
