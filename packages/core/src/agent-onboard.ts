@@ -186,7 +186,11 @@ function inspectFile(spec: ClientSpec, path: string): Inspection {
 export function planOnboarding(opts: OnboardOptions = {}): OnboardEntryPlan[] {
   const home = opts.home ?? homedir();
   const pathEnv = opts.pathEnv ?? process.env.PATH ?? "";
-  const clients = opts.clients ?? AGENT_CLIENTS;
+  // One entry per client. A repeated name (`--client gemini,gemini`) made
+  // apply write the file twice under one backup stamp: the second backup
+  // overwrote the original with the already-wired file, so `--undo` could no
+  // longer restore what the user had.
+  const clients = [...new Set(opts.clients ?? AGENT_CLIENTS)];
   return clients.map((client) => {
     const spec = SPECS[client];
     const configPath = configPathFor(client, home);

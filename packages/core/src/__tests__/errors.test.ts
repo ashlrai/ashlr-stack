@@ -54,6 +54,21 @@ describe("ProviderNotFoundError", () => {
     await expect(getProvider("supabse")).rejects.toThrow("Did you mean supabase?");
   });
 
+  test("getProvider rejects Object.prototype names instead of returning a non-provider", async () => {
+    // Regression: `stack login constructor` used to crash with
+    // "provider.login is not a function" because the registry lookup
+    // fell through to Object.prototype.
+    const { getProvider } = await import("../providers/index.ts");
+    for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty", "valueOf"]) {
+      const err = await getProvider(name).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(ProviderNotFoundError);
+      expect((err as ProviderNotFoundError).code).toBe("PROVIDER_NOT_FOUND");
+    }
+  });
+
   test("edge: an empty provider name still produces a well-formed message", () => {
     const err = new ProviderNotFoundError("");
     expect(err.code).toBe("PROVIDER_NOT_FOUND");

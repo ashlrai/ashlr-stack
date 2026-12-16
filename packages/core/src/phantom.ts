@@ -200,11 +200,14 @@ export async function exec(args: string[], opts: ExecOptions = {}): Promise<Phan
         ...(timedOut ? { timedOut: true } : {}),
       };
       if (result.code !== 0 && !opts.allowFailure) {
+        // Interactive runs inherit stdio, so there is no captured detail: end
+        // the sentence instead of leaving "failed (exit 3): " before the hint.
+        const detail = stderr.trim() || stdout.trim();
         reject(
           new StackError(
             "PHANTOM_EXEC_FAILED",
             result.completion === "exited"
-              ? `phantom ${formatArgsForError(args)} failed (exit ${result.code}): ${stderr.trim() || stdout.trim()}`
+              ? `phantom ${formatArgsForError(args)} failed (exit ${result.code})${detail ? `: ${detail}` : "."}`
               : `phantom ${formatArgsForError(args)} did not complete (${result.completion}); result unconfirmed`,
           ),
         );
@@ -300,7 +303,7 @@ export async function addSecret(key: string, value: string, cwd?: string): Promi
   }
   throw new StackError(
     "PHANTOM_EXEC_FAILED",
-    `phantom add ${key} --stdin failed (exit ${result.code}): ${detail}`,
+    `phantom add ${key} --stdin failed (exit ${result.code})${detail ? `: ${detail}` : "."}`,
   );
 }
 
