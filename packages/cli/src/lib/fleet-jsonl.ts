@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { type FileHandle, lstat, open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { isEnoent, isRecord } from "@ashlr/stack-core";
+import { isEnoent, isRecord, parseJsonRecord } from "@ashlr/stack-core";
 
 /** A path under the fleet runs root, `~/.ashlr-runs`; the default source for every `stack fleet` reader. */
 export const fleetRunsPath = (...parts: string[]): string =>
@@ -132,21 +132,17 @@ interface FleetJsonlOptions extends FleetReadOptions {
   flagRow?: (row: FleetRow) => boolean;
 }
 
-const jsonlLine = (line: string): FleetRow | null => {
-  try {
-    const row: unknown = JSON.parse(line);
-    return isRecord(row) ? row : null;
-  } catch {
-    return null;
-  }
-};
-
 /** Parse an already-read journal; null means malformedLines "fail" tripped. */
 export function parseFleetJsonl(
   text: string,
   options: Pick<FleetJsonlOptions, "allowArray" | "malformedLines" | "parseLine" | "flagRow"> = {},
 ): FleetRowsSource | null {
-  const { allowArray = false, malformedLines = "fail", parseLine = jsonlLine, flagRow } = options;
+  const {
+    allowArray = false,
+    malformedLines = "fail",
+    parseLine = parseJsonRecord,
+    flagRow,
+  } = options;
   if (allowArray && text.trim().startsWith("[")) {
     try {
       const data: unknown = JSON.parse(text);

@@ -4,6 +4,7 @@ import { copyFile, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { StackError, fsError } from "./errors.ts";
+import { isRecord } from "./fleet/is-record.ts";
 import {
   atomicWriteJsonFile,
   atomicWriteText,
@@ -168,7 +169,7 @@ function inspectFile(spec: ClientSpec, path: string): Inspection {
   if (raw.trim() === "") return { state: "not-wired" };
   try {
     const parsed = parseJsonText<{ mcpServers?: Record<string, unknown> }>(raw);
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    if (!isRecord(parsed)) {
       return { state: "error", error: "config is not a JSON object" };
     }
     const servers = parsed.mcpServers;
