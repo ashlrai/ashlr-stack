@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { emitTelemetry } from "@ashlr/stack-core";
+import { emit as emitTelemetry } from "@ashlr/stack-core/telemetry";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "./exit-codes.ts";
 import { buildHandshake } from "./lib/handshake.ts";
