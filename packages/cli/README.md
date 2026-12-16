@@ -171,4 +171,4 @@ Coding agents maintain this package through pull requests in [ashlrai/ashlr-stac
 
 ## License
 
-MIT. See the repository [LICENSE](../../LICENSE).
+MIT. See [LICENSE](./LICENSE).
