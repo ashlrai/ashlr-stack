@@ -222,7 +222,7 @@ Root options go before a command; other options go after the command shown. Use 
 | `stack telemetry disable` | - |
 | `stack templates` | `--json` |
 | `stack templates list` | `--json` |
-| `stack templates apply` | `--no-continueOnError` |
+| `stack templates apply` | `--continueOnError`, `--no-continueOnError` |
 | `stack providers` | `--category`, `--json` |
 | `stack recommend` | `--k`, `--category`, `--json`, `--save`, `--synth` |
 | `stack apply` | `--noWire`, `--noRollback`, `--dryRun` |

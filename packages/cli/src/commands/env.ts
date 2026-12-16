@@ -238,7 +238,7 @@ export const envCommand = defineCommand({
       },
     }),
   },
-  // Bare `stack env` means `stack env show`. citty 0.1.6 also calls this
+  // Bare `stack env` means `stack env show`. citty also calls this
   // parent `run` after a matched subcommand, so only act when none was given.
   async run({ rawArgs }) {
     if (rawArgs.some((a) => !a.startsWith("-"))) return;

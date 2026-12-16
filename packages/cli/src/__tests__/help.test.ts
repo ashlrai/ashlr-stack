@@ -96,7 +96,7 @@ const unquote = (literal: string) =>
 
 // The `meta { name, description }` literal of a command file, mirroring
 // scripts/freshness/lib.mjs so the check tracks the same convention. citty
-// renders backticks as inline-code markup, so they never reach the output.
+// prints descriptions verbatim, including any backticks they carry.
 function metaDescription(command: RegisteredCommand): string {
   const src = readFileSync(join(SRC_DIR, "commands", command.file), "utf8");
   const meta = src.match(
@@ -106,7 +106,7 @@ function metaDescription(command: RegisteredCommand): string {
   );
   if (!meta)
     throw new Error(`commands/${command.file}: no meta { name: "${command.name}", description }`);
-  return unquote(meta[1]).replace(/`/g, "");
+  return unquote(meta[1]);
 }
 
 // Fully parallel spawns thrash (38 cold bun processes each want ~2s of CPU),

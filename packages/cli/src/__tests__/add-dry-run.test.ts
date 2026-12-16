@@ -37,7 +37,7 @@ function mkTmp(): string {
 
 /**
  * `add <provider> --dry-run` is the documented "safe, no-op" form. Regression
- * guard: citty 0.1.6 silently dropped the kebab spelling (the arg key is
+ * guard: citty 0.1.x silently dropped the kebab spelling (the arg key is
  * `dryRun`), so `--dry-run` fell through to the real provisioning flow —
  * `provider.login()` and live network/vault writes — instead of the preview.
  *

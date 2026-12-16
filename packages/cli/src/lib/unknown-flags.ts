@@ -4,7 +4,7 @@ import type { ArgsDef, CommandDef } from "citty";
  * Find the first option on the command line that the resolved command does
  * not declare.
  *
- * citty 0.1.6 parses unknown options into `args` and never complains, so a
+ * citty parses unknown options into `args` and never complains, so a
  * typo was silently dropped and the command ran without it: `stack list --jsn`
  * printed the human list with exit 0, and `stack upgrade --json` printed a
  * banner an agent could not parse. runCli refuses the command instead.
@@ -191,6 +191,56 @@ export async function findUnknownFlag<T extends ArgsDef = ArgsDef>(
     }
   }
   return check(own, args, command, true);
+}
+
+/**
+ * The deepest command a raw argv resolves to, walking citty's rule at each
+ * level: the first token that does not start with "-" names the subcommand
+ * (and a bare "--" ends the search). Mirrors citty's `_findSubCommand` —
+ * an exact key first, then each subcommand's `meta.alias` — so a name that
+ * resolves to nothing comes back as `missing` with the chain it was found
+ * under. Used both to report an unknown command without letting citty
+ * resolve every lazy subcommand, and to pick the command whose usage a
+ * parse error should print.
+ */
+// A command anywhere in the tree — citty's own SubCommandsDef types children
+// as CommandDef<any>; a specific CommandDef<T> is not assignable to
+// CommandDef<ArgsDef> under citty 0.2's stricter generics.
+// biome-ignore lint/suspicious/noExplicitAny: mirrors citty's SubCommandsDef
+type AnyCommand = CommandDef<any>;
+
+export async function resolveSubCommandChain(
+  cmd: AnyCommand,
+  rawArgs: string[],
+  parent?: AnyCommand,
+): Promise<{ target: AnyCommand; parent?: AnyCommand; missing?: string }> {
+  const subCommands = await resolveValue(
+    cmd.subCommands as Resolvable<Record<string, Resolvable<CommandDef>>> | undefined,
+  );
+  if (!subCommands || Object.keys(subCommands).length === 0) {
+    return { target: cmd, parent };
+  }
+  const end = rawArgs.indexOf("--");
+  const own = end < 0 ? rawArgs : rawArgs.slice(0, end);
+  const index = own.findIndex((arg) => !arg.startsWith("-"));
+  if (index < 0) return { target: cmd, parent };
+  const name = own[index] as string;
+  let sub = await resolveValue(subCommands[name]);
+  if (!sub) {
+    // citty also matches each subcommand's meta.alias.
+    for (const candidate of Object.values(subCommands)) {
+      const resolved = await resolveValue(candidate);
+      const meta = (await resolveValue(
+        resolved?.meta as Resolvable<{ alias?: string | string[] }> | undefined,
+      )) as { alias?: string | string[] } | undefined;
+      if (meta?.alias && [meta.alias].flat().includes(name)) {
+        sub = resolved;
+        break;
+      }
+    }
+  }
+  if (!sub) return { target: cmd, parent, missing: name };
+  return resolveSubCommandChain(sub, rawArgs.slice(index + 1), cmd);
 }
 
 /**
