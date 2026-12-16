@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -185,6 +185,16 @@ plugin({
 });
 
 describe("unexpected raw errors", () => {
+  // runCli reports failure by setting process.exitCode. Left set, it becomes the
+  // exit status of the whole `bun test` process and fails CI with zero failed tests.
+  let savedExitCode: typeof process.exitCode;
+  beforeEach(() => {
+    savedExitCode = process.exitCode;
+  });
+  afterEach(() => {
+    process.exitCode = savedExitCode ?? 0;
+  });
+
   const failing = (err: Error) =>
     defineCommand({
       meta: { name: "stack" },
