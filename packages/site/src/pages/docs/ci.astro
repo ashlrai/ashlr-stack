@@ -6,104 +6,55 @@ import { SOURCE_VERSION } from "~/lib/site-facts.generated";
 
 <Docs
   title="CI integration"
-  description="CI health workflow generation is unavailable. Inspect the refusal and optionally collect a separate local source-drift report."
+  description="Run stack doctor --reconcile and stack scan --json in CI without credentials. stack ci init does not generate a workflow."
   eyebrow="Integrations"
 >
-  <h2>The shape</h2>
+  <h2>What runs in CI</h2>
   <p>
-    In the reviewed source, CI health workflow generation is unavailable:
-  </p>
-
-  <ol>
-    <li>
-      Review the <strong><a href="https://phm.dev" target="_blank" rel="noopener" class="text-[color:var(--color-ink-100)] underline decoration-dotted decoration-[#3b82f6]/40 underline-offset-4 hover:decoration-[#3b82f6] hover:text-[#3b82f6] transition-colors">Phantom</a> Cloud</strong> boundary: unattended pull is unsupported by Phantom Secrets 0.7.9.
-    </li>
-    <li>
-      Inspect <code>stack ci init</code>. The admitted source refuses workflow generation with exit code <code>1</code>; it does not write a workflow.
-    </li>
-    <li>
-      Optionally collect a JSON source-drift report separately. It is not a credentialed health check or working CI bootstrap.
-    </li>
-  </ol>
-
-  <p>
-    Unattended Cloud pull is unsupported with Phantom Secrets 0.7.9. Cloud pull requires stdin, stdout and stderr on a trusted terminal; --force only declares overwrites and does not bypass that requirement. PHANTOM_CLOUD_TOKEN is not a supported Cloud bearer-token input, and the local vault passphrase is not the separate Cloud encryption key. Adding those GitHub secrets does not enable unattended Cloud pull.
-  </p>
-
-  <h2 id="scaffold-the-workflow">Check workflow availability</h2>
-
-  <Code
-    code={`# Inspect the installed command interface
-stack ci init --help
-
-# Reviewed source refuses generation with exit 1
-stack ci init
-
-# Compatibility flag: still refuses; does not overwrite
-stack ci init --force
-# Bare \`stack ci\` gives the same refusal; --json prints {"error": "..."}
-stack ci --json`}
-    lang="bash"
-    theme="github-dark-dimmed"
-  />
-
-  <p>
-    The source first checks whether <code>.stack.toml</code> exists; this is not TOML validation. If <code>.github/workflows/stack-ci.yml</code> already exists and <code>--force</code> is absent, it reports that the file was not changed. Otherwise it reports generation unavailable. All these command-body refusal paths exit 1 before any workflow directory creation or file write. <code>--force</code> only changes which refusal is reached; it is not an overwrite override.
-  </p>
-
-  <h2 id="the-generated-workflow">Refusal output</h2>
-
-  <Code
-    code={`CI health workflow unavailable: Phantom Cloud pull requires trusted-terminal approval. No workflow was written. Instead, run \`stack doctor\` from a trusted terminal, or \`stack doctor --reconcile --json\` in CI for a credential-free source-drift report.`}
-    lang="text"
-    theme="github-dark-dimmed"
-  />
-
-  <h2 id="repository-secrets">Cloud prerequisites</h2>
-  <p>
-    These names appeared in the former Cloud recipe. Adding them in <strong>Settings → Secrets and variables → Actions</strong> does not enable unattended Cloud pull with Phantom Secrets 0.7.9:
+    Two checks read only the files in the checkout. They need no account, no
+    secrets and no Phantom vault:
   </p>
 
   <table>
     <thead>
       <tr>
-        <th style="width: 32%">Secret</th>
-        <th>Where it comes from</th>
+        <th style="width: 44%">Command</th>
+        <th>Exit code</th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td><code>PHANTOM_VAULT_PASSPHRASE</code></td>
-        <td>
-          A local-vault passphrase is not Phantom Secrets 0.7.9’s separate Cloud encryption key. It does not enable unattended Cloud pull.
-        </td>
+        <td><code>stack doctor --reconcile</code></td>
+        <td><code>0</code> in sync, <code>2</code> on drift. Use this to fail a job.</td>
       </tr>
       <tr>
-        <td><code>PHANTOM_CLOUD_TOKEN</code></td>
-        <td>
-          Phantom Secrets 0.7.9 reads its Cloud bearer token from its credential store, not this environment variable. Check <code>phantom --help</code>; this environment variable is not supported Cloud authentication.
-        </td>
+        <td><code>stack doctor --reconcile --json</code></td>
+        <td><code>0</code> even on drift. Read <code>status</code> or the lists.</td>
+      </tr>
+      <tr>
+        <td><code>stack scan --json</code></td>
+        <td><code>0</code>. Reports detected providers and adds nothing.</td>
       </tr>
     </tbody>
   </table>
 
-  <h2>Exit-code behaviour</h2>
+  <p>
+    Neither check contacts a provider or validates a credential. The full{" "}
+    <code>stack doctor</code> health check reads credentials through Phantom
+    and is not covered here.
+  </p>
+
+  <h2 id="json-report-shape">Source-drift report</h2>
 
   <Code
-    code={`# Illustrative source refusal; no workflow write
-$ stack ci init
-CI health workflow unavailable: Phantom Cloud pull requires trusted-terminal approval. No workflow was written. Instead, run \`stack doctor\` from a trusted terminal, or \`stack doctor --reconcile --json\` in CI for a credential-free source-drift report.
-$ echo $?
-1`}
+    code={`# Fail the step on drift (exit 2)
+stack doctor --reconcile
+
+# Or save a report; drift itself returns 0
+stack doctor --reconcile --json > stack-source-drift.json`}
     lang="bash"
     theme="github-dark-dimmed"
   />
-
-  <p>
-    The existing config and file guards also refuse with exit 1. Running a GitHub job manually does not supply the trusted-terminal ceremony required by Phantom Secrets 0.7.9. The producer does not emit a Cloud workflow, and no unattended health integration is established here.
-  </p>
-
-  <h2 id="json-report-shape">Optional source-drift report</h2>
 
   <Code
     code={`{
@@ -131,44 +82,22 @@ $ echo $?
   />
 
   <p>
-    The JSON above illustrates <code>stack doctor --reconcile --json</code>: <code>configured</code> and{" "}
-    <code>detected</code> record config services and source detections; <code>orphans</code> and{" "}
-    <code>untracked</code> record their differences. The lists sit inside the shared doctor envelope
+    <code>configured</code> and <code>detected</code> list the services in{" "}
+    <code>.stack.toml</code> and the providers found in the project.{" "}
+    <code>orphans</code> and <code>untracked</code> are the differences. The
+    lists sit inside the shared doctor envelope
     (<code>ashlr.stack.doctor/v1</code>; <code>version</code> is the Stack CLI version):{" "}
     <code>native_status</code> is <code>in-sync</code> or <code>drift</code>, <code>status</code> is{" "}
     <code>ok</code> or <code>warn</code>, and <code>checks</code> holds one <code>warn</code> entry per
-    orphan or untracked service. This branch returns before Phantom and health checks and returns 0 on
-    detected drift, so tooling must read <code>status</code> or the lists; scanner or I/O errors can
-    still fail. It is not credential or provider-health acceptance.
+    orphan or untracked service. Scanner or I/O errors can still fail the
+    command. See <a href="/docs/maintenance/">Maintenance</a> for what the scan
+    reads.
   </p>
 
-  <h2>Other CI systems</h2>
+  <h2 id="scan-in-ci"><code>stack scan</code> in CI</h2>
   <p>
-    <code>stack ci init</code> does not generate a health workflow for GitHub Actions or another CI system. An optional source-drift report can be collected separately:
-  </p>
-
-  <Code
-    code={`# Optional local source-drift report; drift itself returns 0
-stack doctor --reconcile --json > stack-source-drift.json`}
-    lang="bash"
-    theme="github-dark-dimmed"
-  />
-
-  <p>
-    A supported unattended credentialed health integration remains separate work. Open
-    an issue on{" "}
-    <a
-      href="https://github.com/ashlrai/ashlr-stack/issues"
-      rel="noopener noreferrer"
-      target="_blank"
-    >GitHub</a> if you want yours prioritised.
-  </p>
-
-  <h2 id="scan-in-ci"><code>stack scan</code> in CI — existing repos</h2>
-  <p>
-    If you're adopting Stack in a repo that already has services wired up
-    manually (environment variables set, packages installed), use{" "}
-    <code>stack scan</code> to detect them without interactive prompts:
+    In a repo that already has services wired up by hand, <code>stack scan</code>{" "}
+    reports them without prompts:
   </p>
 
   <Code
@@ -201,7 +130,7 @@ stack scan --json --confidence medium`}
     </tbody>
   </table>
 
-  <p>Illustrative JSON output shape:</p>
+  <p>Example output:</p>
 
   <Code
     code={`{
@@ -214,13 +143,39 @@ stack scan --json --confidence medium`}
     theme="github-dark-dimmed"
   />
 
+  <h2 id="stack-ci-init"><code>stack ci init</code> is unavailable</h2>
   <p>
-    Combine with <code>stack doctor --reconcile</code> to also detect drift
-    between <code>.stack.toml</code> and source imports. See{" "}
-    <a href="/docs/maintenance/">Maintenance</a> for details.
+    <code>stack ci init</code> used to write a GitHub Actions workflow that
+    pulled secrets from <a href="https://phm.dev" target="_blank" rel="noopener noreferrer">Phantom</a>{" "}
+    Cloud. Phantom Secrets 0.7.9 requires a trusted terminal for Cloud pull,
+    so the command now refuses with exit code <code>1</code> and never writes
+    or overwrites a workflow. <code>--force</code> is accepted for
+    compatibility and changes nothing. <code>--json</code> prints the refusal
+    as <code>{`{"error": "..."}`}</code>.
   </p>
 
-  <h2>Rotating secrets from CI</h2>
+  <Code
+    code={`$ stack ci init
+CI health workflow unavailable: Phantom Cloud pull requires trusted-terminal approval. No workflow was written. Instead, run \`stack doctor\` from a trusted terminal, or \`stack doctor --reconcile --json\` in CI for a credential-free source-drift report.
+$ echo $?
+1`}
+    lang="bash"
+    theme="github-dark-dimmed"
+  />
+
+  <p>
+    Setting <code>PHANTOM_CLOUD_TOKEN</code> or{" "}
+    <code>PHANTOM_VAULT_PASSPHRASE</code> as repository secrets does not
+    enable an unattended pull. If you need credentialed health checks in CI,
+    open an issue on{" "}
+    <a
+      href="https://github.com/ashlrai/ashlr-stack/issues"
+      rel="noopener noreferrer"
+      target="_blank"
+    >GitHub</a>.
+  </p>
+
+  <h2>Rotating secrets</h2>
   <div class="callout callout-warn">
     <strong>Rotate at the provider using its supported process.</strong> Stack doctor reports available checks; it does not rotate credentials. <code>stack login &lt;provider&gt;</code> runs the provider login path, but cached credentials and create-only storage can prevent replacement. Verify the resulting slot and your separately qualified CI credential delivery before relying on it.
   </div>
