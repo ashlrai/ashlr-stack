@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
  */
 
 type PreflightMode = "off" | "on" | "strict";
-export type Verdict = "ready" | "degraded" | "blocked" | "unknown";
+type Verdict = "ready" | "degraded" | "blocked" | "unknown";
 
 interface PreflightOutcome {
   /** null when the preflight was off or could not run. */

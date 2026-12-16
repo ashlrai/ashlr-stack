@@ -67,7 +67,7 @@ export async function promptSecret(
  * no host prompt is configured. Resumes stdin, reads until newline, then
  * pauses stdin so the parent process doesn't hang waiting for EOF.
  */
-export async function readLine(): Promise<string> {
+async function readLine(): Promise<string> {
   return new Promise((resolve) => {
     let buf = "";
     const onData = (chunk: Buffer) => {

@@ -1,4 +1,4 @@
-export interface UseCaseLink {
+interface UseCaseLink {
   label: string;
   href: string;
 }

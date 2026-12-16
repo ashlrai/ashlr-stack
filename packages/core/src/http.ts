@@ -37,7 +37,7 @@ export interface RetryOptions {
 
 const DEFAULT_RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
 
-export function defaultRetryOn(res: Response): boolean {
+function defaultRetryOn(res: Response): boolean {
   return DEFAULT_RETRY_STATUSES.has(res.status);
 }
 

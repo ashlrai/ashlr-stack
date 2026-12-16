@@ -79,7 +79,7 @@ export interface Harness {
   cleanup(): void;
 }
 
-export interface HarnessOptions {
+interface HarnessOptions {
   /** Synthetic config observation; never claims vault readiness or authority. */
   initialized?: boolean;
   /**

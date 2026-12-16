@@ -10,9 +10,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-export type HealthStatus = "ok" | "degraded" | "unknown";
+type HealthStatus = "ok" | "degraded" | "unknown";
 
-export interface HandshakeCheck {
+interface HandshakeCheck {
   id: string;
   status: "ok" | "missing" | "absent";
 }

@@ -392,7 +392,7 @@ async function mcpToolsForRef(): Promise<McpToolDef[]> {
   return TOOLS;
 }
 
-export async function renderMcpRefTs(): Promise<string> {
+async function renderMcpRefTs(): Promise<string> {
   const tools = await mcpToolsForRef();
   const resources = mcpResources();
   const inputType = (t: string) => (t === "number" ? '"number"' : t === "boolean" ? '"boolean"' : '"string"');

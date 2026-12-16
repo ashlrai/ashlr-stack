@@ -194,7 +194,7 @@ export const DOCS_NAV: DocsNavGroup[] = [
 ];
 
 /** Flat list of all pages, in sidebar order — used for prev/next navigation. */
-export const DOCS_PAGES: DocsNavItem[] = DOCS_NAV.flatMap((g) => g.items);
+const DOCS_PAGES: DocsNavItem[] = DOCS_NAV.flatMap((g) => g.items);
 
 export function neighboursOf(href: string): { prev?: DocsNavItem; next?: DocsNavItem } {
   const normalized = href.endsWith("/") ? href : `${href}/`;

@@ -31,7 +31,7 @@ export const ECOSYSTEM_TOOLS: EcosystemTool[] = [
 const PROBE_TIMEOUT_MS = 2000;
 
 /** Result of running one probe. `missing` means the binary was not found. */
-export type ProbeRun =
+type ProbeRun =
   | { kind: "ran"; code: number | null; stdout: string }
   | { kind: "missing" }
   | { kind: "timeout" };
@@ -209,7 +209,7 @@ export async function checkEcosystem(
 }
 
 /** Handshake capability a locus build advertises when `locus doctor --fix` exists. */
-export const LOCUS_DOCTOR_FIX_CAPABILITY = "doctor-fix";
+const LOCUS_DOCTOR_FIX_CAPABILITY = "doctor-fix";
 
 /** One explicit action per component; install commands only preview a plan. */
 export function ecosystemFix(entry: EcosystemEntry): NextStep | null {

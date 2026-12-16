@@ -20,7 +20,7 @@ export interface BreadcrumbItem {
   url: string; // absolute or site-root-relative
 }
 
-export function organizationSchema(): Record<string, unknown> {
+function organizationSchema(): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
@@ -37,7 +37,7 @@ export function organizationSchema(): Record<string, unknown> {
   };
 }
 
-export function websiteSchema(): Record<string, unknown> {
+function websiteSchema(): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
@@ -101,7 +101,7 @@ export function softwareApplicationSchema(): Record<string, unknown> {
 }
 
 /** FAQPage schema generated from the live FAQ component's QUESTIONS array. */
-export function homepageFaqSchema(): Record<string, unknown> {
+function homepageFaqSchema(): Record<string, unknown> {
   return faqPageSchema(
     QUESTIONS.map((q) => ({ question: q.q, answer: q.a })),
     `${SITE_URL}/#faq`,
@@ -194,7 +194,7 @@ export function techArticleSchema(input: TechArticleInput): Record<string, unkno
   return schema;
 }
 
-export interface HowToStep {
+interface HowToStep {
   name: string;
   text: string;
   url?: string;
@@ -256,7 +256,7 @@ export function faqPageSchema(items: FaqItem[], url?: string): Record<string, un
   return schema;
 }
 
-export interface ItemListEntry {
+interface ItemListEntry {
   /** Usually a kebab-case id or name. */
   name: string;
   /** Free-form description. */

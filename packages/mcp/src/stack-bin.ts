@@ -83,7 +83,7 @@ export interface StackLaunch {
 }
 
 /** Windows drive paths stay absolute when this file is tested on another OS. */
-export function isAbsoluteCommand(command: string, platform: string): boolean {
+function isAbsoluteCommand(command: string, platform: string): boolean {
   if (command.startsWith("-")) return false;
   if (platform === "win32") return /^[A-Za-z]:[\\/]/.test(command) || command.startsWith("\\\\");
   return command.startsWith("/");

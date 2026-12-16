@@ -5,7 +5,7 @@
  * they're what `stack templates apply <name>` iterates over.
  */
 
-export interface TemplateServiceRef {
+interface TemplateServiceRef {
   /** Service name (the TOML section key). */
   name: string;
   /** The provider key (usually same as service name). */

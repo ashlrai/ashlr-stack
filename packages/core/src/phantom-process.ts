@@ -93,10 +93,7 @@ export function phantomEnv(source: NodeJS.ProcessEnv): Record<string, string> {
 }
 
 /** Names PATHEXT would try for `phantom` on Windows, in PATHEXT order. */
-export function phantomBinaryNames(
-  platform: NodeJS.Platform,
-  pathext = ".COM;.EXE;.BAT;.CMD",
-): string[] {
+function phantomBinaryNames(platform: NodeJS.Platform, pathext = ".COM;.EXE;.BAT;.CMD"): string[] {
   if (platform !== "win32") return ["phantom"];
   // A shebang `phantom` is the direct program. It comes before PATHEXT so
   // phantom.cmd does not wrap it in cmd.exe and hide the script's exit.
@@ -246,7 +243,7 @@ export function windowsBatchCommandLine(script: string, args: readonly string[])
   return `cmd.exe /e:ON /v:OFF /d /c "${inner}"`;
 }
 
-export function windowsBatchArgv(
+function windowsBatchArgv(
   script: string,
   args: readonly string[],
 ): { file: string; args: string[] } {

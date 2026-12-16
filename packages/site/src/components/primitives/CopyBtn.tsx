@@ -16,7 +16,7 @@ export interface CopyBtnProps {
   className?: string;
 }
 
-export async function copyToClipboard(text: string): Promise<void> {
+async function copyToClipboard(text: string): Promise<void> {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);

@@ -9,7 +9,7 @@ const PHANTOM_FILES = ["phantom", "phantom.exe", "phantom.cmd", "phantom.bat", "
  * directories that already contain Phantom so a developer install cannot
  * shadow the fixture.
  */
-export function fixturePath(lead: readonly string[]): string {
+function fixturePath(lead: readonly string[]): string {
   if (process.platform !== "win32") return [...lead, "/usr/bin", "/bin"].join(":");
   const host = (process.env.Path ?? process.env.PATH ?? "").split(";").filter((dir) => {
     if (!dir) return false;
