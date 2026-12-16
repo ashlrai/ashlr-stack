@@ -51,7 +51,9 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 
 [Phantom wire code map](phantom-wire-code-map.md) points to the guide and implementation.
 
-Previous location of the webhook guidance: [Verification comment context](phantom-wire-comment-context.md).
+Previous locations of the webhook guidance include the
+[verification comment context](phantom-wire-comment-context.md) and the
+[example source map](phantom-wire-example-source-map.md).
 
 The [former webhook example boundary page](phantom-wire-example-boundary.md) points to the current guidance and generator.
 
