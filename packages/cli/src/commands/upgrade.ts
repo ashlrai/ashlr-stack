@@ -115,8 +115,3 @@ export async function runUpgrade(
     process.exitCode = EXIT_CODES.ERROR;
   }
 }
-
-/** Read-only compatibility entry point. */
-export async function runUpgradeJson(current: string = CURRENT_VERSION): Promise<void> {
-  await runUpgrade({ json: true }, current);
-}
