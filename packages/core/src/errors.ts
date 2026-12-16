@@ -1,5 +1,10 @@
 import { dirname } from "node:path";
 
+/** `err.message` for an Error, otherwise `String(err)`. The one place this is spelled out. */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 /**
  * Next step for the failures users hit most, keyed by error code. Appended to
  * the message once, in the constructor, so every surface that prints
@@ -157,7 +162,7 @@ export class ProviderNotFoundError extends StackError {
 export class ConfigInvalidError extends StackError {
   constructor(path: string, cause: unknown) {
     const line = (cause as { line?: unknown })?.line;
-    const raw = cause instanceof Error ? cause.message : String(cause);
+    const raw = errorMessage(cause);
     // smol-toml: "Invalid TOML document: <reason>\n\n<code frame>".
     const reason = raw.split("\n")[0].replace(/^Invalid TOML document:\s*/, "");
     const where = typeof line === "number" ? ` at line ${line}` : "";
@@ -256,8 +261,7 @@ export function fsError(
   label?: string,
 ): StackError {
   const err = cause as NodeJS.ErrnoException | undefined;
-  const reason =
-    describeFsFailure(cause) ?? (cause instanceof Error ? cause.message : String(cause));
+  const reason = describeFsFailure(cause) ?? errorMessage(cause);
   return new StackError(
     code,
     `Cannot ${label ?? `${action} ${path}`}: ${reason}. ${fsFixFor(err?.code, action, path)}`,

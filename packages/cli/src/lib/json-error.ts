@@ -1,3 +1,4 @@
+import { errorMessage } from "@ashlr/stack-core";
 import { EXIT_CODES } from "../exit-codes.ts";
 
 /**
@@ -7,11 +8,6 @@ import { EXIT_CODES } from "../exit-codes.ts";
 interface JsonError {
   schema: "ashlr.stack.error/v1";
   error: string;
-}
-
-/** `err.message` for an Error, otherwise `String(err)`. */
-export function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 export function jsonError(err: unknown): JsonError {

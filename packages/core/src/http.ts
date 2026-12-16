@@ -12,7 +12,7 @@
  *   - Abortable via the passed `AbortSignal` — stops the loop between attempts.
  */
 
-import { StackError } from "./errors.ts";
+import { StackError, errorMessage } from "./errors.ts";
 
 export interface RetryOptions {
   /** How many retry attempts (after the initial try). Default: 3. */
@@ -110,7 +110,7 @@ function networkError(input: string | URL | Request, err: unknown, idempotent: b
   } catch {
     /* keep the generic name */
   }
-  const reason = err instanceof Error ? err.message : String(err);
+  const reason = errorMessage(err);
   const sent = idempotent
     ? ""
     : " The request may have reached it before the connection failed, so check the provider dashboard for a new resource before retrying.";
