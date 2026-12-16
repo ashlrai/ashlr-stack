@@ -48,6 +48,16 @@ describe("Phantom wire code map", () => {
     expect(followUp).toContain("recipe manifests are unsigned");
   });
 
+  it("identifies the verification TODO as a comment within the generated example", () => {
+    const context = map
+      .split("\n## The verification TODO in context\n")[1]
+      ?.split("\n## ")[0]
+      ?.replace(/\s+/g, " ");
+
+    expect(context).toContain("Inside the example, the TODO follows");
+    expect(context).toContain("the TODO remains a comment");
+  });
+
   it("marks signature verification as unimplemented in the generated example table", () => {
     const example = map
       .split("## Generated example: comments and hypothetical behavior\n")[1]
