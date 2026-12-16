@@ -22,6 +22,8 @@
  * release-verifier need explicit declaration).
  */
 
+import { isRecord } from "./is-record.ts";
+
 export const FLEET_ROLES = ["planner", "implementer", "reviewer", "release-verifier"] as const;
 export type FleetRole = (typeof FLEET_ROLES)[number];
 
@@ -54,9 +56,6 @@ const isTier = (value: unknown): value is string =>
 export const isFleetCapability = isTag;
 /** Well-formed tier name (`frontier`, `work`, `mid`, `fast`, …); vocabulary is open. */
 export const isFleetTier = isTier;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** Roles a resource serves when nothing narrows them: implementer only. */
 export const DEFAULT_RESOURCE_ROLES: readonly FleetRole[] = ["implementer"];

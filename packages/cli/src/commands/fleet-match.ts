@@ -9,6 +9,7 @@ import {
   isFleetCapability,
   isFleetRole,
   isFleetTier,
+  isRecord,
   isResourceId,
   matchRequirement,
   nonNegInt,
@@ -21,7 +22,6 @@ import { defineCommand } from "citty";
 import {
   type FleetRow,
   fleetRunsPath,
-  isFleetRow,
   readFleetJson,
   readFleetJsonl,
   readFleetText,
@@ -188,9 +188,7 @@ export async function collectFleetMatch(queue: string, options: FleetMatchOption
     lstat(join(queue, "HOLD")).then(
       () => "present" as const,
       (error: unknown) =>
-        isFleetRow(error) && error.code === "ENOENT"
-          ? ("absent" as const)
-          : ("unavailable" as const),
+        isRecord(error) && error.code === "ENOENT" ? ("absent" as const) : ("unavailable" as const),
     ),
     readFleetText(capabilitiesPath),
     readFleetText(modelsPath),
@@ -221,13 +219,13 @@ export async function collectFleetMatch(queue: string, options: FleetMatchOption
       ? parseModelMap(modelsText.text)
       : { map: new Map<string, string>(), dropped: 0, status: "ok" as const };
 
-  const slotRows = isFleetRow(slots.data) ? slots.data : {};
+  const slotRows = isRecord(slots.data) ? slots.data : {};
   const fleetHardCap = nonNegInt(slotRows.hard_cap);
   const ids = new Set<string>();
   // Only object-valued slot entries are resources; top-level scalars like
   // `hard_cap` are fleet-wide settings, not lanes.
   for (const [key, value] of Object.entries(slotRows))
-    if (isFleetRow(value) && isResourceId(key)) ids.add(key);
+    if (isRecord(value) && isResourceId(key)) ids.add(key);
   for (const id of declarations.keys()) ids.add(id);
   if (journalsKnown) for (const id of counts.keys()) ids.add(id);
 
@@ -242,7 +240,7 @@ export async function collectFleetMatch(queue: string, options: FleetMatchOption
   const resources: (FleetResource & { model: string | null; modelVia: string | null })[] = [...ids]
     .sort()
     .map((id) => {
-      const slot = isFleetRow(slotRows[id]) ? slotRows[id] : null;
+      const slot = isRecord(slotRows[id]) ? slotRows[id] : null;
       const quota: FleetResourceQuota | null =
         slots.status === "ok" && slot !== null
           ? {
