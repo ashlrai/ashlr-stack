@@ -5,14 +5,6 @@ import { EXIT_CODES } from "./exit-codes.ts";
 
 export const colors = pc;
 
-export function banner(): void {
-  console.log();
-  console.log(
-    pc.bold(pc.magenta("  ▲ stack  ")) + pc.dim("— the control plane for your dev stack"),
-  );
-  console.log();
-}
-
 export function intro(message: string): void {
   p.intro(pc.bgMagenta(pc.white(` ${message} `)));
 }
