@@ -2,7 +2,7 @@
 // Node-compat smoke for the published entry points. Run after building:
 //   bun run --filter '@ashlr/stack' build && bun run --filter 'ashlr-stack-mcp' build
 //   node scripts/node-smoke.mjs
-// Checks `stack --help` and an MCP initialize + tools/list + stack_scan
+// Checks `stack --help`, the embedded templates and an MCP initialize + tools/list + stack_scan
 // against the bundled dist files under plain Node (no Bun on the child path).
 
 import { spawn, spawnSync } from "node:child_process";
@@ -26,6 +26,17 @@ if (help.status !== 0 || !help.stdout.includes("stack")) fail(`stack --help fail
 console.log("ok: stack --help");
 
 const project = mkdtempSync(join(tmpdir(), "stack-node-smoke-"));
+// The bundle has no templates/ directory beside it; 0.3.16 shipped with none.
+const templateEnv = { ...process.env };
+delete templateEnv.STACK_TEMPLATES_DIR;
+const templates = spawnSync(process.execPath, [cli, "templates", "list", "--json"], {
+  cwd: project,
+  env: templateEnv,
+  encoding: "utf8",
+});
+const templateTotal = templates.status === 0 ? JSON.parse(templates.stdout).total : 0;
+if (!(templateTotal > 0)) fail(`stack templates list --json found no templates:\n${templates.stdout}${templates.stderr}`);
+console.log(`ok: stack templates list (${templateTotal} templates)`);
 writeFileSync(join(project, "package.json"), JSON.stringify({ dependencies: { openai: "^4" } }));
 const env = { ...process.env, STACK_NO_TELEMETRY: "1" };
 delete env.STACK_BIN; // must resolve the @ashlr/stack dependency, not PATH

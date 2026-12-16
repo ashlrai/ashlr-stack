@@ -38,10 +38,9 @@ describe("provider registry", () => {
 });
 
 describe("templates", () => {
-  test("templates directory resolves inside the monorepo", async () => {
-    const { resolveTemplatesDir, loadTemplate } = await import("../templates.ts");
-    const dir = resolveTemplatesDir();
-    expect(dir).toBeDefined();
+  test("a starter template loads by name", async () => {
+    const { listTemplates, loadTemplate } = await import("../templates.ts");
+    expect(listTemplates()).toContain("nextjs-supabase-posthog");
     const template = await loadTemplate("nextjs-supabase-posthog");
     expect(template).toBeDefined();
     expect(template?.services.supabase?.provider).toBe("supabase");

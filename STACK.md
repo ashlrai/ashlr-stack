@@ -27,7 +27,7 @@ Lexicon, Ashlr Markdown and the ashlr plugin sit alongside. Together they aim
 to be an autonomous, code-first, agent-native software factory, chasing
 open-source RSI (recursive self-improvement), with the human as a passive board
 member. The full table is in
-[README.md](README.md#part-of-the-ashlr-ecosystem).
+[docs/getting-started-ecosystem.md](docs/getting-started-ecosystem.md#the-seven-tools).
 `stack doctor --ecosystem --json` reports which of these tools are installed
 and changes nothing.
 
@@ -83,6 +83,7 @@ Things that trip agents up:
 - **MCP tests run the built bundles.** `packages/mcp/__tests__/server.test.ts` drives `packages/mcp/dist/server.js` and `packages/cli/dist/index.js` and only builds them when they are missing. After changing CLI or MCP source, run `bun run --cwd packages/cli build && bun run --cwd packages/mcp build` before trusting an MCP test failure. Root `bun run build` works too but also builds the site, which rewrites tracked files (see below).
 - **`stack onboard` edits files in your home directory.** Without `--apply` it only prints a plan. Use `--home <dir>` to point it at a scratch directory.
 - **`bun run build` rewrites tracked site files** (`packages/site/public/install.ps1`, `packages/site/src/data/CHANGELOG.md`, `public/llms*.txt`, `public/mcp.json`, `public/openapi.json`, `public/.well-known/ai-plugin.json`, `src/data/site-facts.json` and the generated CLI/MCP/facts references in `src/lib/`). Review the generated diff after a local build and keep only changes relevant to your work. Preserve any pre-existing site edits when cleaning up generated files.
+- **Templates are embedded.** The CLI reads starter templates from `packages/core/src/templates.generated.ts`, not from `templates/`, so the npm bundle and the standalone binaries carry them. After adding or editing `templates/<name>/stack.toml`, run `node scripts/gen-bundled-templates.mjs` and commit the result; `packages/core/src/__tests__/templates.test.ts` fails when it is stale.
 - **Site facts are generated.** `packages/site/scripts/gen-site-facts.ts` derives every version string, install command, provider/template/tool count and slash-command list the site publishes from the repo sources of truth; it runs as part of `bun run gen:cli-ref` (which `bun run dev`/`build` already invoke). Pages import `~/lib/site-facts.generated`; `src/data/agent-guide.txt` and `src/data/llms-full.txt` use `{{PLACEHOLDER}}` tokens. `packages/site/tests/site-facts.test.ts` fails on drift, including a stale literal version in any page or manifest.
 - Site is Astro 5 + Tailwind v4 + Framer Motion
 
