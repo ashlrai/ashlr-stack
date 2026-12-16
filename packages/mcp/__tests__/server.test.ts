@@ -8,7 +8,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -16,8 +16,9 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import packageManifest from "../package.json";
 
-const SERVER_PATH = join(import.meta.dir, "..", "dist", "server.js");
-const SERVER_SRC = join(import.meta.dir, "..", "src", "server.ts");
+const MCP_DIR = join(import.meta.dir, "..");
+const SERVER_PATH = join(MCP_DIR, "dist", "server.js");
+const SERVER_SRC = join(MCP_DIR, "src", "server.ts");
 // The server spawns the `stack` bin of its @ashlr/stack dependency (the
 // workspace's packages/cli), so tool calls need that dist built too.
 const CLI_DIR = join(import.meta.dir, "..", "..", "cli");
@@ -50,15 +51,9 @@ let transport: StdioClientTransport;
 let serverProcess: ChildProcess | undefined;
 
 beforeAll(async () => {
-  // CI (and a fresh clone) may not have run `bun run build` yet, so the
-  // compiled server.js is missing. Build on demand so the test is self
-  // contained.
-  for (const [dist, pkgDir] of [
-    [SERVER_PATH, join(import.meta.dir, "..")],
-    [join(CLI_DIR, "dist", "index.js"), CLI_DIR],
-  ]) {
-    if (existsSync(dist)) continue;
-    const build = spawnSync("bun", ["run", "build"], { cwd: pkgDir, stdio: "inherit" });
+  // A bundle left by another test or an earlier checkout can exist but be stale.
+  for (const pkgDir of [CLI_DIR, MCP_DIR]) {
+    const build = spawnSync(process.execPath, ["run", "build"], { cwd: pkgDir, stdio: "inherit" });
     if (build.status !== 0) {
       throw new Error(`Build of ${pkgDir} failed (exit ${build.status}) — cannot run tests.`);
     }
