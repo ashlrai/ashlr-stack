@@ -10,6 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { slugifyQuery } from "../../core/src/ai/recipe";
 import { PROVIDERS_REF } from "../../core/src/catalog";
 import { listProviderNames } from "../../core/src/providers/index";
 import { listTemplates } from "../../core/src/templates";
@@ -245,6 +246,14 @@ describe("doc facts: templates", () => {
     expect(read("packages/site/src/pages/docs/recipes.astro")).not.toContain("ashlrco/stack");
     expect(read("packages/site/src/pages/docs/recipes.astro")).not.toContain("supabase/seeds/recipes.sql");
     expect(read("packages/site/src/pages/docs/cli.astro")).not.toContain("<code>127</code>");
+  });
+
+  test("the recipe guide previews the local recipe its example saves", () => {
+    const guide = read("packages/site/src/pages/docs/recipes.astro");
+    const query = guide.match(/stack recommend "([^"]+)" --save/)?.[1];
+    expect(query).toBeDefined();
+    expect(guide).toContain(`stack apply ${slugifyQuery(query!)} --dryRun`);
+    expect(guide).not.toContain("STACK_RECIPE_BASE_URL");
   });
 });
 

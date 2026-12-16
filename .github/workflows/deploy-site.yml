@@ -9,10 +9,26 @@ on:
     branches: [main]
     paths:
       - "packages/site/**"
-      - "packages/core/src/providers/**" # provider catalog changes may affect /docs/providers
-      - "packages/cli/src/commands/**"    # cli ref data
-      - "packages/mcp/src/server.ts"
+      - "packages/core/src/**"
+      - "packages/core/package.json"
+      - "packages/cli/src/**"
+      - "packages/cli/package.json"
+      - "packages/mcp/src/**"
+      - "!packages/core/src/__tests__/**"
+      - "!packages/cli/src/__tests__/**"
+      - "packages/mcp/package.json"
+      - "packages/mcp/server.json"
+      - "packages/plugin/commands/**"
       - "templates/**"
+      - "CHANGELOG.md"
+      - "README.md"
+      - "docs/getting-started-ecosystem.md"
+      - "scripts/freshness/lib.mjs"
+      - "scripts/install.sh"
+      - "scripts/install.ps1"
+      - "scripts/sync-phantom-brand.sh"
+      - "package.json"
+      - "bun.lock"
       - ".github/workflows/deploy-site.yml"
   workflow_dispatch:
 

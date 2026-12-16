@@ -105,6 +105,10 @@ export async function runAdd(args: AddArgs): Promise<void> {
 
   intro(title(service));
 
+  const existingResourceId = args.use === undefined ? undefined : String(args.use);
+  if (existingResourceId !== undefined && !existingResourceId.trim()) {
+    throw new Error("Pass a resource ID with --use to attach an existing resource.");
+  }
   if (!args.dryRun) {
     await requirePhantom();
   }
@@ -120,7 +124,7 @@ export async function runAdd(args: AddArgs): Promise<void> {
       `    ${colors.dim("1.")} login       ${colors.dim("(prompt for PAT or run OAuth)")}`,
     );
     console.log(
-      `    ${colors.dim("2.")} provision   ${args.use ? `attach to existing resource ${colors.dim(String(args.use))}` : colors.dim("create a new upstream resource")}`,
+      `    ${colors.dim("2.")} provision   ${existingResourceId ? `attach to existing resource ${colors.dim(existingResourceId)}` : colors.dim("create a new upstream resource")}`,
     );
     console.log(
       `    ${colors.dim("3.")} materialize ${colors.dim("fetch credentials for the resource")}`,
@@ -149,7 +153,7 @@ export async function runAdd(args: AddArgs): Promise<void> {
     spinner.start(`Wiring ${service}…`);
     const result = await addService({
       providerName: service,
-      existingResourceId: args.use ? String(args.use) : undefined,
+      existingResourceId,
       hints: args.region ? { region: String(args.region) } : undefined,
       interactive: process.stdout.isTTY === true,
       ...spinnerBridge(spinner, `Wiring ${service}…`),

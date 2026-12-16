@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
-import { hasConfig, readConfig, resolveConfigPath } from "./config.ts";
+import { CONFIG_FILENAME, hasConfig, readConfig, resolveConfigPath } from "./config.ts";
 
 /**
  * Machine-global registry of every Stack-enabled project this user has
@@ -103,4 +103,8 @@ export async function findProjectByName(name: string): Promise<RegistryEntry | u
   const exact = projects.find((p) => p.name === name);
   if (exact) return exact;
   return projects.find((p) => p.name.toLowerCase() === name.toLowerCase());
+}
+
+export function configFilename(): string {
+  return CONFIG_FILENAME;
 }

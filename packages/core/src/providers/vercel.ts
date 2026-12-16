@@ -55,7 +55,7 @@ const vercel: Provider = {
   },
 
   async provision(ctx, auth, opts: ProvisionOpts): Promise<Resource> {
-    if (opts.existingResourceId) {
+    if (opts.existingResourceId !== undefined) {
       const found = await fetchProject(auth.token, opts.existingResourceId);
       if ("status" in found)
         throw found.status === 404
@@ -78,7 +78,7 @@ const vercel: Provider = {
     if (!res.ok) {
       throw new StackError(
         "VERCEL_CREATE_FAILED",
-        `Vercel project creation failed (${res.status}): ${await res.text()}`,
+        `Vercel project creation failed (HTTP ${res.status}).`,
       );
     }
     const project = (await res.json()) as { id: string; name: string };
@@ -117,9 +117,10 @@ const vercel: Provider = {
   },
 
   async deprovision(_ctx: ProviderContext, auth: AuthHandle, resourceId: string): Promise<void> {
+    const url = projectUrl(resourceId);
     let res: Response;
     try {
-      res = await fetch(`${API}/v9/projects/${encodeURIComponent(resourceId)}`, {
+      res = await fetch(url, {
         method: "DELETE",
         headers: authHeaders(auth.token),
       });
@@ -162,16 +163,19 @@ async function fetchUser(token: string): Promise<Record<string, string> | undefi
   }
 }
 
+function projectUrl(idOrName: string): string {
+  // URL parsers normalize standalone dot segments even after encodeURIComponent.
+  if (!idOrName.trim() || idOrName === "." || idOrName === "..") {
+    throw new StackError("VERCEL_BAD_RESOURCE_ID", "A Vercel project id or name is required.");
+  }
+  return `${API}/v9/projects/${encodeURIComponent(idOrName)}`;
+}
+
 async function fetchProject(
   token: string,
   idOrName: string,
 ): Promise<{ project: { id: string; name: string } } | { status: number }> {
-  // Idempotent GET — healthcheck reads this on every `stack status` call.
-  // Encode the user-supplied id so `--use ../v2/user` cannot retarget the
-  // authenticated request at another endpoint.
-  const res = await fetchWithRetry(`${API}/v9/projects/${encodeURIComponent(idOrName)}`, {
-    headers: authHeaders(token),
-  });
+  const res = await fetchWithRetry(projectUrl(idOrName), { headers: authHeaders(token) });
   if (!res.ok) return { status: res.status };
   return { project: (await res.json()) as { id: string; name: string } };
 }

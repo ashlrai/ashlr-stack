@@ -48,6 +48,13 @@ function mkTmp(): string {
 describe("stack add --dry-run", () => {
   const PREVIEW = "dry-run complete — nothing written.";
 
+  it("rejects an empty attachment ID before planning a create", () => {
+    const { stdout, stderr, code } = runCli(["add", "vercel", "--use", "", "--dry-run"], mkTmp());
+    expect(code).toBe(1);
+    expect(stdout + stderr).toContain("Pass a resource ID with --use");
+    expect(stdout + stderr).not.toContain("create a new upstream resource");
+  });
+
   it("--dry-run (kebab, the documented form) prints the preview and writes nothing", () => {
     const dir = mkTmp();
     const { stdout, stderr, code } = runCli(["add", "supabase", "--dry-run"], dir);
