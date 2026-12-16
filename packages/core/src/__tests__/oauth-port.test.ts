@@ -54,6 +54,22 @@ describe("OAuth loopback port selection", () => {
     expect(bound.port).not.toBe(occupiedPort);
   });
 
+  test("a listener that cannot start says so and offers the API-key path", async () => {
+    const { EventEmitter } = await import("node:events");
+    const refused = Object.assign(new EventEmitter(), {
+      listen() {
+        queueMicrotask(() =>
+          refused.emit("error", Object.assign(new Error("listen EACCES"), { code: "EACCES" })),
+        );
+      },
+    }) as unknown as Server;
+    const err = await listenWithFallback(refused, 0).catch((e: Error) => e);
+    expect(err).toMatchObject({ code: "OAUTH_SERVER_ERROR" });
+    expect((err as Error).message).toBe(
+      "Could not start the local sign-in callback server on 127.0.0.1 (EACCES), so the browser sign-in cannot finish. Retry; if it repeats, paste an API key at the prompt instead of signing in through the browser.",
+    );
+  });
+
   test("preferred port is bound directly when available", async () => {
     // Reserve and release an ephemeral port to obtain an unused preferred port.
     const probe = createServer();

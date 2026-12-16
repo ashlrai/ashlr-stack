@@ -58,7 +58,7 @@ const cloudflare: Provider = {
   async provision(ctx, auth, opts: ProvisionOpts): Promise<Resource> {
     const accounts = await fetchAccounts(auth.token);
     if (accounts.length === 0)
-      throw new StackError("CLOUDFLARE_NO_ACCOUNT", "Token has no account scope.");
+      throw new StackError("CLOUDFLARE_NO_ACCOUNT", "The Cloudflare token cannot see any account.");
     const accountId = (opts.hints?.accountId as string | undefined) ?? accounts[0].id;
     if (accounts.length > 1) {
       ctx.log({

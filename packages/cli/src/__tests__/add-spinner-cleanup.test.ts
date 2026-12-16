@@ -26,10 +26,11 @@ test("runAdd stops its spinner and propagates a provisioning failure", async () 
 
     const error: unknown = await runAdd({ service: "supabase" }).catch((err: unknown) => err);
 
-    expect(error).toMatchObject({
-      code: "SERVICE_ALREADY_ADDED",
-      message: expect.stringContaining("already in this stack"),
-    });
+    expect(error).toMatchObject({ code: "SERVICE_ALREADY_ADDED" });
+    // The real provider name in every command, not a <provider> placeholder.
+    expect((error as Error).message).toBe(
+      "Supabase is already in this stack, so nothing was added. Run `stack info supabase` to see it, `stack add supabase --use <id>` to attach a different resource, or `stack remove supabase` first to start over.",
+    );
     expect(events).toEqual(["start: Wiring supabase…", `stop: ${colors.red("Failed.")}`]);
   } finally {
     spinner.mockRestore();

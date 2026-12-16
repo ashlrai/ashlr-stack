@@ -92,6 +92,38 @@ export async function fetchWithRetry(
   }
 }
 
+/**
+ * The provider's own one-line explanation from a failed response, for an
+ * error message: the `message` / `error` / `detail` field of a JSON body, or
+ * the first line of a plain-text one. Bounded to 200 characters and never the
+ * whole body, which can be an HTML error page or echo the request back.
+ */
+export async function responseReason(res: Response): Promise<string | undefined> {
+  let text: string;
+  try {
+    text = (await res.text()).trim();
+  } catch {
+    return undefined;
+  }
+  if (!text || text.startsWith("<")) return undefined;
+  let reason: unknown = text.split("\n")[0];
+  try {
+    const body = JSON.parse(text) as Record<string, unknown> | null;
+    const nested = body?.error as Record<string, unknown> | string | undefined;
+    reason =
+      body?.message ??
+      (typeof nested === "string" ? nested : nested?.message) ??
+      body?.error_description ??
+      body?.detail;
+  } catch {
+    /* plain text: keep the first line */
+  }
+  if (typeof reason !== "string") return undefined;
+  const line = reason.replace(/\s+/g, " ").trim().replace(/\.$/, "");
+  if (!line) return undefined;
+  return line.length > 200 ? `${line.slice(0, 199)}…` : line;
+}
+
 // ---------------------------------------------------------------------------
 // Internals
 // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import type { ServiceEntry } from "../config.ts";
-import { StackError } from "../errors.ts";
+import { StackError, apiError } from "../errors.ts";
 import { fetchWithRetry } from "../http.ts";
 import type {
   AuthHandle,
@@ -190,7 +190,7 @@ async function fetchProjects(
 
 // A 401/403/5xx is not "you have none": say what Sentry actually returned.
 function listError(what: string, status: number): StackError {
-  return new StackError("SENTRY_API_ERROR", `Sentry refused to list ${what} (HTTP ${status}).`);
+  return apiError("SENTRY_API_ERROR", `Sentry refused to list ${what}`, status);
 }
 
 async function fetchDsn(

@@ -21,7 +21,7 @@ export function fixHintFor(code: string): string | undefined {
   if (code.endsWith("_PROJECT_NOT_FOUND"))
     return `Check the id in the ${provider} dashboard, or drop --use to create a new one.`;
   if (code.endsWith("_CREATE_FAILED"))
-    return `Check the ${provider} account's plan limits and the reason above, then run \`stack add ${provider}\` again.`;
+    return `Check the ${provider} dashboard for the cause (often a plan limit or a name already in use), then run \`stack add ${provider}\` again.`;
   if (code.endsWith("_DELETE_UNCONFIRMED") || code.endsWith("_DELETE_FAILED"))
     return `Check the resource in the ${provider} dashboard; Stack kept your local config, so retry once it is gone or reachable.`;
   if (
@@ -58,8 +58,6 @@ export function fixHintFor(code: string): string | undefined {
       return "Check your internet connection, proxy or VPN, then retry. Add --debug for the underlying error.";
     case "ONBOARD_MANIFEST_INVALID":
       return "Delete ~/.ashlr-stack/onboard-manifest.json (or fix its JSON), then run `stack onboard --apply` again.";
-    case "SERVICE_ALREADY_ADDED":
-      return "Run `stack list` to see it, or `stack remove <provider>` first to add it again.";
     case "ADD_SERVICE_ROLLED_BACK":
       return "Nothing was left behind. Fix the error above, then run `stack add <provider>` again.";
     case "ADD_SERVICE_PARTIAL_FAILURE":
@@ -68,7 +66,7 @@ export function fixHintFor(code: string): string | undefined {
       return "Example: `stack apply my-recipe`.";
     case "SUPABASE_KEYS_MISSING":
     case "NEON_CONNECTION_UNAVAILABLE":
-      return "Wait until the project finishes provisioning in the dashboard, then run `stack add <provider> --use <id>`.";
+      return `Wait until the project finishes provisioning in the ${provider} dashboard, then run \`stack add ${provider} --use <id>\`.`;
     case "TURSO_DELETE_ID_INVALID":
       return "Check the resource id in `stack list`; it must look like `<org>/<database>`.";
     case "VERCEL_BAD_RESOURCE_ID":
@@ -78,7 +76,7 @@ export function fixHintFor(code: string): string | undefined {
     case "SENTRY_BAD_RESOURCE_ID":
       return "Example: `stack add sentry --use my-org/my-project`.";
     case "OAUTH_SERVER_ERROR":
-      return "Free the local callback port or retry; you can also paste an API key instead.";
+      return "Retry; if it repeats, paste an API key at the prompt instead of signing in through the browser.";
     case "RECIPE_NOT_FOUND":
       return "Recipes live in .stack/recipes; run `stack apply` with no id to pick one.";
     case "INVALID_RECIPE":
@@ -90,7 +88,7 @@ export function fixHintFor(code: string): string | undefined {
     case "OAUTH_DENIED":
       return "Retry and approve access in the browser, or paste an API key instead.";
     case "OAUTH_STATE_MISMATCH":
-      return "Close old sign-in tabs and retry once; do not reuse an earlier link.";
+      return "Close old sign-in tabs and run the command again; do not reuse an earlier link.";
     case "OAUTH_TOKEN_EXCHANGE_FAILED":
       return "Retry the sign-in; if it keeps failing, paste an API key instead.";
     case "GITHUB_DEVICE_TIMEOUT":
@@ -117,6 +115,42 @@ export class StackError extends Error {
     this.name = "StackError";
     this.code = code;
   }
+}
+
+/**
+ * Why a provider API refused, and the fix, by HTTP status. Undefined for a
+ * status that says nothing on its own (400, 404, 422, ...).
+ */
+function httpStatusFix(status: number, provider: string): string | undefined {
+  if (status === 401)
+    return `The stored ${provider} credential was rejected (expired or revoked). Run \`stack login ${provider}\`, then retry.`;
+  if (status === 403)
+    return `The stored ${provider} credential is not allowed to do this. Create one with the needed scope in the ${provider} dashboard, run \`stack login ${provider}\`, then retry.`;
+  if (status === 402)
+    return `The ${provider} account has reached a plan or billing limit. Free a slot or upgrade in the ${provider} dashboard, then retry.`;
+  if (status === 429) return `${provider} is rate limiting requests. Wait a minute, then retry.`;
+  if (status >= 500)
+    return `${provider} had a server error, so this is not your setup. Wait a few minutes, then retry.`;
+  return undefined;
+}
+
+/**
+ * A provider API answered with a failure status. One shape for every
+ * provider: `<what> (HTTP <status>[: <reason>]). <fix>`. The fix follows the
+ * status (a 401 needs `stack login`, a 503 needs patience) and falls back to
+ * the code's generic hint. `reason` is the provider's own short explanation
+ * (see `responseReason` in http.ts); callers that must not echo a response
+ * body leave it out. The provider name comes from the code's prefix.
+ */
+export function apiError(code: string, what: string, status: number, reason?: string): StackError {
+  const provider = code.split("_")[0].toLowerCase();
+  let fix = httpStatusFix(status, provider);
+  if (fix && status >= 500 && code.endsWith("_CREATE_FAILED"))
+    fix += ` Check the ${provider} dashboard first: the resource may have been created anyway.`;
+  if (fix && code.endsWith("_DELETE_FAILED")) fix += " Stack kept your local config.";
+  fix ??= fixHintFor(code);
+  const head = `${what} (HTTP ${status}${reason ? `: ${reason}` : ""}).`;
+  return new StackError(code, fix ? `${head} ${fix}` : head, { hint: false });
 }
 
 function editDistance(a: string, b: string): number {
