@@ -76,16 +76,13 @@ fs.writeFileSync(args[index + 1], "not-a-checksum");
   }
 });
 
-test("main, schedule, and release PRs run the whole suite; the queue stays affected-only", () => {
+test("macOS runs the whole suite on schedule and dispatch, and requires a base for affected runs", () => {
   const sha = "a".repeat(40);
   expect(baseFor("schedule", "")).toEqual({ all: true });
   expect(baseFor("workflow_dispatch", undefined)).toEqual({ all: true });
-  expect(baseFor("push", sha, "", true)).toEqual({ all: true });
   expect(baseFor("push", sha)).toEqual({ base: sha });
-  expect(baseFor("pull_request", sha, "release-please--branches--main", true)).toEqual({ all: true });
-  expect(baseFor("pull_request", sha, "release-please--branches--main")).toEqual({ base: sha });
+  expect(baseFor("pull_request", sha)).toEqual({ base: sha });
   expect(baseFor("merge_group", sha)).toEqual({ base: sha });
-  expect(baseFor("pull_request", sha, "cursor/fast-windows-ci-2dce", true)).toEqual({ base: sha });
   expect(baseFor("pull_request", "")).toEqual({ error: "affected tests need a 40-character base SHA" });
   expect(baseFor("merge_group", "HEAD~1")).toEqual({ error: "affected tests need a 40-character base SHA" });
   expect(shouldRunTests("pull_request", "[]")).toBe(false);

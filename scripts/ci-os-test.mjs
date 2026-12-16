@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
 import { commitSha } from "./ci-os-scope.mjs";
 
 export function firstTscDiagnostic(text) {
@@ -33,21 +32,9 @@ function failClosed(message) {
 
 const FULL_SUITE = new Set(["schedule", "workflow_dispatch"]);
 
-/** release-please opens version PRs on branches named release-please--... */
-export function isReleaseBranch(ref) {
-  return (ref ?? "").startsWith("release-please");
-}
-
-/**
- * Schedule and manual runs test everything on every OS. The Windows job also
- * does that on a push to main and on a release-please pull request. A normal
- * pull request and the merge queue run the affected set and must supply a
- * full commit SHA.
- */
-export function baseFor(event, baseSha, headRef = "", windowsFull = false) {
+/** Schedule and manual runs test everything. Affected runs need a full base SHA. */
+export function baseFor(event, baseSha) {
   if (FULL_SUITE.has(event)) return { all: true };
-  if (windowsFull && event === "push") return { all: true };
-  if (windowsFull && event === "pull_request" && isReleaseBranch(headRef)) return { all: true };
   const base = commitSha(baseSha);
   return base ? { base } : { error: "affected tests need a 40-character base SHA" };
 }
@@ -70,21 +57,10 @@ function listedTests(scope) {
 
 function main() {
   const event = process.env.EVENT_NAME ?? "";
-  const scope = baseFor(
-    event,
-    process.env.BASE_SHA,
-    process.env.HEAD_REF ?? "",
-    process.env.CI_WINDOWS_FULL === "1",
-  );
+  const scope = baseFor(event, process.env.BASE_SHA);
   if (scope.error) failClosed(scope.error);
   const listed = listedTests(scope);
-  const runTests = shouldRunTests(event, listed);
-  if (process.argv.includes("--plan")) {
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `test=${runTests ? "true" : "false"}\n`);
-    console.log(runTests ? `windows tests: ${listed}` : "windows tests: none");
-    return;
-  }
-  if (!runTests) {
+  if (!shouldRunTests(event, listed)) {
     console.log("no affected tests");
     return;
   }
