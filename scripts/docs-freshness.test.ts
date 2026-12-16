@@ -431,6 +431,15 @@ describe("source documentation freshness", () => {
     await expect(validate(illustratedTypo!.text, illustratedTypo!.runnable)).rejects.toThrow();
   }, 120_000);
 
+  // README.md promises "Every doc in `docs/` is listed by topic in docs/README.md".
+  test("docs/README.md links every top-level doc", () => {
+    const index = read("docs/README.md");
+    const unlisted = readdirSync(resolve(root, "docs"))
+      .filter((name) => name.endsWith(".md") && name !== "README.md")
+      .filter((name) => !index.includes(`](${name})`) && !index.includes(`](${name}#`));
+    expect(unlisted).toEqual([]);
+  });
+
   test("table row extraction rejects missing, duplicate and empty sections", () => {
     expect(() => tableRows("", "README.md", "commands-table")).toThrow();
     expect(() => tableRows(`${readme}\n${readme}`, "README.md", "commands-table")).toThrow();

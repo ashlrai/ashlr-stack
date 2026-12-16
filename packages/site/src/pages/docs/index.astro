@@ -14,13 +14,12 @@ import { PUBLISHED_VERSION, SOURCE_VERSION } from "~/lib/site-facts.generated";
   <p>
     Read <a href="/llms.txt"><code>llms.txt</code></a> and
     <a href="/llms-full.txt"><code>llms-full.txt</code></a>.
-    These four commands are read-only. They need no account and they write nothing.
+    These three commands are read-only. They need no account and they write nothing.
   </p>
   <Code
     code={`npx -y -p @ashlr/stack stack providers --json
 npx -y -p @ashlr/stack stack recommend "B2B SaaS with auth, AI, and payments" --json
-npx -y -p @ashlr/stack stack scan --json
-npx -y -p @ashlr/stack stack templates list --json`}
+npx -y -p @ashlr/stack stack scan --json`}
     lang="bash"
     theme="github-dark-dimmed"
   />
