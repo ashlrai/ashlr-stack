@@ -635,10 +635,9 @@ describe("operation-owned credential persistence", () => {
     const error = await factory()
       .login(ctx())
       .catch((e: Error) => e);
-    expect(error).toMatchObject({
-      code: "PHANTOM_EXEC_FAILED",
-      message: "Credential storage could not be confirmed.",
-    });
+    expect(error).toMatchObject({ code: "PHANTOM_EXEC_FAILED" });
+    expect((error as Error).message).toStartWith("Credential storage could not be confirmed.");
+    expect((error as Error).message).not.toContain("response-secret-sentinel");
     expect(await readVault(h.dir)).toEqual({});
   });
   test("config failure after MCP has exact phase and only actual completed creates are tracked", async () => {
