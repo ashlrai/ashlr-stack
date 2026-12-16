@@ -1,9 +1,12 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { coverageResult, diagnoseCoverage } from "./coverage-diagnostic.ts";
+
+// Nested `bun test --coverage` spawns exceed Bun's 5s default under contention.
+setDefaultTimeout(30_000);
 
 test.each([
   [0, null, 80, "passed", 0],
@@ -58,16 +61,21 @@ test("value", () => expect(value()).toBe(${expected}));`;
 });
 
 test("a missing working directory is a runner error with a null signal", async () => {
-  const missing = join(tmpdir(), "coverage-missing-cwd");
-  const report = await diagnoseCoverage(missing, [], 1_000);
-  expect(report).toMatchObject({
-    status: "runner-error",
-    test_exit_code: null,
-    signal: null,
-    artifact_bytes: 0,
-    exit_code: 3,
-  });
-  expect(JSON.parse(JSON.stringify(report)).signal).toBeNull();
+  const parent = mkdtempSync(join(tmpdir(), "coverage-missing-"));
+  const missing = join(parent, "missing-cwd");
+  try {
+    const report = await diagnoseCoverage(missing, [], 1_000);
+    expect(report).toMatchObject({
+      status: "runner-error",
+      test_exit_code: null,
+      signal: null,
+      artifact_bytes: 0,
+      exit_code: 3,
+    });
+    expect(JSON.parse(JSON.stringify(report)).signal).toBeNull();
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
 });
 
 test("coverage options cannot be overridden by test filters", () => {
@@ -164,9 +172,10 @@ test("a stalled module emits a timeout report before an outer deadline", async (
     const scratch = join(cwd, "scratch");
     mkdirSync(scratch);
     // The module outlives the diagnostic deadline. The caller deadline is the
-    // difference, so it stays strictly between them.
-    const stallMs = 4_000;
-    const diagnosticTimeoutMs = 1_000;
+    // difference, so it stays strictly between them while giving nested Bun
+    // launches enough startup headroom under load.
+    const stallMs = 20_000;
+    const diagnosticTimeoutMs = 3_000;
     const outerDeadlineMs = stallMs - diagnosticTimeoutMs;
     expect(outerDeadlineMs).toBeGreaterThan(diagnosticTimeoutMs);
     expect(stallMs).toBeGreaterThan(outerDeadlineMs);
@@ -225,7 +234,7 @@ test.each(["--timeout-ms=0", "--timeout-ms=500=invalid", "--coverage-dir=coverag
       [join(import.meta.dir, "coverage-diagnostic.ts"), arg],
       {
         encoding: "utf8",
-        timeout: 5000,
+        timeout: 20_000,
       },
     );
     expect(result.status).toBe(3);

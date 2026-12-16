@@ -217,18 +217,20 @@ export async function emit(
   // Fire-and-forget: deliberately not awaited at the call site.
   // We wrap in void and swallow all errors.
   void (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), EMIT_TIMEOUT_MS);
+    timer.unref?.();
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), EMIT_TIMEOUT_MS);
       await fetch(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
-      clearTimeout(timer);
     } catch {
       // Intentionally swallowed — telemetry must never surface errors to users.
+    } finally {
+      clearTimeout(timer);
     }
   })();
 }

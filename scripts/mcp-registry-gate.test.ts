@@ -34,4 +34,4 @@ test('MCP registry readiness and publication regression tests', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}, 120_000);

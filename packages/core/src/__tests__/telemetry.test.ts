@@ -7,7 +7,9 @@
  */
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   __setConfigDirForTesting,
@@ -18,46 +20,72 @@ import {
 } from "../telemetry.ts";
 
 // ---------------------------------------------------------------------------
-// Temp config dir wired before any test runs
+// Per-run OS temp config dir wired before any test runs
 // ---------------------------------------------------------------------------
 
-const TMP_CONFIG_DIR = join(import.meta.dir, "__telemetry_tmp__", ".ashlr", "stack");
-const TMP_CONFIG_PATH = join(TMP_CONFIG_DIR, "config.json");
+let tmpRoot: string;
+let tmpConfigDir: string;
+let tmpConfigPath: string;
+let realFetch: typeof fetch;
+let savedTelemetry: string | undefined;
+let savedEndpoint: string | undefined;
+let inFlightFetches: Promise<unknown>[] = [];
 
 async function writeCfg(cfg: object): Promise<void> {
-  await mkdir(TMP_CONFIG_DIR, { recursive: true });
-  await writeFile(TMP_CONFIG_PATH, JSON.stringify(cfg, null, 2), "utf-8");
+  await mkdir(tmpConfigDir, { recursive: true });
+  await writeFile(tmpConfigPath, JSON.stringify(cfg, null, 2), "utf-8");
 }
 
 async function deleteCfg(): Promise<void> {
-  await rm(TMP_CONFIG_PATH, { force: true });
+  await rm(tmpConfigPath, { force: true });
 }
 
-let realFetch: typeof fetch;
+function stubFetch(impl: (url: string, init?: RequestInit) => Promise<Response>): void {
+  globalThis.fetch = ((url: string, init?: RequestInit) => {
+    const p = impl(url, init);
+    inFlightFetches.push(p);
+    return p;
+  }) as unknown as typeof fetch;
+}
+
+async function flushFetches(): Promise<void> {
+  const pending = inFlightFetches.splice(0);
+  if (pending.length > 0) await Promise.allSettled(pending);
+  await Promise.resolve();
+}
 
 beforeAll(async () => {
-  await mkdir(TMP_CONFIG_DIR, { recursive: true });
-  __setConfigDirForTesting(TMP_CONFIG_DIR);
+  tmpRoot = mkdtempSync(join(tmpdir(), "stack-telemetry-"));
+  tmpConfigDir = join(tmpRoot, ".ashlr", "stack");
+  tmpConfigPath = join(tmpConfigDir, "config.json");
+  await mkdir(tmpConfigDir, { recursive: true });
+  __setConfigDirForTesting(tmpConfigDir);
   realFetch = globalThis.fetch;
 });
 
 afterAll(async () => {
   __setConfigDirForTesting(undefined);
   globalThis.fetch = realFetch;
-  await rm(join(import.meta.dir, "__telemetry_tmp__"), { recursive: true, force: true });
+  await rm(tmpRoot, { recursive: true, force: true });
 });
 
 beforeEach(async () => {
+  inFlightFetches = [];
+  savedTelemetry = process.env.STACK_TELEMETRY;
+  savedEndpoint = process.env.STACK_TELEMETRY_ENDPOINT;
   await deleteCfg();
   globalThis.fetch = realFetch;
   Reflect.deleteProperty(process.env, "STACK_TELEMETRY");
   Reflect.deleteProperty(process.env, "STACK_TELEMETRY_ENDPOINT");
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await flushFetches();
   globalThis.fetch = realFetch;
-  Reflect.deleteProperty(process.env, "STACK_TELEMETRY");
-  Reflect.deleteProperty(process.env, "STACK_TELEMETRY_ENDPOINT");
+  if (savedTelemetry === undefined) Reflect.deleteProperty(process.env, "STACK_TELEMETRY");
+  else process.env.STACK_TELEMETRY = savedTelemetry;
+  if (savedEndpoint === undefined) Reflect.deleteProperty(process.env, "STACK_TELEMETRY_ENDPOINT");
+  else process.env.STACK_TELEMETRY_ENDPOINT = savedEndpoint;
 });
 
 // ---------------------------------------------------------------------------
@@ -69,25 +97,25 @@ describe("emit when disabled", () => {
     await writeCfg({ enabled: false, installId: "test-id-disabled" });
 
     let fetchCalled = false;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       fetchCalled = true;
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     await emit({ type: "command", command: "add", exitCode: 0, durationMs: 100 });
-    await new Promise((r) => setTimeout(r, 50));
+    await flushFetches();
     expect(fetchCalled).toBe(false);
   });
 
   test("fetch is never called when no config file exists", async () => {
     let fetchCalled = false;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       fetchCalled = true;
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     await emit({ type: "command", command: "scan" });
-    await new Promise((r) => setTimeout(r, 50));
+    await flushFetches();
     expect(fetchCalled).toBe(false);
   });
 });
@@ -103,14 +131,14 @@ describe("emit when enabled", () => {
 
     let capturedBody: unknown;
     let capturedUrl: string | undefined;
-    globalThis.fetch = (async (url: string, init?: RequestInit) => {
-      capturedUrl = url as string;
+    stubFetch(async (url: string, init?: RequestInit) => {
+      capturedUrl = url;
       capturedBody = JSON.parse(init?.body as string);
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     await emit({ type: "command", command: "add", exitCode: 0, durationMs: 42 });
-    await new Promise((r) => setTimeout(r, 100));
+    await flushFetches();
 
     expect(capturedUrl).toBe("https://example.com/v1/events");
     const body = capturedBody as Record<string, unknown>;
@@ -129,13 +157,13 @@ describe("emit when enabled", () => {
     // Neither STACK_TELEMETRY_ENDPOINT nor config.endpoint is set.
 
     let fetchCalled = false;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       fetchCalled = true;
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     await emit({ type: "command", command: "add", exitCode: 0, durationMs: 10 });
-    await new Promise((r) => setTimeout(r, 50));
+    await flushFetches();
     expect(fetchCalled).toBe(false);
   });
 
@@ -147,13 +175,13 @@ describe("emit when enabled", () => {
     });
 
     let capturedUrl: string | undefined;
-    globalThis.fetch = (async (url: string) => {
-      capturedUrl = url as string;
+    stubFetch(async (url: string) => {
+      capturedUrl = url;
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     await emit({ type: "command", command: "scan" });
-    await new Promise((r) => setTimeout(r, 100));
+    await flushFetches();
     expect(capturedUrl).toBe("https://self-hosted.example.com/events");
   });
 });
@@ -168,13 +196,13 @@ describe("STACK_TELEMETRY env var", () => {
     process.env.STACK_TELEMETRY = "0";
 
     let fetchCalled = false;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       fetchCalled = true;
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     await emit({ type: "command", command: "scan" });
-    await new Promise((r) => setTimeout(r, 50));
+    await flushFetches();
     expect(fetchCalled).toBe(false);
   });
 
@@ -187,16 +215,16 @@ describe("STACK_TELEMETRY env var", () => {
     process.env.STACK_TELEMETRY = "1";
 
     let fetchCalled = false;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       fetchCalled = true;
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     // isEnabled() must return false — env=1 is not a substitute for opt-in.
     expect(await isEnabled()).toBe(false);
 
     await emit({ type: "command", command: "add" });
-    await new Promise((r) => setTimeout(r, 50));
+    await flushFetches();
     expect(fetchCalled).toBe(false);
   });
 });
@@ -209,15 +237,15 @@ describe("emit error swallowing", () => {
   test("network error does not propagate to the caller", async () => {
     await writeCfg({ enabled: true, installId: "throw-test-id" });
     process.env.STACK_TELEMETRY_ENDPOINT = "https://example.com/v1/events";
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       throw new Error("network failure");
-    }) as unknown as typeof fetch;
+    });
 
     await expect(
       emit({ type: "error", command: "add", exitCode: 1, durationMs: 5 }),
     ).resolves.toBeUndefined();
 
-    await new Promise((r) => setTimeout(r, 100));
+    await flushFetches();
   });
 });
 
@@ -231,15 +259,15 @@ describe("installId persistence", () => {
     process.env.STACK_TELEMETRY_ENDPOINT = "https://example.com/v1/events";
 
     const ids: string[] = [];
-    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    stubFetch(async (_url: string, init?: RequestInit) => {
       const body = JSON.parse(init?.body as string) as Record<string, unknown>;
       ids.push(body.installId as string);
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     await emit({ type: "command", command: "add" });
     await emit({ type: "command", command: "scan" });
-    await new Promise((r) => setTimeout(r, 150));
+    await flushFetches();
 
     expect(ids.length).toBe(2);
     expect(ids[0]).toBe("persisted-id-123");
@@ -274,13 +302,13 @@ describe("privacy: banned fields absent from payload", () => {
     process.env.STACK_TELEMETRY_ENDPOINT = "https://example.com/v1/events";
 
     let capturedBody: Record<string, unknown> = {};
-    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    stubFetch(async (_url: string, init?: RequestInit) => {
       capturedBody = JSON.parse(init?.body as string) as Record<string, unknown>;
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     await emit({ type: "command", command: "add", exitCode: 0, durationMs: 10 });
-    await new Promise((r) => setTimeout(r, 100));
+    await flushFetches();
 
     for (const key of BANNED_KEYS) {
       expect(Object.prototype.hasOwnProperty.call(capturedBody, key)).toBe(false);
@@ -292,13 +320,13 @@ describe("privacy: banned fields absent from payload", () => {
     process.env.STACK_TELEMETRY_ENDPOINT = "https://example.com/v1/events";
 
     let capturedBody: Record<string, unknown> = {};
-    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    stubFetch(async (_url: string, init?: RequestInit) => {
       capturedBody = JSON.parse(init?.body as string) as Record<string, unknown>;
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     await emit({ type: "command", command: "scan" });
-    await new Promise((r) => setTimeout(r, 100));
+    await flushFetches();
 
     const installId = capturedBody.installId as string;
     expect(installId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -344,7 +372,7 @@ describe("disable / enable", () => {
     await enableTelemetry();
     expect(await isEnabled()).toBe(true);
 
-    const raw = await readFile(TMP_CONFIG_PATH, "utf-8");
+    const raw = await readFile(tmpConfigPath, "utf-8");
     const cfg = JSON.parse(raw) as { installId?: string };
     expect(cfg.installId).toBeDefined();
     expect(cfg.installId).toMatch(

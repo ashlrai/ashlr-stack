@@ -6161,10 +6161,12 @@ describe("wirePhantomForRecipe — phantom missing, unknown placeholder beside a
     // An empty PATH directory guarantees no `phantom` binary resolves.
     previousPath = process.env.PATH;
     process.env.PATH = dir;
+    __resetPhantomCache();
   });
   afterEach(() => {
-    if (previousPath === undefined) process.env.PATH = undefined;
+    if (previousPath === undefined) Reflect.deleteProperty(process.env, "PATH");
     else process.env.PATH = previousPath;
+    __resetPhantomCache();
     rmSync(dir, { recursive: true, force: true });
   });
 

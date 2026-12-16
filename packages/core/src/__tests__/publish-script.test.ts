@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -52,6 +52,8 @@ function workflowBlock(name: string) {
 }
 
 const mutatingCommands = ["npm", "node", "git", "cp", "mv"];
+// Subprocess fixtures spawn bash + node; allow headroom under coverage/load.
+setDefaultTimeout(45_000);
 
 // Bun 1.2's sync facade mislabels nonzero exits and ignores its timeout/buffer
 // options. Own both bounds and await close so each copied fixture is reaped.
@@ -90,7 +92,7 @@ function runFixture(command: string, args: string[], cwd: string, env: Record<st
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill("SIGKILL");
-    }, 1500);
+    }, 30_000);
     function capture(chunks: Buffer[], chunk: Buffer) {
       if (outputLimitExceeded) return;
       const remaining = 64 * 1024 - bytes;
@@ -167,9 +169,9 @@ if (args.length !== 3 || args[0] !== '--input-type=module' || args[1] !== '-'
 }
 appendFileSync(process.env.VALIDATOR_TRACE, 'read\\n');
 // Run the hash-checked module in this Node process: a second Node startup
-// can exhaust the outer 1500ms fixture bound under coverage instrumentation.
+// adds avoidable overhead under coverage instrumentation.
 process.argv = [process.execPath, '-', args[2]];
-const timer = setTimeout(() => process.exit(98), 1000);
+const timer = setTimeout(() => process.exit(98), 20000);
 import('data:text/javascript;base64,' + input.toString('base64')).then(
   () => clearTimeout(timer),
   () => process.exit(98),

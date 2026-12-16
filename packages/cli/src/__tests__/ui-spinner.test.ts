@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { isInteractiveOutput, prompts } from "../ui.ts";
 
@@ -12,8 +12,12 @@ describe("isInteractiveOutput", () => {
 });
 
 describe("prompts.spinner outside a TTY", () => {
-  const originalWrite = process.stdout.write;
-  const originalCI = process.env.CI;
+  let originalWrite: typeof process.stdout.write;
+  let originalCI: string | undefined;
+  beforeEach(() => {
+    originalWrite = process.stdout.write;
+    originalCI = process.env.CI;
+  });
   afterEach(() => {
     process.stdout.write = originalWrite;
     if (originalCI === undefined) Reflect.deleteProperty(process.env, "CI");
@@ -66,7 +70,14 @@ describe("prompts.spinner outside a TTY", () => {
           spinner.stop("failed", 2);
         `,
       ],
-      { encoding: "utf8", env: { HOME: process.env.HOME }, timeout: 5000 },
+      {
+        encoding: "utf8",
+        env: {
+          HOME: process.env.HOME,
+          ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+        },
+        timeout: 20_000,
+      },
     );
 
     expect(result.error).toBeUndefined();
@@ -77,7 +88,7 @@ describe("prompts.spinner outside a TTY", () => {
     expect(output).toContain("finished");
     expect(output).toContain("failed");
     expect(output).not.toContain("still working");
-  });
+  }, 25_000);
 
   test("other @clack/prompts exports pass through", () => {
     expect(typeof prompts.intro).toBe("function");

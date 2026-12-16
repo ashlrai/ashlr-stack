@@ -94,11 +94,17 @@ test("CLI emits one JSON envelope without project config; real runner kills hang
       "gh",
       `#!/bin/sh\ncase "$1" in\napi) echo '${metadata}' ;;\n*) echo '[{"status":"completed","conclusion":"failure"}]' ;;\nesac\n`,
     );
-    const env = { ...process.env, PATH: prependPath(dir), STACK_NO_UPDATE_CHECK: "1" };
+    const env = {
+      ...process.env,
+      HOME: dir,
+      PATH: prependPath(dir),
+      STACK_NO_UPDATE_CHECK: "1",
+      STACK_TELEMETRY: "0",
+    };
     const result = spawnSync(
       process.execPath,
       [join(import.meta.dir, "../index.ts"), "doctor", "--repos", "--json"],
-      { cwd: dir, env, encoding: "utf8", timeout: 15000 },
+      { cwd: dir, env, encoding: "utf8", timeout: 30_000 },
     );
     expect(result.status).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({ status: "fail", repos: expect.any(Array) });
@@ -108,9 +114,10 @@ test("CLI emits one JSON envelope without project config; real runner kills hang
       writeShimmedExecutable(dir, "gh", "#!/bin/sh\nexec sleep 30\n");
       expect(await checkRepos(runGh, 20)).toMatchObject({ status: "warn" });
     } finally {
-      process.env.PATH = originalPath;
+      if (originalPath === undefined) Reflect.deleteProperty(process.env, "PATH");
+      else process.env.PATH = originalPath;
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}, 45_000);

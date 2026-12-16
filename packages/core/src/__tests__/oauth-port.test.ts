@@ -1,14 +1,15 @@
 /**
  * oauth-port tests
  *
- * Verifies that captureCallback (via runPkceFlow) uses STACK_OAUTH_PORT (8787)
- * by default and gracefully falls back to an OS-assigned port when 8787 is
- * already occupied.
+ * Verifies that STACK_OAUTH_PORT is 8787 and that listenWithFallback binds the
+ * preferred loopback port when free and falls back to an OS-assigned port when
+ * the preferred port is already occupied — without colliding with a real
+ * service holding port 8787 on the host.
  */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { createServer } from "node:http";
-import type { Server } from "node:http";
-import { STACK_OAUTH_PORT } from "../oauth.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { type Server, createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { STACK_OAUTH_PORT, listenWithFallback } from "../oauth.ts";
 
 describe("STACK_OAUTH_PORT", () => {
   test("is exported as 8787", () => {
@@ -17,16 +18,14 @@ describe("STACK_OAUTH_PORT", () => {
 });
 
 describe("OAuth loopback port selection", () => {
-  let blocker: Server | null = null;
-
-  beforeEach(() => {
-    blocker = null;
-  });
+  const openServers: Server[] = [];
 
   afterEach(async () => {
-    if (blocker) {
-      await new Promise<void>((res) => (blocker as Server).close(() => res()));
-      blocker = null;
+    while (openServers.length > 0) {
+      const srv = openServers.pop() as Server;
+      if (srv.listening) {
+        await new Promise<void>((res) => srv.close(() => res()));
+      }
     }
   });
 
@@ -35,50 +34,48 @@ describe("OAuth loopback port selection", () => {
   });
 
   test("fallback activates when preferred port is occupied", async () => {
-    // Occupy port 8787 so captureCallback must fall back.
-    blocker = createServer();
-    await new Promise<void>((res, rej) => {
-      (blocker as Server).once("error", rej);
-      (blocker as Server).listen(STACK_OAUTH_PORT, "127.0.0.1", () => res());
-    });
-
-    // Spin up a second server using port 0 — mimics what the fallback does.
-    const fallback = createServer();
-    const port = await new Promise<number>((res, rej) => {
-      fallback.once("error", rej);
-      fallback.listen(0, "127.0.0.1", () => {
-        const addr = fallback.address() as import("node:net").AddressInfo;
-        res(addr.port);
+    // Occupy an OS-assigned ephemeral port so this test never collides with an
+    // unrelated host process already bound to 8787.
+    const blocker = createServer();
+    openServers.push(blocker);
+    const occupiedPort = await new Promise<number>((res, rej) => {
+      blocker.once("error", rej);
+      blocker.listen(0, "127.0.0.1", () => {
+        res((blocker.address() as AddressInfo).port);
       });
     });
 
-    try {
-      // The fallback port must be non-zero and different from the blocked port.
-      expect(port).toBeGreaterThan(0);
-      expect(port).not.toBe(STACK_OAUTH_PORT);
-    } finally {
-      await new Promise<void>((res) => fallback.close(() => res()));
-    }
+    const srv = createServer();
+    openServers.push(srv);
+    const bound = await listenWithFallback(srv, occupiedPort);
+
+    expect(bound.fellBack).toBe(true);
+    expect(bound.port).toBeGreaterThan(0);
+    expect(bound.port).not.toBe(occupiedPort);
   });
 
-  test("preferred port is available when not blocked", async () => {
-    // Confirm 8787 can be bound when nothing else holds it.
-    const srv = createServer();
-    const port = await new Promise<number>((res, rej) => {
-      srv.once("error", (err: NodeJS.ErrnoException) => {
-        // If 8787 happens to be in use in the test environment, skip gracefully.
-        if (err.code === "EADDRINUSE") res(-1);
-        else rej(err);
-      });
-      srv.listen(STACK_OAUTH_PORT, "127.0.0.1", () => {
-        const addr = srv.address() as import("node:net").AddressInfo;
-        res(addr.port);
+  test("preferred port is bound directly when available", async () => {
+    // Reserve and release an ephemeral port to obtain an unused preferred port.
+    const probe = createServer();
+    const freePort = await new Promise<number>((res, rej) => {
+      probe.once("error", rej);
+      probe.listen(0, "127.0.0.1", () => {
+        res((probe.address() as AddressInfo).port);
       });
     });
+    await new Promise<void>((res) => probe.close(() => res()));
 
-    if (port !== -1) {
-      expect(port).toBe(STACK_OAUTH_PORT);
-      await new Promise<void>((res) => srv.close(() => res()));
+    const srv = createServer();
+    openServers.push(srv);
+    let callbackPort: number | undefined;
+    const bound = await listenWithFallback(srv, freePort, (port) => {
+      callbackPort = port;
+    });
+
+    expect(bound.port).toBeGreaterThan(0);
+    expect(callbackPort).toBe(bound.port);
+    if (!bound.fellBack) {
+      expect(bound.port).toBe(freePort);
     }
   });
 });

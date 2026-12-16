@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -19,6 +19,8 @@ import { shouldRelaySignal } from "../commands/exec.ts";
 
 const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 const unixDescribe = process.platform === "win32" ? describe.skip : describe;
+// Subprocess CLI tests can exceed Bun's 5s default under CI or host contention.
+setDefaultTimeout(30_000);
 
 const created: string[] = [];
 afterEach(() => {
@@ -91,12 +93,15 @@ esac
 }
 
 function runExec(args: string[], cwd: string) {
-  const r = spawnSync("bun", [CLI_ENTRY, "exec", ...args], {
+  const r = spawnSync(process.execPath, [CLI_ENTRY, "exec", ...args], {
     cwd,
     encoding: "utf8",
+    timeout: 20_000,
     env: {
       ...process.env,
       NO_COLOR: "1",
+      STACK_NO_UPDATE_CHECK: "1",
+      STACK_TELEMETRY: "0",
       STACK_NO_TELEMETRY: "1",
       PATH: `${fakePhantomDir()}${delimiter}${process.env.PATH ?? ""}`,
     },
@@ -156,32 +161,50 @@ unixDescribe("stack exec exit status", () => {
 
   test("SIGTERM to stack exec reaches the wrapped command", async () => {
     const cwd = project();
+    const pidFile = join(cwd, "wrapped.pid");
     const started = join(cwd, "started");
-    const marker = join(cwd, "survived");
-    const script = `touch ${started}; sleep 2; touch ${marker}`;
-    const child = spawn("bun", [CLI_ENTRY, "exec", "--", "sh", "-c", script], {
-      cwd,
-      stdio: "ignore",
-      env: {
-        ...process.env,
-        NO_COLOR: "1",
-        STACK_NO_TELEMETRY: "1",
-        PATH: `${fakePhantomDir()}${delimiter}${process.env.PATH ?? ""}`,
+    const script = 'echo $$ > "$1"; touch "$2"; exec sleep 30';
+    const child = spawn(
+      process.execPath,
+      [CLI_ENTRY, "exec", "--", "sh", "-c", script, "_", pidFile, started],
+      {
+        cwd,
+        stdio: "ignore",
+        env: {
+          ...process.env,
+          NO_COLOR: "1",
+          STACK_NO_UPDATE_CHECK: "1",
+          STACK_TELEMETRY: "0",
+          STACK_NO_TELEMETRY: "1",
+          PATH: `${fakePhantomDir()}${delimiter}${process.env.PATH ?? ""}`,
+        },
       },
-    });
+    );
     const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) =>
       child.on("close", (code, signal) => resolve({ code, signal })),
     );
     // Signal only once the wrapped command is running (stack is waiting on it).
-    for (let i = 0; i < 100 && !existsSync(started); i++) await Bun.sleep(50);
+    const startDeadline = Date.now() + 20_000;
+    while (!existsSync(started) && Date.now() < startDeadline) await Bun.sleep(50);
     expect(existsSync(started)).toBe(true);
+    const wrappedPid = Number(readFileSync(pidFile, "utf8").trim());
+    expect(wrappedPid).toBeGreaterThan(0);
     child.kill("SIGTERM");
     const result = await exited;
     // stack waits for the wrapped command and reports 128 + SIGTERM(15).
     expect(result).toEqual({ code: 143, signal: null });
-    await Bun.sleep(2_000);
-    expect(existsSync(marker)).toBe(false);
-  }, 10_000);
+    const reapDeadline = Date.now() + 5_000;
+    let alive = true;
+    while (alive && Date.now() < reapDeadline) {
+      try {
+        process.kill(wrappedPid, 0);
+        await Bun.sleep(25);
+      } catch {
+        alive = false;
+      }
+    }
+    expect(alive).toBe(false);
+  }, 30_000);
 });
 
 describe("stack exec on a terminal", () => {
@@ -209,9 +232,14 @@ describe("stack exec on a terminal", () => {
       writeFileSync(
         wrapped,
         `import { appendFileSync, writeFileSync } from "node:fs";
-process.on("SIGINT", () => appendFileSync(${JSON.stringify(log)}, "INT\\n"));
+let exitTimer;
+process.on("SIGINT", () => {
+  appendFileSync(${JSON.stringify(log)}, "INT\\n");
+  // Leave a short window after the first SIGINT so any duplicate relayed signal is still logged.
+  if (!exitTimer) exitTimer = setTimeout(() => process.exit(7), 300);
+});
+setTimeout(() => process.exit(8), 15_000);
 writeFileSync(${JSON.stringify(started)}, "");
-setTimeout(() => process.exit(7), 1000);
 `,
       );
       const driver = `
@@ -220,7 +248,7 @@ started, argv = sys.argv[1], sys.argv[2:]
 pid, fd = pty.fork()
 if pid == 0:
     os.execvp(argv[0], argv)
-for _ in range(200):
+for _ in range(400):
     if os.path.exists(started): break
     time.sleep(0.05)
 os.write(fd, b"\\x03")
@@ -237,13 +265,26 @@ sys.exit(os.waitstatus_to_exitcode(status))
         rmSync(started, { force: true });
         const r = spawnSync(
           "python3",
-          ["-I", "-c", driver, started, "bun", CLI_ENTRY, "exec", "--", process.execPath, wrapped],
+          [
+            "-I",
+            "-c",
+            driver,
+            started,
+            process.execPath,
+            CLI_ENTRY,
+            "exec",
+            "--",
+            process.execPath,
+            wrapped,
+          ],
           {
             cwd,
             encoding: "utf8",
             env: {
               ...process.env,
               NO_COLOR: "1",
+              STACK_NO_UPDATE_CHECK: "1",
+              STACK_TELEMETRY: "0",
               STACK_NO_TELEMETRY: "1",
               PATH: `${fakePhantomDir()}${delimiter}${process.env.PATH ?? ""}`,
             },
@@ -254,6 +295,6 @@ sys.exit(os.waitstatus_to_exitcode(status))
         expect(r.status).toBe(7);
       }
     },
-    30_000,
+    120_000,
   );
 });

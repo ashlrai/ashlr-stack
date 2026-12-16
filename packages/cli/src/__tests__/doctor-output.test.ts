@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +16,8 @@ import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_har
  */
 
 const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+// Subprocess CLI tests can exceed Bun's 5s default under CI or host contention.
+setDefaultTimeout(30_000);
 
 let h: Harness;
 let dir: string;
