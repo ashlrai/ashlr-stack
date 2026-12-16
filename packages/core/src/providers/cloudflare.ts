@@ -10,8 +10,7 @@ import type {
   ProvisionOpts,
   Resource,
 } from "./_base.ts";
-import { acceptVerifiedExisting, storeProviderSecret } from "./_credential-stage.ts";
-import { promptSecret, tryRevealSecret } from "./_helpers.ts";
+import { bearerHeaders, patLogin, tryRevealSecret } from "./_helpers.ts";
 
 /**
  * Cloudflare — Workers / Pages / R2 / D1 / KV all hang off one Account API
@@ -32,27 +31,20 @@ const cloudflare: Provider = {
   docs: "https://developers.cloudflare.com/api",
 
   async login(ctx: ProviderContext): Promise<AuthHandle> {
-    const cached = await tryRevealSecret(TOKEN_SECRET, ctx);
-    if (cached) {
-      const identity = await verifyToken(cached);
-      if (identity) {
-        acceptVerifiedExisting(ctx, TOKEN_SECRET, cached);
-        return { token: cached, identity };
-      }
-      ctx.log({ level: "warn", msg: "Cached Cloudflare token invalid." });
-    }
-    if (!ctx.interactive)
-      throw new StackError("CLOUDFLARE_AUTH_REQUIRED", "No valid Cloudflare token in vault.");
-    const token = await promptSecret(ctx, {
-      message: "Paste your Cloudflare API token",
-      howTo:
-        "Create an API token at https://dash.cloudflare.com/profile/api-tokens (scopes: Account · Workers Scripts / Pages / R2 / D1 as needed)",
+    return patLogin(ctx, cloudflare, {
+      secretName: TOKEN_SECRET,
+      verify: verifyToken,
+      prompt: {
+        message: "Paste your Cloudflare API token",
+        howTo:
+          "Create an API token at https://dash.cloudflare.com/profile/api-tokens (scopes: Account · Workers Scripts / Pages / R2 / D1 as needed)",
+      },
+      messages: {
+        cachedInvalid: "Cached Cloudflare token invalid.",
+        required: "No valid Cloudflare token in vault.",
+        invalid: "Cloudflare rejected that token.",
+      },
     });
-    const identity = await verifyToken(token);
-    if (!identity)
-      throw new StackError("CLOUDFLARE_AUTH_INVALID", "Cloudflare rejected that token.");
-    await storeProviderSecret(ctx, TOKEN_SECRET, token);
-    return { token, identity };
   },
 
   async provision(ctx, auth, opts: ProvisionOpts): Promise<Resource> {
@@ -105,7 +97,7 @@ async function verifyToken(token: string): Promise<Record<string, string> | unde
   try {
     // Idempotent GET — healthcheck hits this on every loop.
     const res = await fetchWithRetry(`${API}/user/tokens/verify`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: bearerHeaders(token),
     });
     if (!res.ok) return undefined;
     const body = (await res.json()) as { result?: { id?: string; status?: string } };
@@ -119,7 +111,7 @@ async function verifyToken(token: string): Promise<Record<string, string> | unde
 async function fetchAccounts(token: string): Promise<Array<{ id: string; name: string }>> {
   // Idempotent GET — retry transient failures on `stack add` startup.
   const res = await fetchWithRetry(`${API}/accounts`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: bearerHeaders(token),
   });
   if (!res.ok) return [];
   const body = (await res.json()) as { result?: Array<{ id: string; name: string }> };

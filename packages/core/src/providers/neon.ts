@@ -10,8 +10,14 @@ import type {
   ProvisionOpts,
   Resource,
 } from "./_base.ts";
-import { acceptVerifiedExisting, storeProviderSecret } from "./_credential-stage.ts";
-import { promptSecret, tryRevealSecret } from "./_helpers.ts";
+import {
+  bearerHeaders,
+  deleteUpstreamResource,
+  generatedResourceName,
+  patLogin,
+  stringFields,
+  tryRevealSecret,
+} from "./_helpers.ts";
 
 /**
  * Neon — serverless Postgres. v1 uses a Neon API key (users create one at
@@ -33,25 +39,19 @@ const neon: Provider = {
   docs: "https://neon.tech/docs/reference/api-reference",
 
   async login(ctx: ProviderContext): Promise<AuthHandle> {
-    const cached = await tryRevealSecret(TOKEN_SECRET, ctx);
-    if (cached) {
-      const identity = await fetchIdentity(cached);
-      if (identity) {
-        acceptVerifiedExisting(ctx, TOKEN_SECRET, cached);
-        return { token: cached, identity };
-      }
-      ctx.log({ level: "warn", msg: "Cached Neon key invalid; re-entering." });
-    }
-    if (!ctx.interactive)
-      throw new StackError("NEON_AUTH_REQUIRED", "No valid Neon API key in vault.");
-    const token = await promptSecret(ctx, {
-      message: "Paste your Neon API key",
-      howTo: "Create a Neon API key at https://console.neon.tech/app/settings/api-keys",
+    return patLogin(ctx, neon, {
+      secretName: TOKEN_SECRET,
+      verify: fetchIdentity,
+      prompt: {
+        message: "Paste your Neon API key",
+        howTo: "Create a Neon API key at https://console.neon.tech/app/settings/api-keys",
+      },
+      messages: {
+        cachedInvalid: "Cached Neon key invalid; re-entering.",
+        required: "No valid Neon API key in vault.",
+        invalid: "Neon rejected that API key.",
+      },
     });
-    const identity = await fetchIdentity(token);
-    if (!identity) throw new StackError("NEON_AUTH_INVALID", "Neon rejected that API key.");
-    await storeProviderSecret(ctx, TOKEN_SECRET, token);
-    return { token, identity };
   },
 
   async provision(_ctx, auth, opts: ProvisionOpts): Promise<Resource> {
@@ -64,7 +64,7 @@ const neon: Provider = {
         );
       return toResource(project);
     }
-    const name = `stack-${Date.now().toString(36)}`;
+    const name = generatedResourceName();
     const region = (opts.hints?.region as string | undefined) ?? "aws-us-east-2";
     const res = await fetch(`${API}/projects`, {
       method: "POST",
@@ -121,24 +121,11 @@ const neon: Provider = {
   },
 
   async deprovision(_ctx: ProviderContext, auth: AuthHandle, resourceId: string): Promise<void> {
-    let res: Response;
-    try {
-      res = await fetch(`${API}/projects/${resourceId}`, {
-        method: "DELETE",
-        headers: authHeaders(auth.token),
-      });
-    } catch {
-      // Transport details can contain credentials; absence is unconfirmed.
-      throw new StackError(
-        "NEON_DELETE_UNCONFIRMED",
-        "Neon resource deletion could not be confirmed.",
-      );
-    }
-    if (res.status === 404 || res.ok) return;
-    // Keep the bounded status, never the remote response body or secret values.
-    throw new StackError(
-      "NEON_DELETE_FAILED",
-      `Neon resource deletion failed (HTTP ${res.status}).`,
+    await deleteUpstreamResource(
+      `${API}/projects/${resourceId}`,
+      authHeaders(auth.token),
+      neon,
+      (status) => status === 404 || (status >= 200 && status < 300),
     );
   },
 };
@@ -152,11 +139,10 @@ interface NeonProject {
 }
 
 function authHeaders(token: string): NonNullable<RequestInit["headers"]> {
-  return {
-    Authorization: `Bearer ${token}`,
+  return bearerHeaders(token, {
     "content-type": "application/json",
     Accept: "application/json",
-  };
+  });
 }
 
 async function fetchIdentity(token: string): Promise<Record<string, string> | undefined> {
@@ -166,9 +152,7 @@ async function fetchIdentity(token: string): Promise<Record<string, string> | un
     const res = await fetchWithRetry(`${API}/users/me`, { headers: authHeaders(token) });
     if (!res.ok) return undefined;
     const body = (await res.json()) as Record<string, unknown>;
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(body)) if (typeof v === "string") out[k] = v;
-    return out;
+    return stringFields(body);
   } catch {
     return undefined;
   }

@@ -17,7 +17,14 @@ import {
   carryResourceCredential,
   storeProviderSecret,
 } from "./_credential-stage.ts";
-import { promptSecret, tryRevealSecret } from "./_helpers.ts";
+import {
+  bearerHeaders,
+  deleteUpstreamResource,
+  generatedResourceName,
+  promptSecret,
+  stringFields,
+  tryRevealSecret,
+} from "./_helpers.ts";
 
 /**
  * Supabase — the Wave 2 pilot provider. Proves the full loop:
@@ -124,7 +131,7 @@ const supabase: Provider = {
       });
     }
 
-    const name = `stack-${Date.now().toString(36)}`;
+    const name = generatedResourceName();
     const region = (opts.hints?.region as string | undefined) ?? "us-east-1";
     const dbPass = generateStrongPassword();
 
@@ -208,24 +215,13 @@ const supabase: Provider = {
   },
 
   async deprovision(_ctx: ProviderContext, auth: AuthHandle, resourceId: string): Promise<void> {
-    let res: Response;
-    try {
-      res = await fetch(`${API}/v1/projects/${resourceId}`, {
-        method: "DELETE",
-        headers: authHeaders(auth.token),
-      });
-    } catch {
-      throw new StackError(
-        "SUPABASE_DELETE_UNCONFIRMED",
-        "Supabase resource deletion could not be confirmed.",
-      );
-    }
     // Admit only documented completion statuses; other 2xx/404 are unconfirmed.
     // https://supabase.com/docs/reference/api/v1-delete-a-project
-    if (res.status === 200) return;
-    throw new StackError(
-      "SUPABASE_DELETE_FAILED",
-      `Supabase resource deletion failed (HTTP ${res.status}).`,
+    await deleteUpstreamResource(
+      `${API}/v1/projects/${resourceId}`,
+      authHeaders(auth.token),
+      supabase,
+      (status) => status === 200,
     );
   },
 };
@@ -256,10 +252,7 @@ interface SupabaseApiKey {
 type SupabaseIdentity = Record<string, string>;
 
 function authHeaders(token: string): NonNullable<RequestInit["headers"]> {
-  return {
-    Authorization: `Bearer ${token}`,
-    "content-type": "application/json",
-  };
+  return bearerHeaders(token, { "content-type": "application/json" });
 }
 
 async function fetchIdentity(token: string): Promise<SupabaseIdentity | undefined> {
@@ -269,11 +262,7 @@ async function fetchIdentity(token: string): Promise<SupabaseIdentity | undefine
     const res = await fetchWithRetry(`${API}/v1/profile`, { headers: authHeaders(token) });
     if (!res.ok) return undefined;
     const body = (await res.json()) as Record<string, unknown>;
-    const out: SupabaseIdentity = {};
-    for (const [k, v] of Object.entries(body)) {
-      if (typeof v === "string") out[k] = v;
-    }
-    return out;
+    return stringFields(body);
   } catch {
     return undefined;
   }
