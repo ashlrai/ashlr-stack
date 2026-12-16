@@ -77,14 +77,30 @@ jobs:
           bun run check:crypto
 
   test:
-    name: Test + typecheck (Bun ${{ matrix.bun }})
+    name: Test + smoke (Bun ${{ matrix.bun }}, ${{ matrix.shard }})
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/pr-'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        bun: ["1.2.0", "latest"]
+        include:
+          - bun: "1.2.0"
+            shard: core-cli-mcp
+            paths: packages/core packages/cli packages/mcp
+            smoke: "true"
+          - bun: "1.2.0"
+            shard: site-scripts
+            paths: packages/site/tests scripts
+            smoke: "false"
+          - bun: latest
+            shard: core-cli-mcp
+            paths: packages/core packages/cli packages/mcp
+            smoke: "true"
+          - bun: latest
+            shard: site-scripts
+            paths: packages/site/tests scripts
+            smoke: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,29 +111,42 @@ jobs:
         with:
           bun-version: ${{ matrix.bun }}
 
-      - name: Cache Bun install
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore Bun install cache
+        id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ matrix.bun }}-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
+          key: bun-${{ runner.os }}-${{ matrix.bun }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
           restore-keys: bun-${{ runner.os }}-${{ matrix.bun }}-
 
       - name: Install
         run: bun install --frozen-lockfile
 
+      - name: Save Bun install cache
+        if: steps.bun-cache.outputs.cache-hit != 'true' && matrix.smoke == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ matrix.bun }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
+
       - name: Typecheck (root workspace)
+        if: matrix.smoke == 'true'
         run: bunx tsc --noEmit -p tsconfig.json
 
-      - name: Test (bun test)
-        run: bun test
+      - name: Test shard
+        run: bun test ${{ matrix.paths }}
 
       - name: Smoke test CLI help
+        if: matrix.smoke == 'true'
         run: bun run packages/cli/src/index.ts --help
 
       - name: Smoke test providers list
+        if: matrix.smoke == 'true'
         run: bun run packages/cli/src/index.ts providers
 
       - name: Smoke test stack recommend --json
+        if: matrix.smoke == 'true'
         run: |
           set -e
           OUT=$(bun run packages/cli/src/index.ts recommend "B2B SaaS with auth and payments" --json)
@@ -132,10 +161,12 @@ jobs:
       # The npm packages ship Bun-built bundles that run under Node >= 20.
       # Build them and drive both under Node 20 so Node compat can't regress.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.smoke == 'true'
         with:
           node-version: "20"
 
       - name: Smoke test dist bundles under Node 20
+        if: matrix.smoke == 'true'
         run: |
           bun run --cwd packages/cli build
           bun run --cwd packages/mcp build
@@ -146,7 +177,7 @@ jobs:
       # the tarballs together and drives the installed bins through the
       # surface Phantom uses (status --json, MCP stack_status/stack_list).
       - name: Release preflight (pack, install, Phantom contract)
-        if: matrix.bun == 'latest'
+        if: matrix.bun == 'latest' && matrix.smoke == 'true'
         run: node scripts/release-preflight.mjs
 
   site:
