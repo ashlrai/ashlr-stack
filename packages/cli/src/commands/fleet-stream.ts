@@ -1,6 +1,7 @@
 import { type FileHandle, open } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { isEnoent } from "@ashlr/stack-core/errors";
 import { defineCommand } from "citty";
 import { fleetRunsPath } from "../lib/fleet-jsonl.ts";
 
@@ -82,7 +83,7 @@ export async function* fleetEvents(
       try {
         file = await open(paths[type], "r");
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+        if (isEnoent(error)) continue;
         throw new Error("Cannot read fleet stream source");
       }
       try {

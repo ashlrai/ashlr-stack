@@ -1,6 +1,6 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
-import { isRecord, nonNegInt } from "@ashlr/stack-core";
+import { isEnoent, isRecord, nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { type FleetRow, fleetRunsPath, readFleetJson, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 
@@ -12,7 +12,7 @@ export async function collectFleetLanes(directory: string) {
     readFleetJsonl(join(directory, "jobs.jsonl"), { allowArray: true }),
     lstat(join(directory, "HOLD")).then(
       () => true,
-      (error: unknown) => (isRecord(error) && error.code === "ENOENT" ? false : null),
+      (error: unknown) => (isEnoent(error) ? false : null),
     ),
   ]);
   const latest = new Map<string, FleetRow>();

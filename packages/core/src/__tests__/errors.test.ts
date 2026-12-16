@@ -7,6 +7,7 @@ import {
   SourceDirectoryNotFoundError,
   StackError,
   closestName,
+  isEnoent,
 } from "../errors.ts";
 
 describe("StackError", () => {
@@ -158,5 +159,16 @@ describe("ConfigInvalidError", () => {
       "/p/.stack.toml is not valid TOML at line 1: incomplete key-value: cannot find end of key. Fix the syntax at that line (it is plain TOML), then retry.",
     );
     expect(err.message).not.toContain("^");
+  });
+});
+
+describe("isEnoent", () => {
+  test("matches only objects whose code is ENOENT", () => {
+    expect(isEnoent(Object.assign(new Error("x"), { code: "ENOENT" }))).toBe(true);
+    expect(isEnoent({ code: "ENOENT" })).toBe(true);
+    expect(isEnoent(Object.assign(new Error("x"), { code: "EACCES" }))).toBe(false);
+    expect(isEnoent(new Error("ENOENT"))).toBe(false);
+    expect(isEnoent(null)).toBe(false);
+    expect(isEnoent("ENOENT")).toBe(false);
   });
 });

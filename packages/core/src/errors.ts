@@ -5,6 +5,11 @@ export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** True for a Node fs/spawn error whose `code` is ENOENT. The one place this is spelled out. */
+export function isEnoent(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "ENOENT";
+}
+
 /**
  * Next step for the failures users hit most, keyed by error code. Appended to
  * the message once, in the constructor, so every surface that prints

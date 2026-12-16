@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
 import { scanSource } from "@ashlr/stack-core/detect-source";
-import { fsError } from "@ashlr/stack-core/errors";
+import { fsError, isEnoent } from "@ashlr/stack-core/errors";
 import { listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -95,7 +95,7 @@ export const scanCommand = defineCommand({
     try {
       manifest = await readFile(manifestPath, "utf8");
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+      if (!isEnoent(err)) {
         problem = fsError(
           "SOURCE_FILE_UNREADABLE",
           "read",

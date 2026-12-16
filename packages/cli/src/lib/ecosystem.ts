@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { isEnoent } from "../../../core/src/errors.ts";
 import { resolvePathCommand, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
 import { type Contract, checkHandshake } from "./handshake-conformance.ts";
 import contractJson from "./handshake-contract.v1.json";
@@ -118,7 +119,7 @@ export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
       if (stdout.length < 64_000) stdout += String(d);
     });
     child.on("error", (err: NodeJS.ErrnoException) =>
-      done(err.code === "ENOENT" ? { kind: "missing" } : { kind: "ran", code: 1, stdout: "" }),
+      done(isEnoent(err) ? { kind: "missing" } : { kind: "ran", code: 1, stdout: "" }),
     );
     child.on("close", (code, signal) =>
       done(
