@@ -1,10 +1,6 @@
 import type { APIRoute } from "astro";
-import {
-  type RetrievalHit,
-  retrieve,
-  retrieveByCategory,
-} from "../../../../core/src/ai/catalog-index";
-import { PROVIDER_CATEGORIES } from "../../../../core/src/catalog";
+import { type RetrievalHit, retrieve } from "../../../../core/src/ai/catalog-index";
+import { formatRecommendOutput } from "../../../../core/src/ai/recommend-output";
 
 /**
  * /api/recommend
@@ -30,68 +26,6 @@ interface RecommendRequestBody {
   query?: unknown;
   k?: unknown;
   category?: unknown;
-}
-
-interface RecommendOutputHit {
-  name: string;
-  displayName: string;
-  category: string;
-  authKind: string;
-  secrets: string[];
-  blurb: string;
-  score: number;
-  matched: string[];
-}
-
-interface RecommendOutput {
-  query: string;
-  hits: RecommendOutputHit[];
-  byCategory: Record<string, Array<{ name: string; score: number }>>;
-  guidance: string;
-}
-
-function toOutputHit(hit: RetrievalHit): RecommendOutputHit {
-  return {
-    name: hit.provider.name,
-    displayName: hit.provider.displayName,
-    category: hit.provider.category,
-    authKind: hit.provider.authKind,
-    secrets: hit.provider.secrets,
-    blurb: hit.provider.blurb,
-    score: Number(hit.score.toFixed(3)),
-    matched: hit.matched,
-  };
-}
-
-function buildGuidance(hits: RetrievalHit[], categories: string[]): string {
-  if (hits.length === 0) {
-    return "No strong matches. Try describing the concrete capability you need (e.g. 'postgres database', 'stripe subscriptions', 'deploy frontend').";
-  }
-  const covered = new Set(hits.map((h) => h.provider.category));
-  const missing = categories.filter((c) => !covered.has(c as (typeof PROVIDER_CATEGORIES)[number]));
-  const topByCat = Object.entries(
-    hits.reduce<Record<string, RetrievalHit>>((acc, h) => {
-      if (!acc[h.provider.category] || acc[h.provider.category].score < h.score) {
-        acc[h.provider.category] = h;
-      }
-      return acc;
-    }, {}),
-  )
-    .sort((a, b) => b[1].score - a[1].score)
-    .map(([cat, h]) => `${cat}→${h.provider.name}`);
-  const parts = [`Top pick per category: ${topByCat.join(", ")}.`];
-  if (missing.length > 0) {
-    parts.push(
-      `No matches surfaced for: ${missing.join(", ")}. Add terms for those categories if the user needs them.`,
-    );
-  }
-  parts.push(
-    `Apply a chosen set with: stack add ${hits
-      .slice(0, 3)
-      .map((h) => h.provider.name)
-      .join(" ")} (or supply your own list).`,
-  );
-  return parts.join(" ");
 }
 
 function json(data: unknown, status = 200): Response {
@@ -138,20 +72,11 @@ export const POST: APIRoute = async ({ request }) => {
     categories: categories as RetrievalHit["provider"]["category"][] | undefined,
   });
 
-  const payload: RecommendOutput = {
-    query,
-    hits: hits.map(toOutputHit),
-    byCategory: Object.fromEntries(
-      Object.entries(retrieveByCategory(query, { k: 20 })).map(([cat, catHits]) => [
-        cat,
-        catHits.map((h) => ({
-          name: h.provider.name,
-          score: Number(h.score.toFixed(3)),
-        })),
-      ]),
+  return json(
+    formatRecommendOutput(
+      query,
+      hits,
+      (names) => `stack add ${names.join(" ")} (or supply your own list).`,
     ),
-    guidance: buildGuidance(hits, [...PROVIDER_CATEGORIES]),
-  };
-
-  return json(payload);
+  );
 };
