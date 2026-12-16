@@ -47,12 +47,12 @@ even if other files contain provider signals, so a partial scan is not mistaken
 for a complete one.
 
 ```text
-Cannot read dependency manifest "apps/api/package.json".
+Cannot read dependency manifest "apps/api/package.json": it is a directory, not a file. Remove or rename it, then retry.
 ```
 
-Check that `package.json` is a readable regular file and that the current user
-can access it and its parent directory. Correct the file type or permissions,
-then retry. An absent manifest is allowed, but other read errors stop the scan.
+The text after the colon names the cause and the fix. For a permission error it
+reads `permission denied` and suggests a `chmod u+r` command for the file.
+Make `package.json` a readable regular file, then retry. An absent manifest is allowed, but other read errors stop the scan.
 The CLI checks JSON syntax; it does not validate the full package manifest
 schema or the syntax of every other scanned file.
 

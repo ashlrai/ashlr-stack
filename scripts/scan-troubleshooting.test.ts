@@ -65,7 +65,9 @@ test("an unreadable manifest path reports an error rather than an empty scan", (
   const result = scan(cwd, "--path", ".");
   expect(result.status).toBe(1);
   expect(result.stdout).toBe("");
-  expect(result.stderr.trim()).toBe('Cannot read dependency manifest "package.json".');
+  expect(result.stderr.trim()).toBe(
+    'Cannot read dependency manifest "package.json": it is a directory, not a file. Remove or rename it, then retry.',
+  );
 });
 
 test("invalid confidence is reported before a missing path and accepts a corrected value", () => {
