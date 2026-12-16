@@ -27,6 +27,7 @@
 - Agent instruction files no longer ask for the removed "Agent used" pull request line.
 - Corrected the supported versions in `SECURITY.md`, the release workflow description in `docs/RELEASE.md`, the demo script and stale version references.
 - README FAQ answers match the three-command quickstart, `docs/getting-started-ecosystem.md` no longer records stale Phantom and Locus versions, and the `AGENTS.md` link in `.github/copilot-instructions.md` resolves.
+- The docs-freshness test accepts the `stack statu` citations in `docs/site-changelog-review.md` and `docs/site-apply-change-reference.md` as deliberate quotes of the mistyped-command entry, asserting they still reject as an unknown command. `tests/leader-fleet-context` no longer imports the removed `isFleetRow`; it uses `isRecord` like the other fleet readers.
 
 **Fixed**
 

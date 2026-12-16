@@ -387,6 +387,16 @@ describe("source documentation freshness", () => {
           await expect(validate(text)).rejects.toThrow("Unknown root option: list");
           continue;
         }
+        // These docs quote the changelog's mistyped-command suggestion entry,
+        // which deliberately names a command that does not exist.
+        if (
+          (path === "docs/site-changelog-review.md" ||
+            path === "docs/site-apply-change-reference.md") &&
+          text === "statu"
+        ) {
+          await expect(validate(text)).rejects.toThrow("Unknown command: statu");
+          continue;
+        }
         try {
           await validate(text, runnable);
         } catch (error) {
