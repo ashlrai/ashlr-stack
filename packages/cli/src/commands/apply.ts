@@ -93,7 +93,7 @@ export const applyCommand = defineCommand({
           data: undefined,
         } as unknown as Parameters<NonNullable<typeof initCommand.run>>[0]);
       } catch (err) {
-        outroError(`Auto-init failed: ${(err as Error).message}`);
+        outroError(`Auto-init failed: ${(err as Error).message}`, err);
         return;
       }
       if (!hasConfig()) {
@@ -168,7 +168,7 @@ export const applyCommand = defineCommand({
 
     if (failures.length > 0) {
       outroError(
-        `Some providers failed: ${failures.map((f) => `${f.name}: ${f.message}`).join("; ")}`,
+        `Some providers failed: ${failures.map((f) => `${f.name}: ${f.message}`).join("; ")}. Fix the cause above, then run \`stack apply ${recipe.id}\` again.`,
       );
       return;
     }
@@ -186,7 +186,7 @@ async function pickRecipe(id?: string): Promise<Recipe | null> {
         ids.length > 0
           ? `Available: ${ids.join(", ")}.`
           : 'Save one first with `stack recommend "<what you are building>" --save`.';
-      outroError(`${(err as Error).message.replace(/\.$/, "")}. ${next}`);
+      outroError(`${(err as Error).message.replace(/\.$/, "")}. ${next}`, err);
       return null;
     }
   }
@@ -194,13 +194,15 @@ async function pickRecipe(id?: string): Promise<Recipe | null> {
   const all = await listRecipes();
   if (all.length === 0) {
     outroError(
-      "No recipes in .stack/recipes. Run `stack recommend` first, or ask Claude to synthesize one.",
+      'No recipes in .stack/recipes, so there is nothing to apply. Save one first with `stack recommend "<what you are building>" --save`, then run `stack apply`.',
     );
     return null;
   }
 
   if (!process.stdout.isTTY) {
-    outroError(`No recipe id given. Available: ${all.map((r) => r.id).join(", ")}.`);
+    outroError(
+      `No recipe id given. Available: ${all.map((r) => r.id).join(", ")}. The interactive picker requires a terminal; run \`stack apply ${all[0].id}\`.`,
+    );
     return null;
   }
 

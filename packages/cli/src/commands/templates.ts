@@ -9,6 +9,7 @@ import {
   writeConfig,
 } from "@ashlr/stack-core";
 import { defineCommand, runCommand } from "citty";
+import { closestName } from "../lib/unknown-flags.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
 /**
@@ -93,14 +94,18 @@ export const templatesCommand = defineCommand({
 
         const template = await loadTemplate(name);
         if (!template) {
-          outroError(`Unknown template: ${name}. Run \`stack templates list\` for the names.`);
+          const near = closestName(name, listTemplates());
+          const next = near
+            ? ` Did you mean ${near}? Run \`stack templates apply ${near}\`, or \`stack templates list\` to see all templates.`
+            : " Run `stack templates list` to see available templates.";
+          outroError(`Unknown template: ${name} (not in the built-in templates).${next}`);
           return;
         }
 
         try {
           await assertPhantomInstalled();
         } catch (err) {
-          outroError((err as Error).message);
+          outroError((err as Error).message, err);
           return;
         }
 

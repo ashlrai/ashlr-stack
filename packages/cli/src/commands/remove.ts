@@ -6,6 +6,9 @@ import { notInStackMessage } from "../lib/not-in-stack.ts";
 import { removeVaultSecrets, requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError, prompts } from "../ui.ts";
 
+const MISSING_SERVICE_ERROR =
+  "Missing service name: Stack needs to know which service to remove. Run `stack list` to see configured services, then `stack remove <service>` (or `stack remove --all` / `stack remove --all-orphans`).";
+
 export const removeCommand = defineCommand({
   meta: {
     name: "remove",
@@ -54,9 +57,7 @@ export const removeCommand = defineCommand({
     if (args.all) return runRemoveAll(Boolean(args.keepRemote));
     if (!args.service) {
       intro("stack remove");
-      outroError(
-        "Missing service name. Pass --all to remove every service, or --allOrphans to remove drift.",
-      );
+      outroError(MISSING_SERVICE_ERROR);
       return;
     }
     return runRemoveOne(String(args.service), Boolean(args.keepRemote));
@@ -138,7 +139,7 @@ async function runRemoveOne(serviceName: string, keepRemote: boolean): Promise<v
   const config = await readConfig();
   const entry = getService(config, serviceName);
   if (!entry) {
-    outroError(notInStackMessage(serviceName, Object.keys(config.services)));
+    outroError(notInStackMessage(serviceName, Object.keys(config.services), "remove"));
     return;
   }
 
@@ -248,13 +249,11 @@ async function runRemoveJson(
   let targets: string[];
   if (mode === "one") {
     if (!service) {
-      fail(
-        "Missing service name. Pass --all to remove every service, or --allOrphans to remove drift.",
-      );
+      fail(MISSING_SERVICE_ERROR);
       return;
     }
     if (!getService(config, service)) {
-      fail(notInStackMessage(service, Object.keys(config.services)));
+      fail(notInStackMessage(service, Object.keys(config.services), "remove"));
       return;
     }
     targets = [service];

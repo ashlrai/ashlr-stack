@@ -1,6 +1,7 @@
 import { readConfig, syncToPlatform } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
+import { closestName } from "../lib/unknown-flags.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
 
 const SUPPORTED = ["vercel", "railway", "fly"] as const;
@@ -23,7 +24,11 @@ export const syncCommand = defineCommand({
     // Reject an unknown platform before asking for Phantom: the platform list
     // does not depend on it, and an agent should get the real error first.
     if (!SUPPORTED.includes(args.platform as Platform)) {
-      outroError(`Unsupported platform "${args.platform}". Use: ${SUPPORTED.join(", ")}`);
+      const near = closestName(String(args.platform), [...SUPPORTED]);
+      const hint = near ? ` Did you mean ${near}?` : "";
+      outroError(
+        `Unsupported platform "${args.platform}": Stack only syncs secrets to deployment platforms supported by \`phantom sync\` (${SUPPORTED.join(", ")}).${hint} Run \`stack sync --platform ${near ?? SUPPORTED[0]}\`.`,
+      );
       return;
     }
     await requirePhantom();

@@ -11,6 +11,7 @@ import {
 } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
+import { closestName } from "../lib/unknown-flags.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
 
 /**
@@ -215,7 +216,7 @@ export const recommendCommand = defineCommand({
           ? after
           : String(args.k);
       const given = typed === "" ? "--k with no value" : `--k "${typed}"`;
-      const message = `Invalid ${given}. Use a whole number of results, 1 or more (default 6).`;
+      const message = `Invalid ${given}: result count must be a whole number of 1 or more (default 6). Run \`stack recommend "${query}" --k 6\`.`;
       if (args.json) {
         console.error(message);
         process.exit(EXIT_CODES.ERROR);
@@ -228,7 +229,9 @@ export const recommendCommand = defineCommand({
       const wanted = String(args.category).trim().toLowerCase();
       const match = PROVIDER_CATEGORIES.find((c) => c.toLowerCase() === wanted);
       if (!match) {
-        const message = `Unknown category "${args.category}". Use one of: ${PROVIDER_CATEGORIES.join(", ")}`;
+        const near = closestName(String(args.category), [...PROVIDER_CATEGORIES]);
+        const hint = near ? ` Did you mean ${near}?` : "";
+        const message = `Unknown category "${args.category}" (not in the Stack catalog).${hint} Valid categories: ${PROVIDER_CATEGORIES.join(", ")}. Run \`stack recommend "${query}" --category ${near ?? "Database"}\`.`;
         if (args.json) {
           console.error(message);
           process.exit(EXIT_CODES.ERROR);

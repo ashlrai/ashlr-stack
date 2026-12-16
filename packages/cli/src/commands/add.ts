@@ -47,7 +47,7 @@ export const addCommand = defineCommand({
     try {
       await runAdd(args);
     } catch (err) {
-      outroError((err as Error).message);
+      outroError((err as Error).message, err);
     }
   },
 });
@@ -76,7 +76,7 @@ export async function runAdd(args: AddArgs): Promise<void> {
   if (!service && !process.stdout.isTTY) {
     intro("stack add");
     throw new Error(
-      "No service specified. Usage: stack add <service>. Run `stack providers` to list them.",
+      "No service specified, and the interactive picker requires a terminal. Pass a provider name, for example `stack add supabase`, or run `stack providers` to list them.",
     );
   }
   if (service && !available.includes(service)) {
@@ -215,7 +215,7 @@ async function printUnknownProvider(service: string, available: string[]): Promi
   throw new Error(
     near
       ? `Unknown provider "${service}". Did you mean ${near}? Run \`stack add ${near}\`.`
-      : "Pick one from the catalog above.",
+      : `Unknown provider "${service}" is not in the Stack catalog. Pick one from the catalog above. Run \`stack add <provider>\` or \`stack providers\`.`,
   );
 }
 

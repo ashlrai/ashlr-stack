@@ -115,6 +115,27 @@ describe("npm global upgrade transaction", () => {
     await expect(installUpgrade("0.2.0", "latest; echo unsafe", runner)).rejects.toThrow("stable");
     expect(calls).toEqual([]);
   });
+  test("missing global npm package dir and launcher mismatch suggest manual upgrade commands", async () => {
+    await rm(target, { recursive: true, force: true });
+    const missingErr: unknown = await installUpgrade("0.2.0", "0.3.0", runner).catch(
+      (e: unknown) => e,
+    );
+    expect((missingErr as Error).message).toContain(
+      "Applying upgrades requires an npm global install",
+    );
+    expect((missingErr as Error).message).toContain("`bun add -g @ashlr/stack@0.3.0`");
+    expect((missingErr as Error).message).toContain("`npm install -g @ashlr/stack@0.3.0`");
+
+    await packageAt(target, "0.2.0");
+    await rm(join(prefix, "bin/stack"));
+    const launcherErr: unknown = await installUpgrade("0.2.0", "0.3.0", runner).catch(
+      (e: unknown) => e,
+    );
+    expect((launcherErr as Error).message).toContain(
+      "The npm stack launcher does not point to this installation",
+    );
+    expect((launcherErr as Error).message).toContain("`bun add -g @ashlr/stack@0.3.0`");
+  });
 });
 
 for (const rollback of [false, true]) {

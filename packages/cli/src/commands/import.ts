@@ -19,8 +19,12 @@ import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors, intro, outro, outroError, prompts } from "../ui.ts";
 
+function missingEnvMessage(envPath: string): string {
+  return `${envPath} not found. Point --from at an existing env file, for example \`stack import --from .env.local\`.`;
+}
+
 /** Validate the whole file before importing, without including values in errors. */
-function parseImportEnv(raw: string): ReturnType<typeof parseEnv> {
+function parseImportEnv(raw: string, from: string): ReturnType<typeof parseEnv> {
   const seen = new Set<string>();
   for (const [index, rawLine] of raw.split(/\r?\n/).entries()) {
     const line = rawLine.trim();
@@ -39,7 +43,10 @@ function parseImportEnv(raw: string): ReturnType<typeof parseEnv> {
     } else if (seen.has(key)) {
       reason = `duplicate key ${key}`;
     }
-    if (reason) throw new Error(`Invalid .env input on line ${index + 1}: ${reason}.`);
+    if (reason)
+      throw new Error(
+        `Invalid .env input on line ${index + 1}: ${reason}. Nothing was written; fix line ${index + 1} in ${from}, then run \`stack import --from ${from}\` again.`,
+      );
     seen.add(key);
   }
   return parseEnv(raw);
@@ -79,11 +86,10 @@ export const importCommand = defineCommand({
     }
     intro("stack import");
 
-    const envPath = join(process.cwd(), String(args.from));
+    const from = String(args.from);
+    const envPath = join(process.cwd(), from);
     if (!existsSync(envPath)) {
-      outroError(
-        `${envPath} not found. Point --from at your env file, for example \`stack import --from .env.local\`.`,
-      );
+      outroError(missingEnvMessage(envPath));
       return;
     }
 
@@ -91,7 +97,7 @@ export const importCommand = defineCommand({
       await assertPhantomInstalled();
     } catch (err) {
       if (!args.dryRun) {
-        outroError((err as Error).message);
+        outroError((err as Error).message, err);
         return;
       }
       prompts.log.warn(colors.yellow("Phantom not installed — dry-run mode will still preview."));
@@ -99,9 +105,9 @@ export const importCommand = defineCommand({
 
     let entries: ReturnType<typeof parseEnv>;
     try {
-      entries = parseImportEnv(await readFile(envPath, "utf-8"));
+      entries = parseImportEnv(await readFile(envPath, "utf-8"), from);
     } catch (err) {
-      outroError((err as Error).message);
+      outroError((err as Error).message, err);
       return;
     }
     if (entries.length === 0) {
@@ -194,7 +200,7 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
   try {
     const envPath = join(process.cwd(), from);
     if (!existsSync(envPath)) {
-      fail(`${envPath} not found.`);
+      fail(missingEnvMessage(envPath));
       return;
     }
     let phantomInstalled = true;
@@ -208,7 +214,7 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
       phantomInstalled = false;
     }
 
-    const entries = parseImportEnv(await readFile(envPath, "utf-8"));
+    const entries = parseImportEnv(await readFile(envPath, "utf-8"), from);
     const grouped = groupByProvider(entries.map((e) => e.key));
     const registered = new Set(listProviderNames());
     const detected = Object.keys(grouped).filter((p) => registered.has(p));

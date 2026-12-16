@@ -137,7 +137,9 @@ export const doctorCommand = defineCommand({
         install !== undefined ||
         apply !== undefined
       ) {
-        usage("--repos may only be combined with --json");
+        usage(
+          "--repos checks GitHub repo health across Ashlr repos and may only be combined with --json. Run `stack doctor --repos` or `stack doctor --repos --json`.",
+        );
         return;
       }
       const report = await checkRepos();
@@ -307,8 +309,24 @@ export const doctorCommand = defineCommand({
     }
 
     console.log(`  ${formatNextStep(result.next_step)}`);
-    if (anyFailed) outroError("One or more services failed.");
-    else if (reports.every((r) => r.services.length === 0))
+    if (anyFailed) {
+      const failedNames = reports.flatMap((r) =>
+        r.services.filter((s) => s.status === "error").map((s) => s.name),
+      );
+      if (failedNames.length > 0) {
+        const preview =
+          failedNames.length <= 5
+            ? failedNames.join(", ")
+            : `${failedNames.slice(0, 5).join(", ")} (+${failedNames.length - 5} more)`;
+        outroError(
+          `One or more services failed. Failing: ${preview}. Run \`stack doctor --fix\` to repair them, or \`stack info ${failedNames[0]}\` to inspect.`,
+        );
+      } else {
+        outroError(
+          "One or more services failed. Run `phantom agent doctor` to inspect the preflight refusal, or `stack doctor --fix`.",
+        );
+      }
+    } else if (reports.every((r) => r.services.length === 0))
       // Nothing was checked, which must not read as "healthy".
       outro(colors.yellow("No services to check."));
     else if (result.status === "warn") outro(colors.yellow("Some services still need checking."));

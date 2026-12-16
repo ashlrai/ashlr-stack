@@ -10,6 +10,7 @@ import {
 } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { provisionProviders } from "../lib/provision-loop.ts";
+import { closestName } from "../lib/unknown-flags.ts";
 import { colors, intro, outro, outroError, prompts } from "../ui.ts";
 
 export const initCommand = defineCommand({
@@ -55,8 +56,9 @@ export const initCommand = defineCommand({
 
     const cwd = process.cwd();
     if (hasConfig(cwd) && !args.force) {
+      const templateFlag = args.template ? ` --template ${args.template}` : "";
       outroError(
-        `${colors.bold(".stack.toml")} already exists at ${resolveConfigPath(cwd)}. Pass --force to overwrite.`,
+        `${colors.bold(".stack.toml")} already exists at ${resolveConfigPath(cwd)}, and Stack will not overwrite it without --force. Run \`stack list\` to inspect your current stack, or \`stack init${templateFlag} --force\` to replace it.`,
       );
       return;
     }
@@ -94,9 +96,11 @@ export const initCommand = defineCommand({
     if (templateName) {
       const loaded = await loadTemplate(templateName);
       if (!loaded) {
-        outroError(
-          `Unknown template: ${templateName}. Run \`stack templates list\` for the names.`,
-        );
+        const near = closestName(templateName, listTemplates());
+        const next = near
+          ? ` Did you mean ${near}? Run \`stack init --template ${near}\`, or \`stack templates list\` to see all templates.`
+          : " Run `stack templates list` to see available templates.";
+        outroError(`Unknown template: ${templateName} (not in the built-in templates).${next}`);
         return;
       }
       config = loaded;
@@ -141,7 +145,7 @@ export const initCommand = defineCommand({
 
       if (failures.length > 0) {
         outroError(
-          `Some services failed to provision: ${failures.map((f) => `${f.name}: ${f.message}`).join("; ")}`,
+          `Some services failed to provision (${failures.map((f) => `${f.name}: ${f.message}`).join("; ")}). Your .stack.toml was written; fix the cause above, then run \`stack add ${failures[0].name}\` or \`stack templates apply ${templateName}\`.`,
         );
         return;
       }

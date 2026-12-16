@@ -8,7 +8,8 @@ import {
 } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
-import { colors } from "../ui.ts";
+import { closestName } from "../lib/unknown-flags.ts";
+import { colors, formatDebugStack, isDebugMode } from "../ui.ts";
 
 function label(p: OnboardEntryPlan): string {
   switch (p.state) {
@@ -64,6 +65,10 @@ export const onboardCommand = defineCommand({
         const message = (err as Error).message;
         if (args.json) console.log(JSON.stringify({ error: message }));
         console.error(colors.red(message));
+        if (isDebugMode()) {
+          const stack = formatDebugStack(err);
+          if (stack) process.stderr.write(`${stack}\n`);
+        }
         process.exitCode = EXIT_CODES.ERROR;
       }
       return;
@@ -79,7 +84,9 @@ export const onboardCommand = defineCommand({
       if (bad.length > 0 || clients.length === 0) {
         // A usage error exits 1 like every other command's, and --json gets
         // `{"error"}` on stdout instead of nothing to parse.
-        const message = `Unknown client: ${bad.join(", ") || "(none)"}. Use: ${AGENT_CLIENTS.join(", ")}.`;
+        const near = bad.length === 1 ? closestName(bad[0], [...AGENT_CLIENTS]) : undefined;
+        const hint = near ? ` Did you mean ${near}?` : "";
+        const message = `Unknown client: ${bad.join(", ") || "(none)"} (supported: ${AGENT_CLIENTS.join(", ")}).${hint} Run \`stack onboard --client ${near ?? "claude,codex"}\`, or run \`stack onboard\` without --client to check all detected clients.`;
         if (args.json) console.log(JSON.stringify({ error: message }));
         console.error(colors.red(message));
         process.exitCode = EXIT_CODES.ERROR;

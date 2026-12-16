@@ -13,6 +13,7 @@ import {
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
+import { closestName } from "../lib/unknown-flags.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
 /**
@@ -80,9 +81,11 @@ export const scanCommand = defineCommand({
     // "no providers" (an agent can't tell that from a clean repo).
     let problem: string | undefined;
     if (rawConfidence && !validTiers.includes(rawConfidence)) {
-      problem = `Unknown confidence "${args.confidence}". Use one of: ${validTiers.join(", ")}`;
+      const near = closestName(rawConfidence, validTiers);
+      const hint = near ? ` Did you mean ${near}?` : "";
+      problem = `Unknown confidence "${args.confidence}" (expected one of: ${validTiers.join(", ")}).${hint} Run \`stack scan --confidence ${near ?? "high"}\`.`;
     } else if (!isDirectory(cwd)) {
-      problem = `Path "${requested}" does not exist or is not a directory.`;
+      problem = `Path "${requested}" does not exist or is not a directory. Nothing can be scanned there; pass an existing directory with \`stack scan --path <dir>\`, or run \`stack scan\` from your project root.`;
     }
     if (problem) {
       if (isJson) {
@@ -102,7 +105,7 @@ export const scanCommand = defineCommand({
       manifest = await readFile(manifestPath, "utf8");
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        problem = `Cannot read dependency manifest "${manifestLabel}".`;
+        problem = `Cannot read dependency manifest "${manifestLabel}" (${(err as Error).message}). Check file permissions on that manifest, then run \`stack scan\` again.`;
       }
     }
     if (manifest !== undefined) {

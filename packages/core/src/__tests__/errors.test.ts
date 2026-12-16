@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ConfigInvalidError,
   ConfigNotFoundError,
   PhantomNotInstalledError,
   ProviderNotFoundError,
@@ -27,6 +28,12 @@ describe("StackError", () => {
     const root = new Error("disk full");
     const err = new StackError("SOME_CODE", "wrapped", { cause: root });
     expect(err.cause).toBe(root);
+  });
+
+  test("omits the generic fix hint when hint: false is passed", () => {
+    const err = new StackError("SERVICE_ALREADY_ADDED", "Custom specific fix.", { hint: false });
+    expect(err.message).toBe("Custom specific fix.");
+    expect(err.code).toBe("SERVICE_ALREADY_ADDED");
   });
 });
 
@@ -63,6 +70,31 @@ describe("ConfigNotFoundError", () => {
     expect(err).toBeInstanceOf(StackError);
     expect(err.code).toBe("CONFIG_NOT_FOUND");
     expect(err.message).toBe("No .stack.toml at /work/app/.stack.toml. Run `stack init` first.");
+  });
+});
+
+describe("ConfigInvalidError", () => {
+  test("names the file, parse reason, and fix command for .stack.toml and .stack.local.toml", () => {
+    const cause = new Error("parse boom");
+    const shapeErr = new ConfigInvalidError(".stack.toml", "/app/.stack.toml", "line 1: bad", {
+      cause,
+    });
+    expect(shapeErr).toBeInstanceOf(StackError);
+    expect(shapeErr.code).toBe("CONFIG_INVALID");
+    expect(shapeErr.cause).toBe(cause);
+    expect(shapeErr.message).toContain("Could not parse .stack.toml at /app/.stack.toml");
+    expect(shapeErr.message).toContain("line 1: bad");
+    expect(shapeErr.message).toContain("`stack init --force`");
+
+    const localErr = new ConfigInvalidError(
+      ".stack.local.toml",
+      "/app/.stack.local.toml",
+      "line 2: bad",
+    );
+    expect(localErr.code).toBe("CONFIG_INVALID");
+    expect(localErr.message).toContain("Could not parse .stack.local.toml");
+    expect(localErr.message).toContain("local-only file");
+    expect(localErr.message).toContain("`stack doctor`");
   });
 });
 

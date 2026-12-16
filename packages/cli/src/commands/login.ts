@@ -1,5 +1,12 @@
-import { type ProviderContext, getProvider, headlessAuthError } from "@ashlr/stack-core";
+import {
+  type ProviderContext,
+  ProviderNotFoundError,
+  getProvider,
+  headlessAuthError,
+  listProviderNames,
+} from "@ashlr/stack-core";
 import { defineCommand } from "citty";
+import { closestName } from "../lib/unknown-flags.ts";
 import { colors, intro, logEvent, outro, outroError } from "../ui.ts";
 
 export const loginCommand = defineCommand({
@@ -26,7 +33,15 @@ export const loginCommand = defineCommand({
       });
       outro(colors.green(`${provider.displayName}: signed in.`));
     } catch (err) {
-      outroError((err as Error).message);
+      if (err instanceof ProviderNotFoundError) {
+        const near = closestName(String(args.service), listProviderNames());
+        const message = near
+          ? `Unknown provider "${args.service}" (not in the Stack catalog). Did you mean ${near}? Run \`stack login ${near}\`, or \`stack providers\` to list all supported providers.`
+          : `No provider registered for "${args.service}" in the Stack catalog. Run \`stack providers\` to see valid names, then run \`stack login <provider>\`.`;
+        outroError(message, err);
+        return;
+      }
+      outroError((err as Error).message, err);
     }
   },
 });

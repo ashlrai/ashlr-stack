@@ -10,6 +10,7 @@ import {
 } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
+import { notInStackMessage } from "../lib/not-in-stack.ts";
 import { colors, intro, logEvent, outro, outroError, prompts } from "../ui.ts";
 
 /**
@@ -39,7 +40,7 @@ export const infoCommand = defineCommand({
     const config = await readConfig();
     const entry = getService(config, String(args.service));
     if (!entry) {
-      outroError(`${args.service} is not in this stack. Run \`stack list\`.`);
+      outroError(notInStackMessage(String(args.service), Object.keys(config.services), "info"));
       return;
     }
 
@@ -125,15 +126,17 @@ async function runInfoJson(service: string): Promise<void> {
     process.stdout.write(`${JSON.stringify({ error })}\n`);
     process.exitCode = EXIT_CODES.ERROR;
   };
+  let config: Awaited<ReturnType<typeof readConfig>>;
   let entry: ServiceEntry | undefined;
   try {
-    entry = getService(await readConfig(), service);
+    config = await readConfig();
+    entry = getService(config, service);
   } catch (err) {
     fail((err as Error).message);
     return;
   }
   if (!entry) {
-    fail(`${service} is not in this stack. Run \`stack list\`.`);
+    fail(notInStackMessage(service, Object.keys(config.services), "info"));
     return;
   }
   let provider: Awaited<ReturnType<typeof getProvider>>;

@@ -14,13 +14,15 @@ export const openCommand = defineCommand({
     const config = await readConfig();
     const entry = getService(config, args.service);
     if (!entry) {
-      outroError(notInStackMessage(args.service, Object.keys(config.services)));
+      outroError(notInStackMessage(args.service, Object.keys(config.services), "open"));
       return;
     }
     const provider = await getProvider(args.service);
     const url = provider.dashboardUrl?.(entry);
     if (!url) {
-      outroError(`${provider.displayName} has no dashboard URL configured.`);
+      outroError(
+        `${provider.displayName} has no dashboard URL configured in Stack, so there is no page to open. Run \`stack info ${args.service}\` to inspect its docs URL and resource details.`,
+      );
       return;
     }
 

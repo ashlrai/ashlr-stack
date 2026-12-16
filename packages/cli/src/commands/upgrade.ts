@@ -112,7 +112,7 @@ export async function runUpgrade(
   } catch (err) {
     const error = err instanceof Error ? err.message : "Upgrade failed.";
     if (options.json) process.stdout.write(`${JSON.stringify({ error, current })}\n`);
-    else outroError(error);
+    else outroError(error, err);
     process.exitCode = EXIT_CODES.ERROR;
   }
 }

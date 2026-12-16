@@ -2,6 +2,7 @@ import { PROVIDER_CATEGORIES } from "@ashlr/stack-core/catalog";
 import { getProvider, listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
+import { closestName } from "../lib/unknown-flags.ts";
 import { colors, intro, outroError } from "../ui.ts";
 
 interface ProviderRow {
@@ -38,7 +39,9 @@ function resolveCategory(input: string): string | null {
 }
 
 export function unknownCategoryMessage(input: string): string {
-  return `Unknown category "${input}". Use one of: ${CATEGORIES.join(", ")}`;
+  const near = closestName(input, CATEGORIES);
+  const hint = near ? ` Did you mean ${near}?` : "";
+  return `Unknown category "${input}" (not in the Stack catalog).${hint} Valid categories: ${CATEGORIES.join(", ")}. Run \`stack providers --category ${near ?? "database"}\` or \`stack providers\`.`;
 }
 
 async function buildProvidersReport(category?: string): Promise<ProvidersReport> {

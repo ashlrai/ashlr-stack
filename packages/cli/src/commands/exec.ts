@@ -1,18 +1,22 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
-import { assertPhantomInstalled, hasConfig } from "@ashlr/stack-core";
+import { assertPhantomInstalled, hasConfig, resolveConfigPath } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { runAgentPreflight } from "../lib/agent-preflight.ts";
 import { expectRefusal, parseExecArgv, readPinnedAlias } from "../lib/locus-identity.ts";
-import { colors } from "../ui.ts";
+import { colors, formatDebugStack, isDebugMode } from "../ui.ts";
 
 /**
  * stdout belongs to the wrapped command (`stack exec -- cmd > out.json`), so
  * every message from stack itself goes to stderr.
  */
-function fail(message: string): void {
+function fail(message: string, err?: unknown): void {
   process.stderr.write(`${colors.red(`[stack exec] ${message}`)}\n`);
+  if (isDebugMode()) {
+    const stack = formatDebugStack(err);
+    if (stack) process.stderr.write(`${stack}\n`);
+  }
   process.exit(EXIT_CODES.ERROR);
 }
 
@@ -78,12 +82,16 @@ export const execCommand = defineCommand({
     }
     const forwarded = parsed.forwarded;
     if (forwarded.length === 0) {
-      fail("Nothing to run. Usage: stack exec -- <command>");
+      fail(
+        "Nothing to run. Usage: stack exec -- <command>. Pass the command to run after `--` so it runs under the secret proxy, for example `stack exec -- npm run dev`.",
+      );
       return;
     }
 
     if (!hasConfig()) {
-      fail("No .stack.toml found. Run `stack init` first.");
+      fail(
+        `No .stack.toml found at ${resolveConfigPath()}, so Stack has no project configuration to run against. Run \`stack init\` first, then retry \`stack exec -- <command>\`.`,
+      );
       return;
     }
 
@@ -99,7 +107,7 @@ export const execCommand = defineCommand({
     try {
       await assertPhantomInstalled();
     } catch (err) {
-      fail((err as Error).message);
+      fail((err as Error).message, err);
       return;
     }
 
@@ -143,7 +151,7 @@ export const execCommand = defineCommand({
       process.exitCode = exitCode;
     });
     child.on("error", (err) => {
-      fail((err as Error).message);
+      fail((err as Error).message, err);
     });
   },
 });

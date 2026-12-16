@@ -300,7 +300,10 @@ export interface UndoResult {
 export async function undoOnboarding(opts: { home?: string } = {}): Promise<UndoResult> {
   const home = opts.home ?? homedir();
   const mPath = manifestPath(home);
-  if (!existsSync(mPath)) throw new Error("No onboarding manifest found; nothing to undo.");
+  if (!existsSync(mPath))
+    throw new Error(
+      `No onboarding manifest found at ${mPath}; nothing to undo because \`stack onboard --apply\` has not been run yet (or was already undone). Run \`stack onboard\` to preview your current setup.`,
+    );
   const manifest = JSON.parse(await readFile(mPath, "utf-8")) as OnboardManifest;
   const restored: ManifestEntry[] = [];
   const refused: UndoResult["refused"] = [];

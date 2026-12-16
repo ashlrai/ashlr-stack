@@ -89,7 +89,8 @@ describe("stack import --json", () => {
     const { code, stdout, stderr } = stack(["import", "--json", "--from", "broken.json"]);
     expect(code).toBe(1);
     expect(JSON.parse(stdout)).toEqual({
-      error: "Invalid .env input on line 1: expected a valid KEY=VALUE assignment.",
+      error:
+        "Invalid .env input on line 1: expected a valid KEY=VALUE assignment. Nothing was written; fix line 1 in broken.json, then run `stack import --from broken.json` again.",
     });
     expect(stdout + stderr).not.toContain(NEW_VALUE);
     expect(existsSync(join(dir, ".stack.toml"))).toBe(false);

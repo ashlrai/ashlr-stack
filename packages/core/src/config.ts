@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
-import { ConfigNotFoundError } from "./errors.ts";
+import { ConfigInvalidError, ConfigNotFoundError } from "./errors.ts";
 
 /**
  * Stack config is split across two files:
@@ -122,13 +122,31 @@ interface InstanceFile {
 // Read: merge the two files (or migrate a legacy single file)
 // ---------------------------------------------------------------------------
 
+function parseConfigToml(
+  raw: string,
+  filename: ".stack.toml" | ".stack.local.toml",
+  path: string,
+): Record<string, unknown> {
+  try {
+    return parseToml(raw) as Record<string, unknown>;
+  } catch (err) {
+    const detail = (err instanceof Error ? err.message.split("\n")[0] : String(err)).trim();
+    const loc = err as { line?: number; column?: number };
+    const where =
+      typeof loc.line === "number"
+        ? `line ${loc.line}${typeof loc.column === "number" ? `, col ${loc.column}` : ""}: `
+        : "";
+    throw new ConfigInvalidError(filename, path, `${where}${detail}`, { cause: err });
+  }
+}
+
 export async function readConfig(cwd: string = process.cwd()): Promise<StackConfig> {
   const shapePath = resolveConfigPath(cwd);
   const localPath = resolveLocalConfigPath(cwd);
   if (!existsSync(shapePath)) throw new ConfigNotFoundError(shapePath);
 
   const rawShape = await readFile(shapePath, "utf-8");
-  const shape = parseToml(rawShape) as Record<string, unknown>;
+  const shape = parseConfigToml(rawShape, CONFIG_FILENAME, shapePath);
 
   // Detect legacy single-file config — if the top file carries instance fields
   // (project_id at root, or created_at inside services), treat it as merged.
@@ -141,7 +159,7 @@ export async function readConfig(cwd: string = process.cwd()): Promise<StackConf
   if (isLegacy) return normalizeLegacy(shape);
 
   const instance = existsSync(localPath)
-    ? (parseToml(await readFile(localPath, "utf-8")) as Record<string, unknown>)
+    ? parseConfigToml(await readFile(localPath, "utf-8"), LOCAL_FILENAME, localPath)
     : ({} as Record<string, unknown>);
 
   return merge(shape as unknown as ShapeFile, instance as unknown as InstanceFile);

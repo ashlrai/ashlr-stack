@@ -21,8 +21,49 @@ export function outro(message: string): void {
   p.outro(pc.green(message));
 }
 
-export function outroError(message: string): void {
+let debugModeOverride: boolean | undefined;
+
+/** True when STACK_DEBUG is set to a truthy value (treats 0/false/off/no as disabled). */
+export function isDebugEnv(value: string | undefined): boolean {
+  if (!value) return false;
+  const normalized = value.trim().toLowerCase();
+  return (
+    normalized !== "" &&
+    normalized !== "0" &&
+    normalized !== "false" &&
+    normalized !== "no" &&
+    normalized !== "off"
+  );
+}
+
+export function setDebugMode(enabled: boolean | undefined): void {
+  debugModeOverride = enabled;
+}
+
+export function isDebugMode(env: NodeJS.ProcessEnv = process.env): boolean {
+  return debugModeOverride ?? isDebugEnv(env.STACK_DEBUG);
+}
+
+/** Format an Error's stack trace (plus any Error `cause` chain) for `--debug` output. */
+export function formatDebugStack(err: unknown): string | undefined {
+  if (!(err instanceof Error) || !err.stack) return undefined;
+  const parts: string[] = [err.stack];
+  const seen = new Set<unknown>([err]);
+  let current: unknown = err.cause;
+  while (current instanceof Error && current.stack && !seen.has(current) && parts.length < 5) {
+    seen.add(current);
+    parts.push(`Caused by: ${current.stack}`);
+    current = current.cause;
+  }
+  return parts.join("\n");
+}
+
+export function outroError(message: string, err?: unknown): void {
   p.outro(pc.red(message));
+  if (isDebugMode()) {
+    const stack = formatDebugStack(err);
+    if (stack) process.stderr.write(`${stack}\n`);
+  }
   // Use exit(1) (not just exitCode) so the shell gets a real non-zero exit
   // even if something downstream (citty cleanup, a dangling handle) would
   // otherwise finish cleanly and swallow the exitCode. CI depends on this.

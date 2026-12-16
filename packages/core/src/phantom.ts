@@ -296,6 +296,7 @@ export async function addSecret(key: string, value: string, cwd?: string): Promi
     throw new StackError(
       "PHANTOM_SECRET_EXISTS",
       `${key} is already stored in Phantom, and Phantom never replaces a stored secret. Run \`phantom remove ${key}\` in your terminal, then retry.`,
+      { hint: false },
     );
   }
   throw new StackError(
@@ -438,6 +439,7 @@ export async function assertProjectInitialized(cwd?: string): Promise<void> {
     throw new StackError(
       "PHANTOM_PROJECT_NOT_INITIALIZED",
       "Phantom project is not initialized or its configuration is unreadable. Review `phantom status --json`; for a new project run `phantom init --empty` in a trusted terminal, then retry.",
+      { hint: false },
     );
   }
 }

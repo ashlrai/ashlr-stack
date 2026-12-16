@@ -138,13 +138,23 @@ describe("config", () => {
     const cwd = freshCwd();
     await expect(readConfig(cwd)).rejects.toThrow(/No .stack.toml at/);
   });
-  test.each([".stack.toml", ".stack.local.toml"])(
-    "rejects malformed %s without rewriting files",
-    async (file) => {
+  test.each([
+    [".stack.toml", "`stack init --force`"],
+    [".stack.local.toml", "`stack doctor`"],
+  ] as const)(
+    "rejects malformed %s with ConfigInvalidError without rewriting files",
+    async (file, fixCmd) => {
       const cwd = freshCwd();
       writeFileSync(join(cwd, CONFIG_FILENAME), '[stack]\nversion = "1"');
       writeFileSync(join(cwd, file), "[broken");
-      await expect(readConfig(cwd)).rejects.toThrow();
+      const err: unknown = await readConfig(cwd).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(Error);
+      const { code, message, cause } = err as { code?: unknown; message: string; cause?: unknown };
+      expect(code).toBe("CONFIG_INVALID");
+      expect(message).toContain(`Could not parse ${file} at`);
+      expect(message).toContain("line 1");
+      expect(message).toContain(fixCmd);
+      expect(cause).toBeInstanceOf(Error);
       expect(readFileSync(join(cwd, file), "utf-8")).toBe("[broken");
     },
   );

@@ -44,14 +44,17 @@ function project(services: string[]): string {
 }
 
 describe("notInStackMessage", () => {
-  it("lists the configured services, sorted", () => {
+  it("lists the configured services, sorted, with a next-step command", () => {
     expect(notInStackMessage("nosuch", ["resend", "openai"])).toBe(
-      "nosuch is not in this stack. Configured services: openai, resend.",
+      "nosuch is not in this stack. Configured services: openai, resend. Run `stack list` to inspect configured services, or `stack add <provider>` to add one.",
     );
   });
 
-  it("suggests a case-insensitive match", () => {
+  it("suggests a close match and command", () => {
     expect(notInStackMessage("OpenAI", ["openai"])).toContain("Did you mean openai?");
+    expect(notInStackMessage("supabse", ["supabase"], "info")).toBe(
+      "supabse is not in this stack. Did you mean supabase? Run `stack info supabase`. Configured services: supabase.",
+    );
   });
 
   it("points at stack add when nothing is configured", () => {

@@ -172,7 +172,8 @@ describe("stack remove --json", () => {
     const r = runRemove(dir, ["nope", "--json"], { removable: [] });
     expect(r.code).toBe(1);
     expect(JSON.parse(r.stdout)).toEqual({
-      error: "nope is not in this stack. Configured services: openai, supabase.",
+      error:
+        "nope is not in this stack. Configured services: openai, supabase. Run `stack list` to inspect configured services, or `stack add <provider>` to add one.",
     });
     expect(readFileSync(join(dir, ".stack.toml"), "utf8")).toBe(STACK_TOML);
   });
@@ -184,7 +185,7 @@ describe("stack remove --json", () => {
     expect(r.code).toBe(1);
     expect(JSON.parse(r.stdout)).toEqual({
       error:
-        "OpenAI is not in this stack. Did you mean openai? Configured services: openai, supabase.",
+        "OpenAI is not in this stack. Did you mean openai? Run `stack remove openai`. Configured services: openai, supabase.",
     });
     expect(readFileSync(join(dir, ".stack.toml"), "utf8")).toBe(STACK_TOML);
   });

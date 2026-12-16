@@ -31,6 +31,8 @@ export function fixHintFor(code: string): string | undefined {
       return "Upgrade Phantom Secrets with `brew upgrade ashlrai/phantom/phantom` (0.7.9 or newer), then retry.";
     case "PHANTOM_PROJECT_NOT_INITIALIZED":
       return "Run `phantom init --empty` in a terminal you trust, then retry.";
+    case "PHANTOM_SECRET_EXISTS":
+      return "Run `phantom list` to see stored names and `phantom remove <KEY>` in a terminal to clear it, then retry.";
     case "PHANTOM_SECRET_VALUE_UNSUPPORTED":
       return "Remove the line breaks from the value and retry.";
     case "PHANTOM_TRUSTED_TERMINAL_REQUIRED":
@@ -89,9 +91,12 @@ export function fixHintFor(code: string): string | undefined {
 
 export class StackError extends Error {
   readonly code: string;
-  constructor(code: string, message: string, options?: { cause?: unknown }) {
-    const hint = fixHintFor(code);
-    super(hint && !message.includes(hint) ? `${message} ${hint}` : message, options);
+  constructor(code: string, message: string, options?: { cause?: unknown; hint?: false }) {
+    const hint = options?.hint === false ? undefined : fixHintFor(code);
+    super(
+      hint && !message.includes(hint) ? `${message} ${hint}` : message,
+      options?.cause !== undefined ? { cause: options.cause } : undefined,
+    );
     this.name = "StackError";
     this.code = code;
   }
@@ -118,6 +123,22 @@ export class PhantomNotInstalledError extends StackError {
 export class ConfigNotFoundError extends StackError {
   constructor(path: string) {
     super("CONFIG_NOT_FOUND", `No .stack.toml at ${path}. Run \`stack init\` first.`);
+  }
+}
+
+export class ConfigInvalidError extends StackError {
+  constructor(
+    filename: ".stack.toml" | ".stack.local.toml",
+    path: string,
+    reason: string,
+    options?: { cause?: unknown },
+  ) {
+    const fix =
+      filename === ".stack.toml"
+        ? "Fix the TOML syntax in that file or recreate it with `stack init --force`, then retry."
+        : "Fix its TOML syntax or delete that local-only file, then run `stack doctor` to verify.";
+    super("CONFIG_INVALID", `Could not parse ${filename} at ${path} (${reason}). ${fix}`, options);
+    this.name = "ConfigInvalidError";
   }
 }
 

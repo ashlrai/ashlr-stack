@@ -1,6 +1,7 @@
 import { type ArgsDef, type CommandDef, runCommand, runMain } from "citty";
 import pc from "picocolors";
 import { EXIT_CODES } from "../exit-codes.ts";
+import { formatDebugStack, isDebugEnv, setDebugMode } from "../ui.ts";
 import {
   bindParentOptionValues,
   commandPath,
@@ -49,7 +50,7 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
   io: RunCliIo = defaultIo,
 ): Promise<number> {
   const { argv: withoutDebug, debug: debugFlag } = takeDebugFlag(argv);
-  const debug = debugFlag || Boolean(io.env.STACK_DEBUG);
+  const debug = debugFlag || isDebugEnv(io.env.STACK_DEBUG);
   // `stack env --env prod`: keep the value from being read as a subcommand.
   const rawArgs = await bindParentOptionValues(cmd, withoutDebug);
   const wantsHelp = rawArgs.includes("--help") || rawArgs.includes("-h");
@@ -78,6 +79,7 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
     process.exitCode = EXIT_CODES.ERROR;
     return EXIT_CODES.ERROR;
   }
+  setDebugMode(debug);
   try {
     await runCommand(cmd, { rawArgs });
     return typeof process.exitCode === "number" ? process.exitCode : EXIT_CODES.OK;
@@ -101,8 +103,13 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
     }
     const message = error instanceof Error ? error.message : String(error);
     io.stderr(`  ${pc.red("✗")} ${message}`);
-    if (debug && error instanceof Error && error.stack) io.stderr(error.stack);
+    if (debug) {
+      const stack = formatDebugStack(error);
+      if (stack) io.stderr(stack);
+    }
     process.exitCode = EXIT_CODES.ERROR;
     return EXIT_CODES.ERROR;
+  } finally {
+    setDebugMode(undefined);
   }
 }

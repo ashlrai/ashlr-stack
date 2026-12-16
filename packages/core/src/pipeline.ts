@@ -55,7 +55,8 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
   if (config.services[provider.name] && !existingResourceId) {
     throw new StackError(
       "SERVICE_ALREADY_ADDED",
-      `${provider.displayName} is already in this stack. Pass existingResourceId to re-attach, or remove it first.`,
+      `${provider.displayName} is already in this stack, so Stack skipped creating a duplicate resource. Run \`stack add ${provider.name} --use <resource-id>\` to re-attach an existing resource, or \`stack remove ${provider.name}\` first to replace it.`,
+      { hint: false },
     );
   }
 
@@ -208,6 +209,7 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
         `Adding ${provider.displayName} failed at step "${failStep}" after the upstream resource was created. ` +
           `Resource ID: ${resource.id}. ` +
           `Clean it up manually on the ${provider.displayName} dashboard, then run \`stack doctor --fix\`.${keptNote}`,
+        { hint: false },
       );
       // .stack.toml is intentionally NOT written — the add was not atomic.
     }

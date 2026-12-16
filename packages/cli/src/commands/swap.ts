@@ -4,6 +4,7 @@ import {
   findProviderRef,
   findSwap,
   hasConfig,
+  listProviderNames,
   readConfig,
   revealSecret,
   suggestSwaps,
@@ -12,6 +13,7 @@ import {
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
 import { defineCommand } from "citty";
 import { removeVaultSecrets, requirePhantom } from "../lib/phantom-preflight.ts";
+import { closestName } from "../lib/unknown-flags.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
 export const swapCommand = defineCommand({
@@ -66,33 +68,48 @@ export const swapCommand = defineCommand({
     const toRef = findProviderRef(to);
 
     if (!fromRef) {
-      outroError(`Unknown provider "${from}". Run \`stack providers\` to see the catalog.`);
+      const near = closestName(from, listProviderNames());
+      const next = near
+        ? ` Did you mean ${near}? Run \`stack swap ${near} ${to}\`, or \`stack providers\` to see all supported providers.`
+        : " Run `stack providers` to see all supported providers.";
+      outroError(`Unknown provider "${from}" (not in the Stack catalog).${next}`);
       return;
     }
     if (!toRef) {
-      outroError(`Unknown provider "${to}". Run \`stack providers\` to see the catalog.`);
+      const near = closestName(to, listProviderNames());
+      const next = near
+        ? ` Did you mean ${near}? Run \`stack swap ${from} ${near}\`, or \`stack providers\` to see all supported providers.`
+        : " Run `stack providers` to see all supported providers.";
+      outroError(`Unknown provider "${to}" (not in the Stack catalog).${next}`);
       return;
     }
 
     // ── 2. Same category check ────────────────────────────────────────────
     if (fromRef.category !== toRef.category) {
       outroError(
-        `Cannot swap: "${from}" is ${colors.bold(fromRef.category)} but "${to}" is ${colors.bold(toRef.category)}. Both providers must be in the same category.`,
+        `Cannot swap: "${from}" is ${colors.bold(fromRef.category)} but "${to}" is ${colors.bold(toRef.category)}. Both providers must be in the same category so Stack can migrate equivalent services. Run \`stack providers --category ${fromRef.category.toLowerCase()}\` to see compatible replacements for ${from}.`,
       );
       return;
     }
 
     // ── 3. Confirm `from` is actually configured ──────────────────────────
     if (!hasConfig()) {
-      outroError("No .stack.toml found. Run `stack init` first.");
+      outroError(
+        "No .stack.toml found in the current directory, so there is no stack to swap services in. Run `stack init` first.",
+      );
       return;
     }
 
     const config = await readConfig();
     const fromEntry = config.services[from];
     if (!fromEntry) {
+      const configured = Object.keys(config.services).sort();
+      const configuredNote =
+        configured.length > 0
+          ? ` Configured services: ${configured.join(", ")}.`
+          : " This stack has no services yet.";
       outroError(
-        `"${from}" is not configured in this stack — nothing to swap from.\nRun \`stack list\` to see active services.`,
+        `"${from}" is not configured in this stack — nothing to swap from.${configuredNote} Run \`stack add ${to}\` to add ${to} directly, or \`stack list\` to inspect active services.`,
       );
       return;
     }
@@ -188,6 +205,7 @@ export const swapCommand = defineCommand({
       spinner.stop(colors.red("Provisioning failed."));
       outroError(
         `Failed to provision ${to}: ${(err as Error).message.replace(/\.$/, "")}. ${from} is unchanged; fix the cause, then run \`stack swap ${from} ${to}\` again.`,
+        err,
       );
       return;
     }

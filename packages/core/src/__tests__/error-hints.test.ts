@@ -40,6 +40,7 @@ describe("actionable StackError messages", () => {
     ["PHANTOM_METADATA_UNAVAILABLE", "brew upgrade ashlrai/phantom/phantom"],
     ["PHANTOM_OUTPUT_UNRECOGNIZED", "brew upgrade ashlrai/phantom/phantom"],
     ["PHANTOM_PROJECT_NOT_INITIALIZED", "`phantom init --empty`"],
+    ["PHANTOM_SECRET_EXISTS", "`phantom remove <KEY>`"],
     ["PHANTOM_SECRET_VALUE_UNSUPPORTED", "Remove the line breaks"],
     ["PHANTOM_TRUSTED_TERMINAL_REQUIRED", "`phantom reveal <KEY>`"],
     ["RESOURCE_CREDENTIAL_UNCONFIRMED", "`phantom list`"],

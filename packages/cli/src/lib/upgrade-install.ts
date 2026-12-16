@@ -58,17 +58,22 @@ export async function installUpgrade(
   }
   const root = await runner("npm", ["root", "--global"]);
   if (!absoluteInstallRoot(root)) throw new Error("npm did not return an absolute global root.");
+  const manualHint = `Upgrade manually with \`bun add -g ${PACKAGE}@${latest}\` or \`npm install -g ${PACKAGE}@${latest}\`.`;
   const target = join(root, PACKAGE);
-  if (!(await lstat(target)).isDirectory()) {
-    throw new Error("Applying upgrades requires an npm global install, not a linked package.");
+  const targetStat = await lstat(target).catch(() => null);
+  if (!targetStat?.isDirectory()) {
+    throw new Error(
+      `Applying upgrades requires an npm global install, not a linked or non-npm package (${target} is not a global npm package directory). ${manualHint}`,
+    );
   }
   const prefix = await runner("npm", ["prefix", "--global"]);
   if (!absoluteInstallRoot(prefix))
     throw new Error("npm did not return an absolute global prefix.");
-  if (
-    (await realpath(join(prefix, "bin/stack"))) !== join(await realpath(target), "dist/index.js")
-  ) {
-    throw new Error("The npm stack launcher does not point to this installation.");
+  const launcherTarget = await realpath(join(prefix, "bin/stack")).catch(() => null);
+  if (launcherTarget !== join(await realpath(target), "dist/index.js")) {
+    throw new Error(
+      `The npm stack launcher does not point to this installation, so automatic upgrade refused to modify it. ${manualHint}`,
+    );
   }
   const lock = join(dirname(target), ".stack-upgrade-lock");
   try {

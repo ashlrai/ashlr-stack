@@ -63,6 +63,9 @@ const envShowCommand = defineCommand({
  * one JSON object (names only, never values). A missing project, missing
  * Phantom or unreadable vault prints `{"error": ...}` and exits 1.
  */
+const PHANTOM_MISSING_VAULT_ERROR =
+  "Phantom Secrets is not installed, so Stack cannot read the vault. Install it with `brew install ashlrai/phantom/phantom`, then retry.";
+
 async function runEnvShowJson(env: string): Promise<void> {
   const fail = (error: string) => {
     process.stdout.write(`${JSON.stringify({ error })}\n`);
@@ -70,7 +73,7 @@ async function runEnvShowJson(env: string): Promise<void> {
   };
   try {
     if (!(await isPhantomInstalled())) {
-      fail("Phantom is not installed. Stack cannot read the vault without it.");
+      fail(PHANTOM_MISSING_VAULT_ERROR);
       return;
     }
     const config = await readConfig();
@@ -107,7 +110,7 @@ async function runEnvDiffJson(): Promise<void> {
   };
   try {
     if (!(await isPhantomInstalled())) {
-      fail("Phantom is not installed. Stack cannot read the vault without it.");
+      fail(PHANTOM_MISSING_VAULT_ERROR);
       return;
     }
     const config = await readConfig();
