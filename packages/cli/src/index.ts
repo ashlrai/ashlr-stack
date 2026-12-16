@@ -164,6 +164,7 @@ runCli(main, normalizeKebabFlags(process.argv.slice(2))).finally(() => {
         command: process.argv[2] ?? "unknown",
         exitCode: typeof process.exitCode === "number" ? process.exitCode : EXIT_CODES.OK,
         durationMs: Date.now() - _startMs,
+        stackVersion: VERSION,
       }),
     );
   }

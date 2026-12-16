@@ -38,6 +38,8 @@
 - OAuth sign-in (Supabase) fails with `OAUTH_TOKEN_EXCHANGE_FAILED` when the token endpoint returns 2xx without an `access_token`, instead of reporting a rejected token.
 - `stack add sentry`: a refused organization or project listing reports `SENTRY_API_ERROR` with the HTTP status instead of "no organizations" or "no projects", and `--use` must be exactly `org-slug/project-slug`.
 - `stack add vercel --use` and the Vercel healthcheck report a revoked token as its HTTP status instead of "project not found", and the project id is URL-encoded.
+- `stack upgrade` skips a non-executable `npm` or `node` earlier on `PATH` and runs the real one, as a shell does, instead of failing with a permission error.
+- Opt-in telemetry events report the running CLI version instead of a fixed `0.2.0`.
 
 **Testing**
 

@@ -50,7 +50,6 @@ export interface TelemetryConfig {
 // Constants
 // ---------------------------------------------------------------------------
 
-const STACK_VERSION = "0.2.0";
 const EMIT_TIMEOUT_MS = 1_000;
 
 // Per-process anonymous run ID — generated once, never persisted.
@@ -208,7 +207,9 @@ export async function emit(
     durationMs: event.durationMs ?? 0,
     runId: RUN_ID,
     installId,
-    stackVersion: STACK_VERSION,
+    // The CLI passes its release-checked VERSION. A core constant here went
+    // stale (it said 0.2.0 at 0.3.x), so there is no default to drift.
+    stackVersion: event.stackVersion ?? "unknown",
     platform: process.platform,
   };
 

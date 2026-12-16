@@ -380,3 +380,52 @@ describe("disable / enable", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 10. Payload version, hand-edited config and unreadable config
+// ---------------------------------------------------------------------------
+
+describe("emit payload and config edge cases", () => {
+  async function captureOne(event: Parameters<typeof emit>[0]): Promise<Record<string, unknown>[]> {
+    const bodies: Record<string, unknown>[] = [];
+    stubFetch(async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(init?.body as string) as Record<string, unknown>);
+      return new Response("ok", { status: 200 });
+    });
+    await emit(event);
+    await flushFetches();
+    return bodies;
+  }
+
+  test("stackVersion is the version the CLI passes, and 'unknown' rather than a stale guess", async () => {
+    await writeCfg({ enabled: true, installId: "version-id" });
+    process.env.STACK_TELEMETRY_ENDPOINT = "https://example.com/v1/events";
+    const [withVersion] = await captureOne({
+      type: "command",
+      command: "scan",
+      stackVersion: "9.8.7",
+    });
+    expect(withVersion?.stackVersion).toBe("9.8.7");
+    const [withoutVersion] = await captureOne({ type: "command", command: "scan" });
+    expect(withoutVersion?.stackVersion).toBe("unknown");
+  });
+
+  test("an opted-in config with no installId gets one minted, persisted and reused", async () => {
+    await writeCfg({ enabled: true });
+    process.env.STACK_TELEMETRY_ENDPOINT = "https://example.com/v1/events";
+    const [first] = await captureOne({ type: "command", command: "add" });
+    const [second] = await captureOne({ type: "command", command: "add" });
+    expect(first?.installId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(second?.installId).toBe(first?.installId);
+    const stored = JSON.parse(await readFile(tmpConfigPath, "utf-8")) as Record<string, unknown>;
+    expect(stored).toEqual({ enabled: true, installId: first?.installId });
+  });
+
+  test("an unreadable config counts as not opted in and is never sent from", async () => {
+    await mkdir(tmpConfigDir, { recursive: true });
+    await writeFile(tmpConfigPath, "{ not json", "utf-8");
+    process.env.STACK_TELEMETRY_ENDPOINT = "https://example.com/v1/events";
+    expect(await isEnabled()).toBe(false);
+    expect(await captureOne({ type: "command", command: "add" })).toEqual([]);
+  });
+});

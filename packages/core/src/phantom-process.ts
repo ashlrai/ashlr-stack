@@ -104,9 +104,6 @@ function phantomBinaryNames(platform: NodeJS.Platform, pathext = ".COM;.EXE;.BAT
     const suffix = ext.startsWith(".") ? ext : `.${ext}`;
     names.push(`phantom${suffix}`);
   }
-  if (names.length === 0) names.push("phantom.exe");
-  // After PATHEXT. Git bash can run an extensionless shebang when no shim exists.
-  if (!names.some((name) => name.toLowerCase() === "phantom")) names.push("phantom");
   return names;
 }
 
@@ -306,7 +303,12 @@ export function resolvePathCommand(
     for (const name of names) {
       const candidate = paths.resolve(dir, name);
       try {
-        if (statSync(candidate).isFile()) return candidate;
+        if (!statSync(candidate).isFile()) continue;
+        // A shell skips a non-executable file and keeps searching PATH; so
+        // must we, or the spawn fails with EACCES while a real install sits
+        // later on PATH. Windows has no execute bit (PATHEXT decides).
+        if (process.platform !== "win32") accessSync(candidate, constants.X_OK);
+        return candidate;
       } catch {
         // Keep looking.
       }
