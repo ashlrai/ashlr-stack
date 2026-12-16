@@ -22,12 +22,16 @@
 **Fixed**
 
 - `stack init --template <name>` provisions the template's services. It listed them in `.stack.toml` before running `stack add`, so every one was rejected as already in the stack. `--noProvision` and `--dryRun` still write the template shape.
+- OAuth sign-in (Supabase) fails with `OAUTH_TOKEN_EXCHANGE_FAILED` when the token endpoint returns 2xx without an `access_token`, instead of reporting a rejected token.
+- `stack add sentry`: a refused organization or project listing reports `SENTRY_API_ERROR` with the HTTP status instead of "no organizations" or "no projects", and `--use` must be exactly `org-slug/project-slug`.
+- `stack add vercel --use` and the Vercel healthcheck report a revoked token as its HTTP status instead of "project not found", and the project id is URL-encoded.
 
 **Testing**
 
 - The MCP registry gate test writes its TAP report to a file, so a failure on Windows shows the failing cases, and one platform-specific assertion that did not hold there was removed (#1666, #1668).
 - Docs freshness tests that spawn the CLI have longer timeouts for Windows runners (#1674).
 - Added checks for the Phantom wire stub reminder staying commented (#1675), nonempty apply changelog glossary explanations (#1676) and the order of the superseded 0.1.0 entry (#1677).
+- Behaviour tests for the OAuth PKCE flow and the Sentry and Vercel providers.
 
 ### Included in v0.3.14 (detailed notes)
 

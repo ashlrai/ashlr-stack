@@ -33,6 +33,8 @@ export interface PkceFlowOptions {
   providerName: string;
   /** Timeout in ms. Defaults to 5 minutes. */
   timeoutMs?: number;
+  /** Opens the authorize URL. Defaults to the platform browser opener. */
+  openUrl?: (url: string) => void;
 }
 
 export interface TokenResponse {
@@ -58,6 +60,7 @@ export async function runPkceFlow(opts: PkceFlowOptions): Promise<TokenResponse>
     extraAuthParams: opts.extraAuthParams,
     providerName: opts.providerName,
     timeoutMs: opts.timeoutMs ?? 5 * 60 * 1000,
+    openUrl: opts.openUrl ?? openBrowser,
   });
 
   const body = new URLSearchParams({
@@ -82,7 +85,16 @@ export async function runPkceFlow(opts: PkceFlowOptions): Promise<TokenResponse>
     );
   }
 
-  return (await response.json()) as TokenResponse;
+  // A 2xx without a usable access_token would otherwise flow into the
+  // provider as `Bearer undefined` and surface as a misleading "rejected" error.
+  const token = (await response.json().catch(() => undefined)) as TokenResponse | undefined;
+  if (typeof token?.access_token !== "string" || token.access_token.length === 0) {
+    throw new StackError(
+      "OAUTH_TOKEN_EXCHANGE_FAILED",
+      `${opts.providerName} token response did not include an access_token.`,
+    );
+  }
+  return token;
 }
 
 interface CaptureArgs {
@@ -94,6 +106,7 @@ interface CaptureArgs {
   extraAuthParams?: Record<string, string>;
   providerName: string;
   timeoutMs: number;
+  openUrl: (url: string) => void;
 }
 
 /**
@@ -198,7 +211,7 @@ async function captureCallback(args: CaptureArgs): Promise<{ code: string; redir
 
       console.log(`\n  Opening ${args.providerName} in your browser…`);
       console.log(`  If nothing happens, visit:\n    ${authorizeUrl}\n`);
-      openBrowser(authorizeUrl);
+      args.openUrl(authorizeUrl);
     }).catch((err) => {
       clearTimeout(timer);
       reject(err);

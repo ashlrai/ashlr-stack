@@ -56,13 +56,18 @@ const vercel: Provider = {
 
   async provision(ctx, auth, opts: ProvisionOpts): Promise<Resource> {
     if (opts.existingResourceId) {
-      const project = await fetchProject(auth.token, opts.existingResourceId);
-      if (!project)
-        throw new StackError(
-          "VERCEL_PROJECT_NOT_FOUND",
-          `No Vercel project ${opts.existingResourceId}.`,
-        );
-      return { id: project.id, displayName: project.name };
+      const found = await fetchProject(auth.token, opts.existingResourceId);
+      if ("status" in found)
+        throw found.status === 404
+          ? new StackError(
+              "VERCEL_PROJECT_NOT_FOUND",
+              `No Vercel project ${opts.existingResourceId}.`,
+            )
+          : new StackError(
+              "VERCEL_API_ERROR",
+              `Vercel refused to read project ${opts.existingResourceId} (HTTP ${found.status}).`,
+            );
+      return { id: found.project.id, displayName: found.project.name };
     }
     const name = `stack-${Date.now().toString(36)}`;
     const res = await fetch(`${API}/v11/projects`, {
@@ -95,9 +100,14 @@ const vercel: Provider = {
     if (!token) return { kind: "error", detail: `${TOKEN_SECRET} missing from vault` };
     if (!entry.resource_id) return { kind: "warn", detail: "no resource_id" };
     const start = Date.now();
-    const project = await fetchProject(token, entry.resource_id);
+    const found = await fetchProject(token, entry.resource_id);
     const latencyMs = Date.now() - start;
-    return project ? { kind: "ok", latencyMs } : { kind: "error", detail: "project not found" };
+    if ("project" in found) return { kind: "ok", latencyMs };
+    // A revoked token (401/403) is not a missing project; report what happened.
+    return {
+      kind: "error",
+      detail: found.status === 404 ? "project not found" : `HTTP ${found.status}`,
+    };
   },
 
   dashboardUrl(entry: ServiceEntry): string {
@@ -109,7 +119,7 @@ const vercel: Provider = {
   async deprovision(_ctx: ProviderContext, auth: AuthHandle, resourceId: string): Promise<void> {
     let res: Response;
     try {
-      res = await fetch(`${API}/v9/projects/${resourceId}`, {
+      res = await fetch(`${API}/v9/projects/${encodeURIComponent(resourceId)}`, {
         method: "DELETE",
         headers: authHeaders(auth.token),
       });
@@ -154,11 +164,14 @@ async function fetchUser(token: string): Promise<Record<string, string> | undefi
 
 async function fetchProject(
   token: string,
-  id: string,
-): Promise<{ id: string; name: string } | undefined> {
+  idOrName: string,
+): Promise<{ project: { id: string; name: string } } | { status: number }> {
   // Idempotent GET — healthcheck reads this on every `stack status` call.
-  const res = await fetchWithRetry(`${API}/v9/projects/${id}`, { headers: authHeaders(token) });
-  if (res.status === 404) return undefined;
-  if (!res.ok) return undefined;
-  return (await res.json()) as { id: string; name: string };
+  // Encode the user-supplied id so `--use ../v2/user` cannot retarget the
+  // authenticated request at another endpoint.
+  const res = await fetchWithRetry(`${API}/v9/projects/${encodeURIComponent(idOrName)}`, {
+    headers: authHeaders(token),
+  });
+  if (!res.ok) return { status: res.status };
+  return { project: (await res.json()) as { id: string; name: string } };
 }
