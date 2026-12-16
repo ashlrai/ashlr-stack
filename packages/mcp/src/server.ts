@@ -19,7 +19,7 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { windowsGitBash } from "../../core/src/phantom-process.ts";
-import { planToolCall } from "./cwd.ts";
+import { planToolCall, unknownToolMessage } from "./cwd.ts";
 import { runCatalogTool } from "./local-tools.ts";
 import { compactJsonOutput } from "./output.ts";
 import { resolveResource } from "./resources.ts";
@@ -90,7 +90,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const tool = TOOLS.find((t) => t.name === request.params.name);
   if (!tool) {
     return {
-      content: [{ type: "text", text: `Unknown tool: ${request.params.name}` }],
+      content: [
+        {
+          type: "text",
+          text: unknownToolMessage(
+            request.params.name,
+            TOOLS.map((t) => t.name),
+          ),
+        },
+      ],
       isError: true,
     };
   }

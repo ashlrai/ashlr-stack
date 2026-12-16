@@ -99,7 +99,9 @@ export const depsCommand = defineCommand({
     const config = await readConfig();
     const report = await buildDepsReport(config);
     if (report.totals.services === 0) {
-      outro(colors.dim("No services yet."));
+      outro(
+        colors.dim("No services yet. Add one with `stack add <provider>` (see `stack providers`)."),
+      );
       return;
     }
 

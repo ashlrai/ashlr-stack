@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { acceptsCwd, planToolCall, resolveToolCwd } from "../src/cwd.ts";
+import { acceptsCwd, planToolCall, resolveToolCwd, unknownToolMessage } from "../src/cwd.ts";
 import { CWD_INPUT, TOOLS } from "../src/tools.ts";
 import { withFixturePath } from "./_fixture-env.ts";
 
@@ -183,7 +183,35 @@ describe("cwd input: planning and validation", () => {
 
   test("rejects a file", () => {
     const plan = planToolCall(tool("stack_doctor"), { cwd: join(root, "a-file") });
-    expect(plan).toEqual({ ok: false, error: expect.stringContaining("is not a directory") });
+    expect(plan).toEqual({
+      ok: false,
+      error: expect.stringContaining("is not a directory. Pass the project folder, not a file inside it."),
+    });
+  });
+
+  test("each cwd refusal says what to pass instead", () => {
+    const fix = (cwd: unknown, name = "stack_list") => {
+      const plan = planToolCall(tool(name), { cwd });
+      return plan.ok ? "" : plan.error;
+    };
+    expect(fix("b-project")).toContain(
+      'Pass the project\'s full path, for example "/home/me/my-app".',
+    );
+    expect(fix("/nonexistent/stack-mcp-cwd-xyz")).toContain(
+      'Check the path, or omit "cwd" to use the server\'s working directory.',
+    );
+    const unscoped = TOOLS.find((t) => !acceptsCwd(t));
+    if (unscoped) expect(fix(projectDir, unscoped.name)).toContain('Call it again without "cwd".');
+  });
+
+  test("an unknown tool suggests the near miss and tools/list", () => {
+    const names = TOOLS.map((t) => t.name);
+    expect(unknownToolMessage("stack_lsit", names)).toBe(
+      `Unknown tool: stack_lsit. Did you mean stack_list? Call tools/list for the ${names.length} available tools.`,
+    );
+    expect(unknownToolMessage("totally_unrelated_tool", names)).toBe(
+      `Unknown tool: totally_unrelated_tool. Call tools/list for the ${names.length} available tools.`,
+    );
   });
 
   test("rejects a non-string cwd", () => {

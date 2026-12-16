@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
 import { scanSource } from "@ashlr/stack-core/detect-source";
 import { fsError, isEnoent } from "@ashlr/stack-core/errors";
@@ -74,9 +74,9 @@ export const scanCommand = defineCommand({
     // "no providers" (an agent can't tell that from a clean repo).
     let problem: string | undefined;
     if (rawConfidence && !validTiers.includes(rawConfidence)) {
-      problem = `Unknown confidence "${args.confidence}". Use one of: ${validTiers.join(", ")}`;
-    } else if (!isDirectory(cwd)) {
-      problem = `Path "${requested}" does not exist or is not a directory.`;
+      problem = `Unknown confidence "${args.confidence}". Use one of: ${validTiers.join(", ")}, for example \`stack scan --confidence medium\`.`;
+    } else {
+      problem = scanPathProblem(requested, cwd);
     }
     if (problem) {
       if (isJson) {
@@ -261,10 +261,19 @@ export const scanCommand = defineCommand({
   },
 });
 
-function isDirectory(path: string): boolean {
+/**
+ * Why `--path` cannot be scanned, with the fix, or undefined for a directory.
+ * A missing path and a file need different fixes, so they get different
+ * messages (the old "does not exist or is not a directory" left the user to
+ * work out which).
+ */
+export function scanPathProblem(requested: string, absolute: string): string | undefined {
   try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
+    if (statSync(absolute).isDirectory()) return undefined;
+    return `Path "${requested}" is a file, not a directory. Pass the project folder instead, for example \`stack scan --path ${dirname(requested)}\`.`;
+  } catch (err) {
+    if (isEnoent(err) || (err as NodeJS.ErrnoException).code === "ENOTDIR")
+      return `Path "${requested}" does not exist. Check the spelling, or run \`stack scan\` from your project root.`;
+    return fsError("SOURCE_DIRECTORY_UNREADABLE", "read", requested, err).message;
   }
 }

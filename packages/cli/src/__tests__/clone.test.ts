@@ -108,7 +108,8 @@ describe("stack clone: refusals never reach git", () => {
   test.each(["../outside", "a/../../outside"])("refuses the target directory %p", (dir) => {
     const r = clone(["https://github.com/owner/repo", dir]);
     expect(r.code).toBe(1);
-    expect(r.out).toContain(`Refusing to clone into suspicious target path "${dir}"`);
+    expect(r.out).toContain(`Refusing to clone into "${dir}"`);
+    expect(r.out).toContain("`stack clone https://github.com/owner/repo my-app`");
     expect(r.git).toBeNull();
   });
 });

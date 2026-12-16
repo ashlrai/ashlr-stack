@@ -32,7 +32,9 @@ export const cloneCommand = defineCommand({
 
     const target = args.dir ? String(args.dir) : inferDirFromUrl(url);
     if (target.startsWith("-") || target.includes("..")) {
-      outroError(`Refusing to clone into suspicious target path "${target}".`);
+      outroError(
+        `Refusing to clone into "${target}": a target directory cannot start with "-" or contain "..". Pass a plain directory name, for example \`stack clone ${url} my-app\`.`,
+      );
       return;
     }
 
