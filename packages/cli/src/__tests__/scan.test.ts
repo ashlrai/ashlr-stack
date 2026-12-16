@@ -518,7 +518,8 @@ describe("stack scan rejects bad arguments", () => {
     });
     expect(code).toBe(1);
     expect(stderr).toContain(missing);
-    expect(stderr).toContain("does not exist or is not a directory");
+    expect(stderr).toContain(`Path "${missing}" does not exist.`);
+    expect(stderr).toContain("run `stack scan` from your project root");
     expect(stdout).not.toContain('"hits"');
   });
 
@@ -527,7 +528,7 @@ describe("stack scan rejects bad arguments", () => {
     const { stdout, stderr, code } = runCli(["scan", "--path", missing], undefined, { CI: "1" });
     expect(code).toBe(1);
     expect(stdout + stderr).toContain(missing);
-    expect(stdout + stderr).toContain("does not exist or is not a directory");
+    expect(stdout + stderr).toContain(`Path "${missing}" does not exist.`);
     expect(stdout + stderr).not.toContain("No providers detected");
   });
 
@@ -537,7 +538,7 @@ describe("stack scan rejects bad arguments", () => {
       CI: "1",
     });
     expect(code).toBe(1);
-    expect(stdout + stderr).toContain('Path "missing" does not exist or is not a directory');
+    expect(stdout + stderr).toContain('Path "missing" does not exist.');
     expect(stdout + stderr).not.toContain("scan complete");
     expect(existsSync(join(cwd, ".stack.toml"))).toBe(false);
   });

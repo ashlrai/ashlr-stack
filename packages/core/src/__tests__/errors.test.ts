@@ -131,6 +131,14 @@ describe("closestName", () => {
     expect(closestName("nosuch", ["neon", "supabase"])).toBeUndefined();
     expect(closestName("x", [])).toBeUndefined();
   });
+
+  test("a swapped pair of letters is one edit, so the intended name wins", () => {
+    // Plain Levenshtein scores both at 2 and returned whichever sorted first.
+    expect(closestName("stack_lsit", ["stack_init", "stack_list"])).toBe("stack_list");
+    expect(closestName("supbaase", ["supabase"], 1)).toBe("supabase");
+    expect(closestName("neno", ["neon"], 1)).toBe("neon");
+    expect(closestName("supbaase", ["supabase"], 0)).toBeUndefined();
+  });
 });
 
 describe("StackError hint option", () => {
