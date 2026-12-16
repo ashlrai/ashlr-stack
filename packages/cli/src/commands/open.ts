@@ -17,7 +17,9 @@ export const openCommand = defineCommand({
       outroError(notInStackMessage(args.service, Object.keys(config.services)));
       return;
     }
-    const provider = await getProvider(args.service);
+    // A service can be named differently from its provider (`[services.web]`
+    // with `provider = "vercel"`), so resolve the provider the entry names.
+    const provider = await getProvider(entry.provider);
     const url = provider.dashboardUrl?.(entry);
     if (!url) {
       outroError(`${provider.displayName} has no dashboard URL configured.`);
