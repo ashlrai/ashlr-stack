@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { noticeFor } from "../packages/plugin/hooks/session-start.mjs";
 import { bunInstallArgv, supportedPlatform } from "./setup.mjs";

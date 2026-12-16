@@ -40,46 +40,7 @@ export function installScrollChoreo(): void {
     );
   }
 
-  // ─── 2. Staggered children under .reveal-stagger ──────────────────
-  const staggerParents = document.querySelectorAll<HTMLElement>("[data-reveal-stagger]");
-  for (const parent of staggerParents) {
-    const children = parent.querySelectorAll<HTMLElement>("[data-reveal-child]");
-    if (!children.length) continue;
-    gsap.fromTo(
-      children,
-      { autoAlpha: 0, y: 10 },
-      {
-        autoAlpha: 1,
-        y: 0,
-        duration: 0.6,
-        ease: "power2.out",
-        stagger: 0.025,
-        scrollTrigger: {
-          trigger: parent,
-          start: "top 86%",
-          toggleActions: "play none none reverse",
-        },
-      },
-    );
-  }
-
-  // ─── 3. Hero plates spread as hero leaves viewport (subtle) ───────
-  // Uses a CSS-var hook picked up by optional downstream effects.
-  const hero = document.querySelector<HTMLElement>("#hero");
-  if (hero) {
-    gsap.to(hero, {
-      "--hero-scroll": 1,
-      ease: "none",
-      scrollTrigger: {
-        trigger: hero,
-        start: "top top",
-        end: "bottom top",
-        scrub: true,
-      },
-    });
-  }
-
-  // ─── 4. SVG line-draw on anything with .draw-on-view ──────────────
+  // ─── 2. SVG line-draw on anything with .draw-on-view ──────────────
   const lines = document.querySelectorAll<SVGPathElement | SVGLineElement>(".draw-on-view");
   const lineLength = (el: SVGPathElement | SVGLineElement): number => {
     if (el instanceof SVGLineElement) {
@@ -105,6 +66,6 @@ export function installScrollChoreo(): void {
     });
   }
 
-  // ─── 5. Refresh on resize (Lenis triggers this naturally too) ─────
+  // ─── 3. Refresh on resize (Lenis triggers this naturally too) ─────
   window.addEventListener("resize", () => ScrollTrigger.refresh(), { passive: true });
 }
