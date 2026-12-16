@@ -78,6 +78,22 @@ describe("command errors", () => {
     expect(r.stderr).toContain("Unknown command");
   }, 25_000);
 
+  test("a mistyped command suggests the nearest one and where to list them", () => {
+    const r = stack(["statu", "--json"]);
+    expect(r.code).toBe(1);
+    const parsed = JSON.parse(r.stdout) as { error: string };
+    expect(parsed.error).toContain("Unknown command `statu`");
+    expect(parsed.error).toContain("Did you mean `stack status`?");
+    expect(parsed.error).toContain("Run `stack --help` to list commands.");
+  }, 25_000);
+
+  test("an unrelated unknown command still says where to list commands", () => {
+    const r = stack(["definitely-not-a-stack-command", "--json"]);
+    const parsed = JSON.parse(r.stdout) as { error: string };
+    expect(parsed.error).not.toContain("Did you mean");
+    expect(parsed.error).toContain("Run `stack --help` to list commands.");
+  }, 25_000);
+
   test("a usage error under --json is one JSON error on stdout, no usage text", () => {
     const r = stack(["info", "--json"]);
     expect(r.code).toBe(1);
