@@ -5,7 +5,11 @@ absolute executable path before applying an operation's working directory. It
 uses the first executable regular file in PATH order, ignores empty PATH
 entries, and returns the existing Phantom installation error when none is
 found. Explicit relative PATH entries are resolved against the caller's working
-directory. Windows uses `phantom.exe`; shell command shims are not launched.
+directory. On Windows, resolution checks extensionless `phantom` (shebang
+scripts) first and then `PATHEXT` entries (default `.COM;.EXE;.BAT;.CMD`);
+`.cmd`/`.bat` shims are launched via `%SystemRoot%\System32\cmd.exe /e:ON /v:OFF /d /c`
+with verbatim arguments, and extensionless shebang scripts run through their
+declared interpreter or Git Bash.
 
 Each invocation resolves independently so a changed PATH is respected. This
 pins the path passed to spawn, but does not protect against replacement of the

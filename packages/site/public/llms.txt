@@ -137,7 +137,7 @@ Stack also composes whole stacks from natural-language briefs, not just single p
 stack recommend "B2B SaaS with auth, AI, and payments" --save
 
 # Provision the saved recipe; inspect optional wiring results
-stack apply saas-auth-ai-payments
+stack apply b2b-saas-with-auth-ai-and-payments
 ```
 
 From an AI agent, call the MCP tools directly: `stack_recommend { query, k?, category?, save? }` then `stack_apply { recipe_id, no_wire? }`. See `/mcp.json` for full input schemas.
@@ -148,9 +148,9 @@ Full CLI reference: https://stack.ashlr.ai/llms-full.txt
 
 - `nextjs-supabase-posthog` - Next.js + Supabase + PostHog
 - `nextjs-neon-vercel-sentry` - Next.js + Neon + Vercel + Sentry
-- `cloudflare-turso-clerk` - Cloudflare Workers + Turso + Clerk
-- `supabase-posthog-sentry-resend` - Supabase + PostHog + Sentry + Resend
-- `claude-agent-openai-anthropic` - Agent starter with OpenAI + Anthropic
+- `cloudflare-turso-clerk` - Cloudflare Workers + Turso + Clerk + Sentry
+- `supabase-posthog-sentry-resend` - Supabase + PostHog + Sentry + Resend + Stripe
+- `claude-agent-openai-anthropic` - Agent starter with OpenAI + Anthropic + xAI + DeepSeek + GitHub
 - `litellm-gateway` - Provider key slots for a LiteLLM gateway that holds placeholders (see templates/litellm-gateway/README.md)
 - `temporal-worker-phantom` - Notes for a Temporal worker whose credentials come from Phantom (no services declared; see templates/temporal-worker-phantom/README.md)
 

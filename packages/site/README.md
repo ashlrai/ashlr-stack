@@ -25,8 +25,8 @@ package/runtime instructions before using any installation example.
 ## Run
 
 ```bash
+bun install --frozen-lockfile   # from the repo root (where bun.lock lives)
 cd packages/site
-bun install --frozen-lockfile
 bun run dev        # http://localhost:4321 (regenerates src/lib/cli-ref.generated.ts first)
 bun run build      # static site → ./dist (same pre-steps as dev)
 bun run preview    # serve the built site
@@ -72,8 +72,10 @@ layouts. Other routes:
 
 `src/lib/providers.ts` and `src/lib/icons.ts` provide the provider catalog and
 brand marks. `bun run gen:cli-ref` writes `src/lib/cli-ref.generated.ts`,
-`src/lib/mcp-ref.generated.ts` and `src/lib/site-facts.generated.ts`; edit
-their sources instead of the generated files.
+`src/lib/mcp-ref.generated.ts`, `src/lib/site-facts.generated.ts`,
+`src/data/site-facts.json`, `public/mcp.json`, `public/.well-known/ai-plugin.json`,
+`public/openapi.json`, and `public/llms-full.txt` (from `src/data/llms-full.txt`);
+edit their sources instead of the generated files.
 
 ## Design notes
 
@@ -108,7 +110,8 @@ sitemap coverage; and verifies the generated agent index.
 `astro build` generates `public/llms.txt` and `dist/llms.txt` from the root README,
 rendered documentation headings and `src/data/agent-guide.txt`. Edit those sources,
 then rebuild and include the generated index in the change. Source version comes
-from the CLI manifest. `llms-full.txt` remains the detailed reviewed reference.
+from the CLI manifest. `public/llms-full.txt` is rendered from
+`src/data/llms-full.txt` by `bun run gen:cli-ref` (which `build` runs first).
 The sitemap excludes launch notes marked noindex. Deployment continues through
 the existing merge-to-main path.
 

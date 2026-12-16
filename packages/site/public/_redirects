@@ -12,7 +12,7 @@
 /docs/faq/              /docs/faq          301
 
 # Alias a few "search term" paths people are likely to guess into the docs.
-/install                /docs/quickstart#install   302
+/install                /docs/quickstart#1-install-stack   302
 /cli                    /docs/cli                  302
 /mcp                    /docs/mcp                  302
 /providers              /docs/providers            302

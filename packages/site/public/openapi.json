@@ -78,7 +78,7 @@
         "tags": ["setup"],
         "operationId": "stack_scan",
         "summary": "Detect providers used by this repo.",
-        "description": "Inspects package.json, lockfiles, config files, and `.env.example` to detect providers already wired into an existing repo.",
+        "description": "Inspects package.json, requirements.txt, pyproject.toml, go.mod, Cargo.toml, config files, and `.env.example` to detect providers already wired into an existing repo.",
         "parameters": [
           { "name": "path", "in": "query", "schema": { "type": "string", "default": "." }, "description": "Directory to scan." },
           { "name": "auto", "in": "query", "schema": { "type": "boolean", "default": false }, "description": "After scanning, offer to run `stack add` for each detected provider interactively." },
@@ -164,9 +164,9 @@
         "tags": ["diagnostics"],
         "operationId": "stack_env",
         "summary": "Inspect the effective env-var map for this stack.",
-        "description": "Has two subcommands: `stack env show` (which secrets are present in Phantom) and `stack env diff` (which declared secrets are missing).",
+        "description": "Has three subcommands: `stack env show` (which declared secrets are present in Phantom and any vault orphans), `stack env export` (emit an empty-value `.env.example` skeleton), and `stack env diff` (which declared secrets are missing).",
         "parameters": [
-          { "name": "sub", "in": "query", "schema": { "type": "string", "enum": ["show", "diff"], "default": "show" }, "description": "Subcommand." },
+          { "name": "sub", "in": "query", "schema": { "type": "string", "enum": ["show", "export", "diff"], "default": "show" }, "description": "Subcommand." },
           { "name": "env", "in": "query", "schema": { "type": "string", "default": "dev" }, "description": "Environment overlay to preview (show only)." }
         ],
         "responses": { "200": { "description": "Env map." } }
@@ -277,8 +277,8 @@
       "get": {
         "tags": ["meta"],
         "operationId": "stack_upgrade",
-        "summary": "Check npm for a newer @ashlr/stack release.",
-        "description": "Does not auto-install — prints an install hint.",
+        "summary": "Check for a release or safely upgrade an npm global CLI install.",
+        "description": "Checks npm by default without installing. `--apply` upgrades an eligible npm global CLI installation with health checks and rollback; `--dryRun` (`-n`) previews without installing; `--json` emits `ashlr.stack.upgrade/v1`. The `stack_upgrade` MCP tool only checks.",
         "responses": { "200": { "description": "Upgrade hint." } }
       }
     },
@@ -431,7 +431,7 @@
               "properties": {
                 "name": { "type": "string", "description": "CLI-facing name (what you type after `stack add`)." },
                 "displayName": { "type": "string" },
-                "category": { "type": "string", "enum": ["Database", "Deploy", "Cloud", "AI", "Analytics", "Errors", "Payments", "Code", "Tickets", "Email", "Auth"] },
+                "category": { "type": "string", "enum": ["Database", "Deploy", "Cloud", "AI", "Analytics", "Observability", "Errors", "Payments", "Code", "Tickets", "Email", "Auth", "FeatureFlags"] },
                 "authKind": { "type": "string", "enum": ["oauth_pkce", "oauth_device", "pat", "api_key"] },
                 "secrets": { "type": "array", "items": { "type": "string" } },
                 "blurb": { "type": "string" },
@@ -488,7 +488,7 @@
           "displayName": { "type": "string" },
           "category": {
             "type": "string",
-            "enum": ["Database", "Deploy", "Cloud", "AI", "Analytics", "Errors", "Payments", "Code", "Tickets", "Email", "Auth"]
+            "enum": ["Database", "Deploy", "Cloud", "AI", "Analytics", "Observability", "Errors", "Payments", "Code", "Tickets", "Email", "Auth", "FeatureFlags"]
           },
           "authKind": {
             "type": "string",

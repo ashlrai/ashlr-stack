@@ -1,8 +1,9 @@
 # Next.js + Supabase + PostHog starter.
 #
-# `stack init --template nextjs-supabase-posthog` copies this as .stack.toml.
-# Services are stubs (no resource_id yet); `stack add <name>` will provision
-# them in order and fill in the upstream ids.
+# `stack init --template nextjs-supabase-posthog` initializes the project and
+# provisions these services (requires Phantom). Pass `--noProvision` to write
+# stub entries without provisioning; use `stack doctor --fix` or
+# `stack add <name> --use <id>` to wire or attach them later.
 
 [stack]
 version = "1"
@@ -18,7 +19,7 @@ created_by = "template"
 
 [services.posthog]
 provider = "posthog"
-secrets = ["POSTHOG_PROJECT_API_KEY", "POSTHOG_PERSONAL_API_KEY"]
+secrets = ["POSTHOG_PERSONAL_API_KEY"]
 mcp = "posthog"
 created_at = "1970-01-01T00:00:00Z"
 created_by = "template"

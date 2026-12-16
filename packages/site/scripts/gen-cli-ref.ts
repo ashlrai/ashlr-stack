@@ -234,7 +234,7 @@ const EXTRAS: Record<string, CommandExtra> = {
       { command: "stack init --template nextjs-supabase-posthog", comment: "# apply a starter template up front" },
       { command: "stack init --noInteractive", comment: "# CI-safe blank init" },
     ],
-    notes: "Warns (but proceeds) if Phantom isn't on $PATH. `stack add` requires Phantom; `stack init` does not.",
+    notes: "Blank `stack init` (or `--noProvision` / `--dryRun`) warns and proceeds if Phantom isn't on $PATH; `stack init --template <name>` provisions services and requires Phantom.",
   },
   import: {
     examples: [
