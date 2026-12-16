@@ -411,7 +411,7 @@ async function renderMcpRefTs(): Promise<string> {
  * TOOL_CLI_EXTRAS in the generator.
  */
 
-export interface McpToolInput {
+interface McpToolInput {
   name: string;
   type: "string" | "boolean" | "number";
   required?: boolean;

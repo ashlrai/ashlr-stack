@@ -267,7 +267,7 @@ export const scanCommand = defineCommand({
  * messages (the old "does not exist or is not a directory" left the user to
  * work out which).
  */
-export function scanPathProblem(requested: string, absolute: string): string | undefined {
+function scanPathProblem(requested: string, absolute: string): string | undefined {
   try {
     if (statSync(absolute).isDirectory()) return undefined;
     return `Path "${requested}" is a file, not a directory. Pass the project folder instead, for example \`stack scan --path ${dirname(requested)}\`.`;
