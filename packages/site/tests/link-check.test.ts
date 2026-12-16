@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { marked } from "marked";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..", "..", "..");
 const APPLY_HISTORY_LOCATION = join(ROOT, "docs/apply-history-location.md");
@@ -140,4 +141,25 @@ test("relative file links and anchors resolve in docs/apply-history-location.md"
   const { broken, fileLinks } = checkLinks([APPLY_HISTORY_LOCATION]);
   expect(fileLinks).toBeGreaterThan(0);
   expect(broken).toEqual([]);
+});
+
+test("relative file links in docs/phantom-wire-comment-context.md resolve inside the repository", () => {
+  const doc = join(ROOT, "docs/phantom-wire-comment-context.md");
+  const repo = realpathSync(ROOT);
+  const targets: string[] = [];
+  marked.walkTokens(marked.lexer(readFileSync(doc, "utf8")), (token) => {
+    if (token.type !== "link" || !token.href || /^(?:[a-z][a-z\d+.-]*:|[\/#?])/i.test(token.href)) {
+      return;
+    }
+    targets.push(token.href);
+  });
+
+  expect(targets.length).toBeGreaterThan(0);
+  for (const target of targets) {
+    const path = resolve(dirname(doc), decodeURIComponent(target.split(/[?#]/, 1)[0]));
+    expect(statSync(path, { throwIfNoEntry: false })?.isFile(), target).toBe(true);
+    const location = relative(repo, realpathSync(path));
+    const outsideRepo = isAbsolute(location) || location === ".." || location.startsWith(`..${sep}`);
+    expect(outsideRepo, target).toBe(false);
+  }
 });
