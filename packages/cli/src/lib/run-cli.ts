@@ -1,4 +1,4 @@
-import { errorMessage } from "@ashlr/stack-core";
+import { errorMessage } from "@ashlr/stack-core/errors";
 import { type ArgsDef, type CommandDef, runCommand, runMain, showUsage } from "citty";
 import pc from "picocolors";
 import { EXIT_CODES } from "../exit-codes.ts";

@@ -1,4 +1,4 @@
-import { closestName } from "@ashlr/stack-core";
+import { closestName } from "@ashlr/stack-core/errors";
 import type { ArgsDef, CommandDef } from "citty";
 
 /**

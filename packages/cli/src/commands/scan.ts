@@ -1,13 +1,12 @@
 import { statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { fsError } from "@ashlr/stack-core";
 import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
 import { scanSource } from "@ashlr/stack-core/detect-source";
+import { fsError } from "@ashlr/stack-core/errors";
 import { listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
-import { requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
 /**
@@ -128,7 +127,7 @@ export const scanCommand = defineCommand({
         ? "high"
         : "medium";
 
-    const hits = await scanSource(cwd);
+    const hits = await scanSource(cwd, { preloadedPackageJson: manifest });
     const order: Record<string, number> = { low: 0, medium: 1, high: 2 };
     const filtered = hits.filter((h) => order[h.confidence] >= order[minimum]);
 
@@ -193,10 +192,13 @@ export const scanCommand = defineCommand({
     }
 
     // ── --auto / --yes path ────────────────────────────────────────────────
+    // The Phantom preflight and provisioning pipeline are only needed past
+    // this point; keep them off the read-only report path.
+    const [{ requirePhantom }, { addService }] = await Promise.all([
+      import("../lib/phantom-preflight.ts"),
+      import("@ashlr/stack-core"),
+    ]);
     await requirePhantom();
-    // The provisioning pipeline is only needed past this point; keep it off the
-    // read-only report path.
-    const { addService } = await import("@ashlr/stack-core");
 
     if (!hasConfig(cwd)) {
       await writeConfig(emptyConfig("from-scan"), cwd);

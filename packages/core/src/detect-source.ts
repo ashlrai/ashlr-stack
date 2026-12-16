@@ -24,6 +24,12 @@ export interface SourceDetection {
 export interface SourceScanOptions {
   /** Skip detection of providers that require hitting the network. Default: true. */
   offlineOnly?: boolean;
+  /**
+   * Contents of `<cwd>/package.json` when the caller already read it — the
+   * manifest is not read a second time. Callers validating the manifest
+   * themselves (the `scan` command) avoid a duplicate read.
+   */
+  preloadedPackageJson?: string;
 }
 
 interface DepRule {
@@ -164,7 +170,7 @@ const RUST_RULES: DepRule[] = [
 
 export async function scanSource(
   cwd: string,
-  _opts: SourceScanOptions = {},
+  opts: SourceScanOptions = {},
 ): Promise<SourceDetection[]> {
   let root: Awaited<ReturnType<typeof stat>>;
   try {
@@ -180,22 +186,41 @@ export async function scanSource(
 
   const hits = new Map<string, SourceDetection>();
 
-  const add = (provider: string, signal: string, confidence: DetectionConfidence) => {
-    const existing = hits.get(provider);
-    if (!existing) {
-      hits.set(provider, { provider, confidence, signals: [signal] });
-      return;
-    }
-    if (!existing.signals.includes(signal)) existing.signals.push(signal);
-    existing.confidence = rankUp(existing.confidence, confidence);
-  };
+  type Add = (provider: string, signal: string, confidence: DetectionConfidence) => void;
+  const addTo =
+    (map: Map<string, SourceDetection>): Add =>
+    (provider, signal, confidence) => {
+      const existing = map.get(provider);
+      if (!existing) {
+        map.set(provider, { provider, confidence, signals: [signal] });
+        return;
+      }
+      if (!existing.signals.includes(signal)) existing.signals.push(signal);
+      existing.confidence = rankUp(existing.confidence, confidence);
+    };
 
-  await scanPackageJson(cwd, add);
-  await scanPython(cwd, add);
-  await scanGoMod(cwd, add);
-  await scanCargoToml(cwd, add);
-  await scanConfigFiles(cwd, add);
-  await scanEnvExample(cwd, add);
+  // The scanners touch disjoint files; run them concurrently but merge in a
+  // fixed order so signals stay deterministic across runs.
+  const maps = await Promise.all(
+    [
+      (dir: string, add: Add) => scanPackageJson(dir, add, opts.preloadedPackageJson),
+      scanPython,
+      scanGoMod,
+      scanCargoToml,
+      scanConfigFiles,
+      scanEnvExample,
+    ].map(async (scan) => {
+      const map = new Map<string, SourceDetection>();
+      await scan(cwd, addTo(map));
+      return map;
+    }),
+  );
+  const add = addTo(hits);
+  for (const map of maps) {
+    for (const det of map.values()) {
+      for (const signal of det.signals) add(det.provider, signal, det.confidence);
+    }
+  }
 
   return Array.from(hits.values()).sort((a, b) => {
     const order: Record<DetectionConfidence, number> = { high: 0, medium: 1, low: 2 };
@@ -224,10 +249,11 @@ async function readScanFile(path: string): Promise<string> {
 async function scanPackageJson(
   cwd: string,
   add: (p: string, s: string, c: DetectionConfidence) => void,
+  preloaded?: string,
 ): Promise<void> {
   const pkgPath = join(cwd, "package.json");
-  if (!existsSync(pkgPath)) return;
-  const text = await readScanFile(pkgPath);
+  const text = preloaded ?? (existsSync(pkgPath) ? await readScanFile(pkgPath) : undefined);
+  if (text === undefined) return;
   let pkg: {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
