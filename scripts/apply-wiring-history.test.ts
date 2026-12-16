@@ -7,6 +7,22 @@ const docPath = join(root, "docs/apply-wiring-history.md");
 const doc = readFileSync(docPath, "utf8");
 const changelog = readFileSync(join(root, "CHANGELOG.md"), "utf8");
 
+function documentedChange(text: string): string {
+  return text.split("## Documented change")[1]?.split("\n## ")[0].replace(/\s+/g, " ") ?? "";
+}
+
+function currentResultNames(text: string): string[] {
+  const resultList = documentedChange(text).match(
+    /A readable vault yields\s+(.+?)\s+counts\s+and\s+missing\s+names\./,
+  )?.[1];
+  return (resultList?.match(/`?(?:present|missing)`?/g) ?? []).map((name) => name.replace(/`/g, ""));
+}
+
+function describesCurrentResults(text: string): boolean {
+  const results = currentResultNames(text);
+  return results.includes("present") && results.includes("missing");
+}
+
 test("wiring history puts the --rotate attempt before the retry without it", () => {
   const previous = doc.split("## Previous behavior")[1]?.split("\n## ")[0];
   expect(previous).toBeDefined();
@@ -69,6 +85,21 @@ test("wiring history distinguishes the old placeholder from current missing valu
   expect(current).toMatch(/does not write to the\s+vault or fill missing values/);
   expect(current).toMatch(/Provider setup can separately store real\s+credentials/);
   expect(current).toMatch(/obtain the real value from its provider and\s+run `phantom add <NAME>`/);
+});
+
+test("current behavior description includes both present and missing results", () => {
+  expect(describesCurrentResults(doc)).toBe(true);
+});
+
+test("the current result guard fails when either result is omitted", () => {
+  const sentence = "A readable vault yields present and missing counts and missing names.";
+  expect(doc).toContain(sentence);
+
+  const withoutPresent = doc.replace(sentence, "A readable vault yields missing counts and missing names.");
+  const withoutMissing = doc.replace(sentence, "A readable vault yields present counts and missing names.");
+
+  expect(describesCurrentResults(withoutPresent)).toBe(false);
+  expect(describesCurrentResults(withoutMissing)).toBe(false);
 });
 
 test("history identifies the marker and records the zero-success count", () => {
