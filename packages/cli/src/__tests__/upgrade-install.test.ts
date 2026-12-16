@@ -99,6 +99,12 @@ describe("npm global upgrade transaction", () => {
     expect(message).toContain("`npm install --global @ashlr/stack@latest`");
     await expectClean("0.2.0");
   });
+  test("a copy that is not an npm global install (missing directory) gets the switch command", async () => {
+    await rm(join(prefix, "lib/node_modules/@ashlr/stack"), { recursive: true, force: true });
+    const err = await installUpgrade("0.2.0", "0.3.0", runner).catch((e: Error) => e);
+    expect((err as Error).message).toContain("`npm install --global @ashlr/stack@latest`");
+    expect((err as Error).message).not.toContain("ENOENT");
+  });
   test("a mismatched current install is rejected before installation", async () => {
     await expect(installUpgrade("0.1.0", "0.3.0", runner)).rejects.toThrow("identity");
     expect(calls.some((c) => c[1] === "install")).toBe(false);
