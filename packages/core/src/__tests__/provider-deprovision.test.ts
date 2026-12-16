@@ -170,8 +170,9 @@ describe("provider deletion completion (inert fetch only)", () => {
       expect(error).toBeInstanceOf(StackError);
       expect(error).toMatchObject({ code: "TURSO_DELETE_ID_INVALID" });
       expect((error as Error).message).toBe(
-        "Turso resource deletion requires an organization and database.",
+        "Turso resource deletion requires an organization and database. Check the resource id in `stack list`; it must look like `<org>/<database>`.",
       );
+      expect((error as Error).message).not.toContain("secret");
     }
     expect(contacts).toBe(0);
     expect(logs).toEqual([]);
