@@ -1,7 +1,7 @@
+import { errorMessage } from "@ashlr/stack-core";
 import { type ArgsDef, type CommandDef, runCommand, runMain, showUsage } from "citty";
 import pc from "picocolors";
 import { EXIT_CODES } from "../exit-codes.ts";
-import { errorMessage } from "./json-error.ts";
 import {
   bindParentOptionValues,
   commandPath,

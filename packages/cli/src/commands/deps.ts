@@ -1,7 +1,6 @@
-import { type StackConfig, getProvider, readConfig } from "@ashlr/stack-core";
+import { type StackConfig, errorMessage, getProvider, readConfig } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
-import { errorMessage } from "../lib/json-error.ts";
 import { colors, intro, outro } from "../ui.ts";
 
 /**

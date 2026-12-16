@@ -1,7 +1,7 @@
+import { errorMessage } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import pkg from "../../package.json" with { type: "json" };
 import { EXIT_CODES } from "../exit-codes.ts";
-import { errorMessage } from "../lib/json-error.ts";
 import { isNewer } from "../lib/update-check.ts";
 import { installUpgrade, isReleaseVersion } from "../lib/upgrade-install.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
