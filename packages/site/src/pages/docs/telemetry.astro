@@ -74,7 +74,7 @@ import { Code } from "astro:components";
       </tr>
       <tr>
         <td><code>stackVersion</code></td>
-        <td>A constant in the telemetry module. It is not read from the installed package, so it may not match <code>stack --version</code>.</td>
+        <td>The CLI passes its version (matching <code>stack --version</code>); the core API defaults to <code>"unknown"</code> when omitted.</td>
       </tr>
       <tr>
         <td><code>platform</code></td>
