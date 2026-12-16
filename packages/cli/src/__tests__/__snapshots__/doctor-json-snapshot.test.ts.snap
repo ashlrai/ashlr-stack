@@ -84,7 +84,7 @@ exports[`doctor CLI output snapshots --json with a failing service 1`] = `
     {
       "id": "cwd-unregistered",
       "status": "fail",
-      "summary": "unregistered: error (No provider registered for "unregistered")",
+      "summary": "unregistered: error (No provider registered for "unregistered". Run \`stack providers\` to list them.)",
     },
   ],
   "kind": "ashlr.doctor",
@@ -99,7 +99,7 @@ exports[`doctor CLI output snapshots --json with a failing service 1`] = `
       "project": "cwd",
       "services": [
         {
-          "detail": "No provider registered for "unregistered"",
+          "detail": "No provider registered for "unregistered". Run \`stack providers\` to list them.",
           "name": "unregistered",
           "status": "error",
         },

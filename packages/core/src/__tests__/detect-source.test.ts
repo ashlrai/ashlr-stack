@@ -410,7 +410,9 @@ describe("source scanner — missing project directory", () => {
     expect(err).toBeInstanceOf(SourceDirectoryNotFoundError);
     expect(err).toMatchObject({ code: "SOURCE_DIRECTORY_NOT_FOUND" });
     expect((err as Error).message).toContain(missing);
-    expect((err as Error).message).toBe(`Source directory not found: ${missing}`);
+    expect((err as Error).message).toBe(
+      `Source directory not found: ${missing}. Check the path, or run from your project root.`,
+    );
     expect(existsSync(missing)).toBe(false);
   });
 

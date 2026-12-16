@@ -75,7 +75,9 @@ export async function runAdd(args: AddArgs): Promise<void> {
   // init` first", which would only lead to the same error after init.
   if (!service && !process.stdout.isTTY) {
     intro("stack add");
-    throw new Error("No service specified. Usage: stack add <service>");
+    throw new Error(
+      "No service specified. Usage: stack add <service>. Run `stack providers` to list them.",
+    );
   }
   if (service && !available.includes(service)) {
     intro(title(service));
@@ -96,7 +98,7 @@ export async function runAdd(args: AddArgs): Promise<void> {
     });
     if (prompts.isCancel(picked)) {
       intro("stack add");
-      throw new Error("Cancelled.");
+      throw new Error("Cancelled. Nothing was changed; run `stack add <service>` to try again.");
     }
     service = String(picked);
   }
