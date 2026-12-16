@@ -321,13 +321,9 @@ export async function placeholders(f: SiteFacts): Promise<Record<string, string>
       .join("\n"),
     INSTALL_CMD: `curl -fsSL ${f.siteHost}/install.sh | bash`,
     INSTALL_CMD_HTTPS: `curl -fsSL https://${f.siteHost}/install.sh | bash`,
-    INSTALL_BUN: `bun add -g @ashlr/stack@${p}`,
-    INSTALL_NPM: `npm i -g @ashlr/stack@${p}`,
     INSTALL_BUN_ALL: `bun add -g @ashlr/stack@${p} ashlr-stack-mcp@${p}`,
     INSTALL_NPM_ALL: `npm i -g @ashlr/stack@${p} ashlr-stack-mcp@${p}`,
     INSTALL_BUN_LATEST: "bun add -g @ashlr/stack ashlr-stack-mcp",
-    INSTALL_NPM_LATEST: "npm i -g @ashlr/stack ashlr-stack-mcp",
-    MCP_NPX_ARGS: `"-y", "-p", "@ashlr/stack@${p}", "-p", "ashlr-stack-mcp@${p}", "ashlr-stack-mcp"`,
     PHANTOM_BREW: "brew install ashlrai/phantom/phantom",
     PHANTOM_NPM: "npm i -g phantom-secrets",
   };
@@ -381,15 +377,10 @@ export const PLUGIN_SLASH_COMMANDS: string[] = ${JSON.stringify(
   )};
 export const INSTALL_CMD = ${JSON.stringify(ph.INSTALL_CMD)};
 export const INSTALL_CMD_HTTPS = ${JSON.stringify(ph.INSTALL_CMD_HTTPS)};
-export const INSTALL_BUN = ${JSON.stringify(ph.INSTALL_BUN)};
-export const INSTALL_NPM = ${JSON.stringify(ph.INSTALL_NPM)};
 export const INSTALL_BUN_ALL = ${JSON.stringify(ph.INSTALL_BUN_ALL)};
 export const INSTALL_NPM_ALL = ${JSON.stringify(ph.INSTALL_NPM_ALL)};
-export const INSTALL_BUN_LATEST = ${JSON.stringify(ph.INSTALL_BUN_LATEST)};
-export const INSTALL_NPM_LATEST = ${JSON.stringify(ph.INSTALL_NPM_LATEST)};
 export const PHANTOM_BREW = ${JSON.stringify(ph.PHANTOM_BREW)};
 export const PHANTOM_NPM = ${JSON.stringify(ph.PHANTOM_NPM)};
-export const MCP_NPX_ARGS: string[] = ${JSON.stringify(npxArgs(f.publishedVersion), null, 2)};
 export const MCP_STDIO_CONFIG = ${JSON.stringify(stdioConfig)};
 `;
 }
