@@ -35,13 +35,15 @@ describe("ProviderNotFoundError", () => {
     const err = new ProviderNotFoundError("acme");
     expect(err).toBeInstanceOf(StackError);
     expect(err.code).toBe("PROVIDER_NOT_FOUND");
-    expect(err.message).toBe('No provider registered for "acme"');
+    expect(err.message).toBe(
+      'No provider registered for "acme". Run `stack providers` to list them.',
+    );
   });
 
   test("edge: an empty provider name still produces a well-formed message", () => {
     const err = new ProviderNotFoundError("");
     expect(err.code).toBe("PROVIDER_NOT_FOUND");
-    expect(err.message).toBe('No provider registered for ""');
+    expect(err.message).toBe('No provider registered for "". Run `stack providers` to list them.');
   });
 });
 
@@ -70,7 +72,9 @@ describe("SourceDirectoryNotFoundError", () => {
     const err = new SourceDirectoryNotFoundError("/missing/src", { cause: fsError });
     expect(err).toBeInstanceOf(StackError);
     expect(err.code).toBe("SOURCE_DIRECTORY_NOT_FOUND");
-    expect(err.message).toBe("Source directory not found: /missing/src");
+    expect(err.message).toBe(
+      "Source directory not found: /missing/src. Check the path, or run from your project root.",
+    );
     expect(err.cause).toBe(fsError);
   });
 

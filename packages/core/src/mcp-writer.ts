@@ -92,7 +92,9 @@ async function readMcp(path: string): Promise<McpFile> {
     const parsed = JSON.parse(raw) as Partial<McpFile>;
     return { ...parsed, mcpServers: parsed.mcpServers ?? {} };
   } catch (err) {
-    throw new Error(`Failed to parse ${path}: ${(err as Error).message}`);
+    throw new Error(
+      `Cannot update ${path}: it is not valid JSON (${(err as Error).message}). Fix or delete the file, then re-run the command.`,
+    );
   }
 }
 

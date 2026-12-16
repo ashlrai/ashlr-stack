@@ -587,7 +587,8 @@ describe("operation-owned credential persistence", () => {
         } else {
           await expect(supabase.login(ctx())).rejects.toMatchObject({
             code: "SUPABASE_AUTH_INVALID",
-            message: "Supabase rejected that access token.",
+            message:
+              "Supabase rejected that access token. Create a fresh credential in the supabase dashboard, then run `stack login supabase`.",
           });
           expect(h.callsTo("add")).toEqual([]);
         }
