@@ -14,9 +14,9 @@ import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
+import { isRecord } from "@ashlr/stack-core";
 import {
   type FleetSourceStatus,
-  isFleetRow,
   openFleetFile,
   readFleetJson,
   readFleetText,
@@ -454,7 +454,7 @@ async function loadFleetState(runs: string, queue: string): Promise<FleetState> 
 
   const statusKept = new Set<string>();
   const statusReaping = new Set<string>();
-  if (isFleetRow(statusJson.data)) {
+  if (isRecord(statusJson.data)) {
     for (const key of ["kept_worktrees", "reaping"] as const) {
       const list = statusJson.data[key];
       if (Array.isArray(list))

@@ -1,8 +1,8 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { nonNegInt } from "@ashlr/stack-core";
+import { isRecord, nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import { type FleetRow, fleetRunsPath, isFleetRow, readFleetJsonl } from "../lib/fleet-jsonl.ts";
+import { type FleetRow, fleetRunsPath, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 
 const name = (v: unknown): v is string =>
   typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(v);
@@ -16,7 +16,7 @@ const time = (r: FleetRow) => {
 function parse(line: string): FleetRow | null {
   try {
     const row: unknown = JSON.parse(line);
-    return isFleetRow(row) ? row : null;
+    return isRecord(row) ? row : null;
   } catch {
     const head = /^(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d+)?Z?)\s+(\S+)\s*(.*)$/.exec(line);
     if (!head) return null;

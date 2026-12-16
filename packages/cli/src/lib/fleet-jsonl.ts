@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { type FileHandle, lstat, open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "@ashlr/stack-core";
 
 /** A path under the fleet runs root, `~/.ashlr-runs`; the default source for every `stack fleet` reader. */
 export const fleetRunsPath = (...parts: string[]): string =>
@@ -9,8 +10,6 @@ export const fleetRunsPath = (...parts: string[]): string =>
 
 /** One journal row; prompts, tokens and error bodies never qualify as one. */
 export type FleetRow = Record<string, unknown>;
-export const isFleetRow = (value: unknown): value is FleetRow =>
-  !!value && typeof value === "object" && !Array.isArray(value);
 
 /** "missing" is ENOENT only; every other read failure is unreadable input. */
 export type FleetSourceStatus = "ok" | "missing" | "invalid" | "unavailable";
@@ -112,7 +111,7 @@ export async function readFleetJson(
   if (source.status !== "ok") return { status: source.status, data: null };
   try {
     const data: unknown = JSON.parse(source.text);
-    if (options.object && !isFleetRow(data)) throw new Error("Expected a JSON object");
+    if (options.object && !isRecord(data)) throw new Error("Expected a JSON object");
     return { status: "ok", data };
   } catch {
     return { status: "invalid", data: null };
@@ -136,7 +135,7 @@ export interface FleetJsonlOptions extends FleetReadOptions {
 const jsonlLine = (line: string): FleetRow | null => {
   try {
     const row: unknown = JSON.parse(line);
-    return isFleetRow(row) ? row : null;
+    return isRecord(row) ? row : null;
   } catch {
     return null;
   }
@@ -151,7 +150,7 @@ export function parseFleetJsonl(
   if (allowArray && text.trim().startsWith("[")) {
     try {
       const data: unknown = JSON.parse(text);
-      if (!Array.isArray(data) || !data.every(isFleetRow)) return null;
+      if (!Array.isArray(data) || !data.every(isRecord)) return null;
       return { status: "ok", rows: data };
     } catch {
       return null;
