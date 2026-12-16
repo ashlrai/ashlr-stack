@@ -101,7 +101,9 @@ describe("site facts: sources of truth agree", () => {
     const future = await placeholders(futureFacts);
     expect(future.SOURCE_VERSION).toBe(futureSource);
     expect(future.PUBLISHED_VERSION).toBe(facts.publishedVersion);
-    expect(future.INSTALL_NPM).toBe(`npm i -g @ashlr/stack@${facts.publishedVersion}`);
+    expect(future.INSTALL_NPM_ALL).toBe(
+      `npm i -g @ashlr/stack@${facts.publishedVersion} ashlr-stack-mcp@${facts.publishedVersion}`,
+    );
     expect(renderSiteFactsTs(futureFacts, future)).toContain(
       `export const PUBLISHED_VERSION = ${JSON.stringify(facts.publishedVersion)}`,
     );
