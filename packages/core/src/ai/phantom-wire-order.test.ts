@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 import {
   chmodSync,
@@ -59,10 +59,11 @@ function recipeOf(...names: string[]): Recipe {
 }
 
 describe("ai/phantom-wire result ordering with multiple providers", () => {
-  const savedPath = process.env.PATH;
+  let savedPath: string | undefined;
   let dir: string;
 
   beforeEach(() => {
+    savedPath = process.env.PATH;
     dir = realpathSync(mkdtempSync(join(tmpdir(), "wire-order-")));
     // Binary only needs to resolve on PATH; spawn is stubbed. `.sh` target
     // matches the sibling failing-subprocess test (macOS provenance policy).
@@ -78,13 +79,11 @@ describe("ai/phantom-wire result ordering with multiple providers", () => {
   });
 
   afterEach(() => {
-    process.env.PATH = savedPath;
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  afterAll(() => {
     __setPhantomSpawn();
+    if (savedPath === undefined) Reflect.deleteProperty(process.env, "PATH");
+    else process.env.PATH = savedPath;
     __resetPhantomCache();
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it("reports present and missing secrets in recipe order, then catalog secret order", async () => {

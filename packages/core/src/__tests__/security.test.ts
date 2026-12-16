@@ -67,13 +67,15 @@ describe("security — fake phantom harness handles hostile secret values", () =
   });
 
   test("a secret that looks like a Python expression is stored literally", async () => {
-    const hostile = `'; import os; os.system('echo pwned > /tmp/STACK_PWNED'); '`;
+    const { existsSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const marker = join(h.dir, "STACK_PWNED");
+    const hostile = `'; import os; os.system('echo pwned > ${marker}'); '`;
     await addSecret("PYTHON_INJECTION_KEY", hostile);
     const vault = await readVault(h.dir);
     expect(vault.PYTHON_INJECTION_KEY).toBe(hostile);
     // Sanity: the marker file must NOT exist — if the injection had fired,
-    // this file would have been created by /tmp/STACK_PWNED.
-    const { existsSync } = await import("node:fs");
-    expect(existsSync("/tmp/STACK_PWNED")).toBe(false);
+    // this file would have been created inside the per-test temp dir.
+    expect(existsSync(marker)).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 import {
   chmodSync,
@@ -79,11 +79,12 @@ async function listSecretsError(cwd: string): Promise<unknown> {
 }
 
 describe("ai/phantom-wire malformed vault inventory JSON", () => {
-  const savedPath = process.env.PATH;
+  let savedPath: string | undefined;
   let binDir: string;
   let projectDir: string;
 
   beforeEach(() => {
+    savedPath = process.env.PATH;
     binDir = realpathSync(mkdtempSync(join(tmpdir(), "wire-badjson-bin-")));
     projectDir = realpathSync(mkdtempSync(join(tmpdir(), "wire-badjson-")));
     // Binary only needs to resolve on PATH; spawn is stubbed. `.sh` target
@@ -101,14 +102,12 @@ describe("ai/phantom-wire malformed vault inventory JSON", () => {
   });
 
   afterEach(() => {
-    process.env.PATH = savedPath;
+    __setPhantomSpawn();
+    if (savedPath === undefined) Reflect.deleteProperty(process.env, "PATH");
+    else process.env.PATH = savedPath;
+    __resetPhantomCache();
     rmSync(binDir, { recursive: true, force: true });
     rmSync(projectDir, { recursive: true, force: true });
-  });
-
-  afterAll(() => {
-    __setPhantomSpawn();
-    __resetPhantomCache();
   });
 
   it.each([

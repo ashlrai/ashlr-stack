@@ -160,15 +160,27 @@ describe("phantom wrapper against the fake harness", () => {
     const bin = join(h.dir, "phantom");
     const original = readFileSync(bin, "utf8");
     writeFileSync(bin, "#!/bin/sh\necho 'already protected' >&2\nexec sleep 30\n");
+    let sawCollision = false;
     __armPhantomKill((child, args) => {
       if (args[0] === "--version") return;
-      setImmediate(() => child.kill("SIGTERM"));
+      let seen = "";
+      child.stderr?.on("data", (chunk: Buffer | string) => {
+        if (sawCollision) return;
+        seen += chunk.toString();
+        if (seen.includes("already protected")) {
+          sawCollision = true;
+          setImmediate(() => child.kill("SIGTERM"));
+        }
+      });
     });
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
       code: "PHANTOM_EXEC_FAILED",
       // StackError appends a remediation hint; match the stable prefix.
-      message: expect.stringContaining("Phantom add did not complete; secret storage is unconfirmed."),
+      message: expect.stringContaining(
+        "Phantom add did not complete; secret storage is unconfirmed.",
+      ),
     });
+    expect(sawCollision).toBe(true);
     __armPhantomKill();
     writeFileSync(bin, original);
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({

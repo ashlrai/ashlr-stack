@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 import {
   chmodSync,
@@ -50,13 +50,9 @@ function fakeSpawn(_bin: string, args: string[]) {
 import { wirePhantomForRecipe } from "../ai/phantom-wire.ts";
 import { __resetPhantomCache, __setPhantomSpawn } from "../phantom.ts";
 
-afterAll(() => {
-  __setPhantomSpawn();
-  __resetPhantomCache();
-});
-
 describe("ai/phantom-wire with a stubbed failing subprocess", () => {
   let dir: string;
+  let savedPath: string | undefined;
   const recipe = {
     id: "stripe-only",
     query: "payments",
@@ -64,9 +60,8 @@ describe("ai/phantom-wire with a stubbed failing subprocess", () => {
     providers: [{ name: "stripe" }, { name: "neon" }],
   };
 
-  const savedPath = process.env.PATH;
-
   beforeEach(() => {
+    savedPath = process.env.PATH;
     dir = realpathSync(mkdtempSync(join(tmpdir(), "wire-stub-")));
     // The binary is only resolved on PATH, never executed: spawn is stubbed.
     // Link a `.sh` target like _harness.ts: macOS provenance policy rejects
@@ -81,7 +76,10 @@ describe("ai/phantom-wire with a stubbed failing subprocess", () => {
     __setPhantomSpawn(fakeSpawn as never);
   });
   afterEach(() => {
-    process.env.PATH = savedPath;
+    __setPhantomSpawn();
+    if (savedPath === undefined) Reflect.deleteProperty(process.env, "PATH");
+    else process.env.PATH = savedPath;
+    __resetPhantomCache();
     rmSync(dir, { recursive: true, force: true });
   });
 
