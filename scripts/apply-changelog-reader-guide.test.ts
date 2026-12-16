@@ -406,6 +406,19 @@ describe("upgrading from the old wiring", () => {
     return [fix[0], original[0]];
   };
 
+  const expectHistoricalPlaceholder = (fix: string, original: string) => {
+    expect(fix).toContain(
+      "Previously, wiring ran `phantom add <KEY> TODO_STACK_APPLY --rotate` (then without `--rotate`) for every declared secret. " +
+        "Phantom Secrets refuses values in argv and has no `--rotate`, so every call failed and the printed `envelopes` count was always 0.",
+    );
+    expect(original).toContain(
+      "Historically, wiring attempted to write a `TODO_STACK_APPLY` placeholder for each declared secret, but those calls failed; the 0.2.1 fix above removed the attempts.",
+    );
+    for (const entry of [fix, original]) {
+      expect(entry.match(/\bTODO_STACK_APPLY\b/g)).toHaveLength(1);
+    }
+  };
+
   test("section explains why the historical placeholder wording stays", () => {
     for (const claim of [
       "That behavior is historical",
@@ -428,12 +441,8 @@ describe("upgrading from the old wiring", () => {
     const [siteFix, siteOriginal] = placeholderEntries(changelogs[1]);
     expect(siteFix).toBe(rootFix);
     expect(siteOriginal).toBe(rootOriginal);
-    for (const entry of [rootFix, rootOriginal]) {
-      expect(entry).toContain("TODO_STACK_APPLY");
-      expect(entry).toContain("failed");
-    }
+    expectHistoricalPlaceholder(rootFix, rootOriginal);
     expect(rootFix).toContain("The wiring step never writes to the vault or fills in missing values.");
-    expect(rootOriginal).toContain("Historically, wiring attempted to write a `TODO_STACK_APPLY` placeholder");
     // Each copy names TODO_STACK_APPLY on exactly those two lines, as Verify says.
     for (const changelog of changelogs) {
       expect(changelog.split("\n").filter((line) => line.includes("TODO_STACK_APPLY"))).toHaveLength(2);
@@ -447,6 +456,15 @@ describe("upgrading from the old wiring", () => {
         expect(() => placeholderEntries(changelogs[index === 0 ? 1 : 0])).not.toThrow();
       }
     }
+  });
+
+  test("the historical placeholder check catches changes within either changelog entry", () => {
+    const [fix, original] = placeholderEntries(read("CHANGELOG.md"));
+    expect(() => expectHistoricalPlaceholder(fix.replace("Previously, wiring ran", "Wiring runs"), original)).toThrow();
+    expect(() =>
+      expectHistoricalPlaceholder(fix, original.replace("those calls failed", "those calls succeeded")),
+    ).toThrow();
+    expect(() => expectHistoricalPlaceholder(fix, `${original} Use \`TODO_STACK_APPLY\` for missing values.`)).toThrow();
   });
 });
 
