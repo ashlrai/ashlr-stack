@@ -175,7 +175,12 @@ test("relative file links in docs/apply-wiring-history.md resolve inside the rep
   expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
 });
 
-test.each(["docs/apply-placeholder-reader-note.md", "docs/apply-changelog-reader-guide.md"])(
+test.each([
+  "docs/apply-placeholder-reader-note.md",
+  "docs/apply-changelog-reader-guide.md",
+  "docs/phantom-wire-example-source-map.md",
+  "docs/phantom-wiring-status.md",
+])(
   "relative file links in %s resolve inside the repository",
   (doc) => {
     expectRelativeFileLinksInsideRepo(join(ROOT, doc));
