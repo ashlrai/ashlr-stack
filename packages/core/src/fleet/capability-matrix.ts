@@ -22,6 +22,8 @@
  * release-verifier need explicit declaration).
  */
 
+import { nonNegInt } from "./non-neg-int.ts";
+
 export const FLEET_ROLES = ["planner", "implementer", "reviewer", "release-verifier"] as const;
 export type FleetRole = (typeof FLEET_ROLES)[number];
 
@@ -146,9 +148,6 @@ export interface CapabilityDocument {
 export type CapabilityDocumentResult =
   | { status: "ok"; document: CapabilityDocument; error: null }
   | { status: "invalid"; document: null; error: string };
-
-const nonNegInt = (value: unknown): number | null =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 
 function parseStringList(value: unknown, valid: (v: unknown) => boolean): string[] | null {
   if (!Array.isArray(value) || value.some((v) => !valid(v))) return null;

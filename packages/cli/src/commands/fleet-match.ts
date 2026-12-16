@@ -12,6 +12,7 @@ import {
   isFleetTier,
   isResourceId,
   matchRequirement,
+  nonNegInt,
   parseCapabilityDocument,
   parseModelMap,
   resolveModel,
@@ -28,8 +29,6 @@ import {
 
 const FLEET_ROLES_HINT = "planner, implementer, reviewer, release-verifier";
 
-const nonNegInt = (v: unknown): number | null =>
-  typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
 const numOrNull = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) ? v : null;
 

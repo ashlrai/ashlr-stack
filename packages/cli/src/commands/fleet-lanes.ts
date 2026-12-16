@@ -1,11 +1,9 @@
 import { lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { type FleetRow, isFleetRow, readFleetJson, readFleetJsonl } from "../lib/fleet-jsonl.ts";
-
-const count = (v: unknown): number | null =>
-  typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
 
 /** HOLD contents are never read; only public lane status fields are emitted. */
 export async function collectFleetLanes(directory: string) {
@@ -28,8 +26,8 @@ export async function collectFleetLanes(directory: string) {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([lane, value]) => {
       const slot = isFleetRow(value) ? value : {};
-      const target = count(slot.target);
-      const ceiling = slot.ceiling === undefined ? target : count(slot.ceiling);
+      const target = nonNegInt(slot.target);
+      const ceiling = slot.ceiling === undefined ? target : nonNegInt(slot.ceiling);
       const running = known
         ? [...latest.values()].filter((r) => r.pool === lane && r.status === "running").length
         : null;

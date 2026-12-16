@@ -1,4 +1,5 @@
 import { JOB_RUN_SCHEMA } from "./job-run.ts";
+import { nonNegInt } from "./non-neg-int.ts";
 
 /**
  * sheet-status.ts — per-sheet sync status and post-failure reconciliation.
@@ -42,9 +43,6 @@ const isRow = (value: unknown): value is Record<string, unknown> =>
 
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
-const count = (value: unknown): number | null =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-
 /**
  * Narrow an untrusted journal row to a `SheetAttempt`; returns null when the
  * row is not a usable `fleet.job-run.v1` record. `sheet` overrides the key so
@@ -70,7 +68,7 @@ export function toSheetAttempt(row: Record<string, unknown>): SheetAttempt | nul
       sawWriteStage = true;
       // Keep the last write stage's committed count: on a failed stage it is
       // the partial commit — the point an idempotent retry resumes from.
-      writeRowsOut = count(stage.rowsOut);
+      writeRowsOut = nonNegInt(stage.rowsOut);
       if (stage.status !== "ok") wroteSheet = false;
     }
   }
