@@ -24,6 +24,40 @@ export function fixHintFor(code: string): string | undefined {
   )
     return `The token may have expired or lack scope. Run \`stack login ${provider}\`, then retry.`;
   switch (code) {
+    case "PHANTOM_EXEC_FAILED":
+      return "Run `stack doctor` to check Phantom Secrets, fix what it reports, then retry.";
+    case "PHANTOM_METADATA_UNAVAILABLE":
+    case "PHANTOM_OUTPUT_UNRECOGNIZED":
+      return "Upgrade Phantom Secrets with `brew upgrade ashlrai/phantom/phantom` (0.7.9 or newer), then retry.";
+    case "PHANTOM_PROJECT_NOT_INITIALIZED":
+      return "Run `phantom init --empty` in a terminal you trust, then retry.";
+    case "PHANTOM_SECRET_VALUE_UNSUPPORTED":
+      return "Remove the line breaks from the value and retry.";
+    case "PHANTOM_TRUSTED_TERMINAL_REQUIRED":
+      return "Run `phantom reveal <KEY>` yourself in a terminal, or `stack login <provider>` to enter a fresh credential.";
+    case "RESOURCE_CREDENTIAL_UNCONFIRMED":
+      return "Run `phantom list` to see what was stored, remove a leftover with `phantom remove <KEY>`, then retry.";
+    case "CREDENTIAL_EXISTING_UNCONFIRMED":
+      return "Run `stack login <provider>` to verify the stored credential, then retry.";
+    case "CREDENTIAL_INPUT_CONFLICT":
+      return "Give one credential source only: unset the extra env var or flag, then retry.";
+    case "CREDENTIAL_SCOPE_REQUIRED":
+    case "CREDENTIAL_SCOPE_CLOSED":
+    case "CREDENTIAL_PHASE_CLOSED":
+      return "This is a Stack bug, not your setup. Retry once; if it repeats, rerun with --debug and report it.";
+    case "SERVICE_ALREADY_ADDED":
+      return "Run `stack list` to see it, or `stack remove <provider>` first to add it again.";
+    case "ADD_SERVICE_PARTIAL_FAILURE":
+      return "Look for a leftover resource in the provider dashboard and delete it, then run `stack add <provider>` again.";
+    case "INVALID_RECIPE_ID":
+      return "Example: `stack apply my-recipe`.";
+    case "SUPABASE_KEYS_MISSING":
+    case "NEON_CONNECTION_UNAVAILABLE":
+      return "Wait until the project finishes provisioning in the dashboard, then run `stack add <provider> --use <id>`.";
+    case "TURSO_DELETE_ID_INVALID":
+      return "Check the resource id in `stack list`; it must look like `<org>/<database>`.";
+    case "VERCEL_BAD_RESOURCE_ID":
+      return "Example: `stack add vercel --use my-project`.";
     case "AWS_AUTH_MALFORMED":
       return "Run `stack login aws` and enter the key as accessKeyId:secretAccessKey.";
     case "SENTRY_BAD_RESOURCE_ID":
