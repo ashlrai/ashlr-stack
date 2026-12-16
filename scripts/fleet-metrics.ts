@@ -9,7 +9,38 @@ const timestamp = (value: unknown) =>
     ? Date.parse(value)
     : Number.NaN;
 
-type Group = { lane: string; repo: string; launches: number; reaps: number; publishes: number; prs: number; merged: number; mergeYield: number | null };
+type CheckOutcome = "pending" | "skipped" | "failed" | "success" | "unknown";
+type Group = {
+  lane: string;
+  repo: string;
+  launches: number;
+  reaps: number;
+  publishes: number;
+  prs: number;
+  merged: number;
+  mergeYield: number | null;
+  checks: Record<CheckOutcome, number>;
+};
+
+function checkOutcome(checks: unknown, checksRed: unknown): CheckOutcome {
+  switch (checks) {
+    case "pending":
+    case "skipped":
+      return checks;
+    case "red":
+    case "failure":
+    case "failed":
+      return "failed";
+    case "green":
+    case "success":
+      return "success";
+    case null:
+    case undefined:
+      return checksRed === true ? "failed" : "unknown";
+    default:
+      return "unknown";
+  }
+}
 
 /** Publish cohort: distinct PR URLs published in the window, matched to outcomes as of end. */
 export async function fleetMetrics(path: string, start: string, end: string) {
@@ -20,7 +51,7 @@ export async function fleetMetrics(path: string, start: string, end: string) {
   if (source.status !== "ok") throw new Error("Cannot read metrics: expected a valid regular JSONL file of at most 32 MiB");
   const groups = new Map<string, Group>();
   const prs = new Map<string, Set<Group>>();
-  const merged = new Set<string>();
+  const outcomes = new Map<string, { time: number; merged: boolean; checks: CheckOutcome }>();
   const failures = new Map<string, number>();
   let invalidTimestamps = 0;
   for (const row of source.rows) {
@@ -28,13 +59,36 @@ export async function fleetMetrics(path: string, start: string, end: string) {
     const time = timestamp(row.ts ?? row.timestamp);
     if (!Number.isFinite(time)) { invalidTimestamps++; continue; }
     if (time > to) continue;
-    if (row.event === "outcome" && row.state === "MERGED" && typeof row.url === "string") merged.add(row.url);
-    if (time < from || row.event === "outcome") continue;
+    if (row.event === "outcome") {
+      if (typeof row.url !== "string" || !row.url.length || row.url.length > 2048) continue;
+      const previous = outcomes.get(row.url);
+      const merged = row.state === "MERGED" || previous?.merged === true;
+      if (!previous || time >= previous.time) {
+        outcomes.set(row.url, { time, merged, checks: checkOutcome(row.checks, row.checks_red) });
+      } else {
+        previous.merged = merged;
+      }
+      continue;
+    }
+    if (time < from) continue;
     const lane = name(row.lane);
     const repo = name(row.repo);
     const key = JSON.stringify([lane, repo]);
     let group = groups.get(key);
-    if (!group) { group = { lane, repo, launches: 0, reaps: 0, publishes: 0, prs: 0, merged: 0, mergeYield: null }; groups.set(key, group); }
+    if (!group) {
+      group = {
+        lane,
+        repo,
+        launches: 0,
+        reaps: 0,
+        publishes: 0,
+        prs: 0,
+        merged: 0,
+        mergeYield: null,
+        checks: { pending: 0, skipped: 0, failed: 0, success: 0, unknown: 0 },
+      };
+      groups.set(key, group);
+    }
     if (row.event === "launch") group.launches++;
     if (row.event === "finish" || row.event === "reap") group.reaps++;
     if (row.event === "publish") {
@@ -50,7 +104,14 @@ export async function fleetMetrics(path: string, start: string, end: string) {
       row.event === "publish" && row.class === "error" ? "publish_error" : null;
     if (signature) failures.set(signature, (failures.get(signature) ?? 0) + 1);
   }
-  for (const [url, owners] of prs) for (const group of owners) { group.prs++; if (merged.has(url)) group.merged++; }
+  for (const [url, owners] of prs) {
+    const outcome = outcomes.get(url);
+    for (const group of owners) {
+      group.prs++;
+      if (outcome?.merged) group.merged++;
+      group.checks[outcome?.checks ?? "unknown"]++;
+    }
+  }
   for (const group of groups.values()) group.mergeYield = group.prs ? group.merged / group.prs : null;
   return {
     schemaVersion: 1, windowStart: new Date(from).toISOString(), windowEnd: new Date(to).toISOString(), invalidTimestamps,

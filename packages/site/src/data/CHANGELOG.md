@@ -27,6 +27,7 @@
 
 **Fixed**
 
+- Fleet outcome trends count pending, skipped, failed, successful, and unknown PR checks. Missing check evidence stays unknown.
 - `stack open <service>` opens the dashboard of the provider the service entry names, so a service such as `[services.web]` with `provider = "vercel"` no longer fails with "No provider registered". `stack deps` names services whose provider is unknown instead of counting them in the footer and leaving them out of the graph, and no longer crashes on a service declared without `secrets`. `stack clone` picks the directory git would for `repo.git/` and `git@host:repo.git` URLs.
 - Starter templates ship inside the CLI. The npm package and the standalone binaries had no `templates/` directory, so on 0.3.16 `stack templates list --json` reports `"total": 0` and `stack init --template <name>` rejects every name. The templates are now embedded at build time (`packages/core/src/templates.generated.ts`, from `node scripts/gen-bundled-templates.mjs`). Stack also no longer treats a `templates/` folder in the working directory as its template source; `STACK_TEMPLATES_DIR` still overrides the embedded set.
 - `stack init --template <name>` provisions the template's services. It listed them in `.stack.toml` before running `stack add`, so every one was rejected as already in the stack. `--noProvision` and `--dryRun` still write the template shape.
