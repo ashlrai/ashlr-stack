@@ -315,7 +315,7 @@ test("CLI counts a HACK marker in an eligible code file toward the TODO count", 
   }
 });
 
-test("CLI counts each supported marker in a tracked source file", async () => {
+test("CLI counts each supported marker and excludes markers inside longer identifiers", async () => {
   const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -328,7 +328,20 @@ test("CLI counts each supported marker in a tracked source file", async () => {
     await mkdir(bin);
     await mkdir(repo, { recursive: true });
     expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
-    await writeFile(join(repo, "source.ts"), "// TODO: one\n// FIXME: two\n// XXX: three\n// HACK: four\n");
+    await writeFile(
+      join(repo, "source.ts"),
+      [
+        "// TODO: one",
+        "const pendingTODOCount = 1;",
+        "// FIXME: two",
+        "const pending_FIXME_count = 2;",
+        "// XXX: three",
+        "const pendingXXX2Count = 3;",
+        "// HACK: four",
+        "const pendingHACKCount = 4;",
+        "",
+      ].join("\n"),
+    );
     expect(spawnSync("git", ["-C", repo, "add", "source.ts"]).status).toBe(0);
     await installGh(bin);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
