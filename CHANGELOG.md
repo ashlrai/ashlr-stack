@@ -22,6 +22,7 @@
 - Contributor readiness: `CONTRIBUTING.md` is shorter, with one setup command (`node scripts/setup.mjs`) on every OS, and the README quickstart is three read-only `npx` commands. The pull request template is shorter and no longer has an "Agent used" line, and the bug report and provider request forms ask for placeholders instead of credential values (#1673).
 - The daily and manual full-suite CI jobs dropped unused per-step draft and docs-only conditions (#1673).
 - Faster npm `stack`: the `bin/stack.mjs` launcher runs `dist/index.js` in its own process instead of starting a second Node runtime, about 200 ms (~45%) less per call for `npx` and every MCP tool call. The OAuth callback server loads `node:http` only when a sign-in needs it, so other commands no longer load Node's HTTP client at startup.
+- `stack providers --json` and the MCP `stack_providers` tool answer from the static catalog instead of loading every provider adapter module — 45 fewer module initializations on the path (about 10 ms less CPU per call). A bare `stack --version` and `--ashlr-handshake` now answer before the dispatcher and update-check modules load, and off a TTY the update-check module is never loaded.
 - The interactive update check no longer holds a finished command open: it is abandoned 300 ms after the command ends (it could delay exit up to 1.5 s on a slow or blocked network), and a failed check is retried after an hour instead of on every command.
 
 **Documentation**

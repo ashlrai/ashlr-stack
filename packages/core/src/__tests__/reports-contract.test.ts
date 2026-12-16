@@ -5,8 +5,8 @@
  * pin shapes, invariants and the user-facing error text rather than internals.
  */
 import { describe, expect, test } from "bun:test";
-import { PROVIDER_CATEGORIES } from "../catalog.ts";
-import { listProviderNames } from "../providers/index.ts";
+import { PROVIDERS_REF, PROVIDER_CATEGORIES } from "../catalog.ts";
+import { getProvider, listProviderNames } from "../providers/index.ts";
 import {
   PROVIDER_CATEGORY_NAMES,
   buildProvidersReport,
@@ -45,6 +45,31 @@ describe("stack providers --json report", () => {
     expect(report.providers.every((p) => p.category === "database")).toBe(true);
     expect(report.total).toBe(report.providers.length);
     expect(report.providers).toEqual(all.providers.filter((p) => p.category === "database"));
+  });
+
+  test("catalog rows stay in parity with every provider adapter", async () => {
+    // buildProvidersReport serves PROVIDERS_REF without loading adapter
+    // modules — this is the drift alarm for that fast path. An adapter that
+    // diverges from its catalog row must be fixed in one place or the other.
+    const catalog = new Map(PROVIDERS_REF.map((p) => [p.name, p]));
+    for (const name of listProviderNames()) {
+      const ref = catalog.get(name);
+      if (!ref) throw new Error(`${name} is in the registry but not PROVIDERS_REF`);
+      const adapter = await getProvider(name);
+      expect({
+        name: adapter.name,
+        displayName: adapter.displayName,
+        category: adapter.category,
+        authKind: adapter.authKind,
+        docs: adapter.docs ?? null,
+      }).toEqual({
+        name: ref.name,
+        displayName: ref.displayName,
+        category: ref.category.toLowerCase() as typeof adapter.category,
+        authKind: ref.authKind,
+        docs: ref.docs,
+      });
+    }
   });
 
   test("category names resolve in any case and unknown ones get a message naming every choice", () => {
