@@ -48,12 +48,7 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 
 ## Phantom wiring in `stack apply`
 
-How `stack apply` wires Phantom for a recipe, and what its webhook examples do and do not verify. Start with [Phantom wiring status](phantom-wiring-status.md).
-
-- Code and data: [code map and comment inventory](phantom-wire-code-map.md) and [data flow, provider table and trust limits](phantom-wire-data-flow.md).
-- Boundaries: [wire boundary](phantom-wire-boundary.md) (inputs, outputs, error paths, trust boundary and the verification placeholder).
-- Review: [signature and verification review](phantom-wire-signature-review.md) and [review and verification questions](phantom-wire-verification-questions.md).
-- Webhook examples: [reading guide](phantom-wire-example-reading-guide.md) (with its trust boundary, wiring outputs, caveats, source map and review questions).
+[Phantom wiring in `stack apply`](phantom-wiring-status.md): the vault inventory check, what each result means, and what the generated webhook examples do and do not verify.
 
 ## The `stack apply` placeholder change
 
