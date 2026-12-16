@@ -6,14 +6,14 @@ import { colors } from "../ui.ts";
  * Pre-flight guard for commands that shell out to Phantom.
  *
  * Usage:
- *   if (!(await requirePhantom())) return;
+ *   await requirePhantom();
  *
- * Prints a user-friendly install hint, sets exit code 1, and returns false
- * when Phantom is absent so callers can early-return without their own
- * try/catch.
+ * Returns when Phantom is installed. Otherwise prints an install hint (one
+ * JSON `{ error }` object under `json`) and exits 1, so the command body
+ * never runs against a missing vault.
  */
-export async function requirePhantom(opts: { json?: boolean } = {}): Promise<boolean> {
-  if (await isPhantomInstalled()) return true;
+export async function requirePhantom(opts: { json?: boolean } = {}): Promise<void> {
+  if (await isPhantomInstalled()) return;
 
   if (opts.json) {
     // `--json` callers promise one JSON object on stdout, so the install hint
