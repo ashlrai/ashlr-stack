@@ -1,8 +1,15 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, join } from "node:path";
+import {
+  atomicWriteJsonFile,
+  atomicWriteText,
+  formatJson,
+  parseJsonText,
+  readJsonFile,
+} from "./json-file.ts";
 import { sameJson } from "./same-json.ts";
 
 /**
@@ -159,7 +166,7 @@ function inspectFile(spec: ClientSpec, path: string): Inspection {
   }
   if (raw.trim() === "") return { state: "not-wired" };
   try {
-    const parsed = JSON.parse(raw) as { mcpServers?: Record<string, unknown> };
+    const parsed = parseJsonText<{ mcpServers?: Record<string, unknown> }>(raw);
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       return { state: "error", error: "config is not a JSON object" };
     }
@@ -222,19 +229,12 @@ export function manifestPath(home: string): string {
 
 const sha = (buf: Buffer | string): string => createHash("sha256").update(buf).digest("hex");
 
-async function atomicWrite(path: string, data: string): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.stack-tmp-${process.pid}`;
-  await writeFile(tmp, data, "utf-8");
-  await rename(tmp, path);
-}
-
 function renderJson(spec: ClientSpec, existing: string | undefined): string {
   const base =
-    existing && existing.trim() !== "" ? (JSON.parse(existing) as Record<string, unknown>) : {};
+    existing && existing.trim() !== "" ? parseJsonText<Record<string, unknown>>(existing) : {};
   const servers = { ...((base.mcpServers as Record<string, unknown> | undefined) ?? {}) };
   servers[GATEWAY_SERVER_NAME] = spec.entry;
-  return `${JSON.stringify({ ...base, mcpServers: servers }, null, 2)}\n`;
+  return formatJson({ ...base, mcpServers: servers });
 }
 
 function renderToml(existing: string | undefined): string {
@@ -271,7 +271,7 @@ export async function applyOnboarding(opts: OnboardOptions = {}): Promise<ApplyR
       backupPath = `${item.configPath}.stack-bak-${stamp}`;
       await copyFile(item.configPath, backupPath);
     }
-    await atomicWrite(item.configPath, next);
+    await atomicWriteText(item.configPath, next);
     written.push({
       client: item.client,
       configPath: item.configPath,
@@ -287,7 +287,7 @@ export async function applyOnboarding(opts: OnboardOptions = {}): Promise<ApplyR
       createdAt: new Date().toISOString(),
       entries: written,
     };
-    await atomicWrite(mPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    await atomicWriteJsonFile(mPath, manifest);
   }
   return { written, skipped, verified: planOnboarding(opts), manifestPath: mPath };
 }
@@ -301,7 +301,7 @@ export async function undoOnboarding(opts: { home?: string } = {}): Promise<Undo
   const home = opts.home ?? homedir();
   const mPath = manifestPath(home);
   if (!existsSync(mPath)) throw new Error("No onboarding manifest found; nothing to undo.");
-  const manifest = JSON.parse(await readFile(mPath, "utf-8")) as OnboardManifest;
+  const manifest = await readJsonFile<OnboardManifest>(mPath);
   const restored: ManifestEntry[] = [];
   const refused: UndoResult["refused"] = [];
   for (const entry of manifest.entries) {
@@ -326,7 +326,7 @@ export async function undoOnboarding(opts: { home?: string } = {}): Promise<Undo
   if (refused.length === 0) await rm(mPath);
   else {
     const remaining: OnboardManifest = { ...manifest, entries: refused.map((r) => r.entry) };
-    await atomicWrite(mPath, `${JSON.stringify(remaining, null, 2)}\n`);
+    await atomicWriteJsonFile(mPath, remaining);
   }
   return { restored, refused };
 }
