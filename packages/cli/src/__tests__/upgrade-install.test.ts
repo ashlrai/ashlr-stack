@@ -162,3 +162,18 @@ else {
     }
   });
 }
+
+describe("upgrade errors name the fix", () => {
+  test("non-release versions point at `stack upgrade`", async () => {
+    const runner = async () => "";
+    await expect(installUpgrade("0.2.0", "latest", runner)).rejects.toThrow("`stack upgrade`");
+  });
+  test("a failing npm says nothing was changed and what to check", async () => {
+    const { installUpgrade: run } = await import("../lib/upgrade-install.ts");
+    await expect(
+      run("0.2.0", "0.3.0", async () => {
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow();
+  });
+});

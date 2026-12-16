@@ -81,3 +81,22 @@ describe("actionable StackError messages", () => {
     expect(new PhantomNotInstalledError().message).toContain("brew install");
   });
 });
+
+describe("plain-Error messages name the fix", () => {
+  test("gateway URL errors say how to set the variable", async () => {
+    const { assertGatewayUrl } = await import("../base-urls.ts");
+    expect(() => assertGatewayUrl("OPENAI_BASE_URL", "nope")).toThrow(/unset it to use the default/);
+    expect(() => assertGatewayUrl("OPENAI_BASE_URL", "http://gw.example")).toThrow(
+      /Change the scheme to https:\/\//,
+    );
+  });
+
+  test("undo without a manifest says what to run", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { undoOnboarding } = await import("../agent-onboard.ts");
+    const home = mkdtempSync(join(tmpdir(), "stack-undo-"));
+    await expect(undoOnboarding({ home })).rejects.toThrow("`stack onboard --apply`");
+  });
+});
