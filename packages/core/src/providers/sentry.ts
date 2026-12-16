@@ -56,13 +56,13 @@ const sentry: Provider = {
 
   async provision(ctx, auth, opts: ProvisionOpts): Promise<Resource> {
     if (opts.existingResourceId) {
-      const [orgSlug, projectSlug] = opts.existingResourceId.split("/");
-      if (!orgSlug || !projectSlug)
+      const ref = parseResourceId(opts.existingResourceId);
+      if (!ref)
         throw new StackError(
           "SENTRY_BAD_RESOURCE_ID",
           "Sentry resource id must be `org-slug/project-slug`.",
         );
-      return { id: opts.existingResourceId, displayName: projectSlug };
+      return { id: opts.existingResourceId, displayName: ref.projectSlug };
     }
 
     const orgs = await fetchOrgs(auth.token);
@@ -84,7 +84,13 @@ const sentry: Provider = {
   },
 
   async materialize(ctx, resource, auth): Promise<Materialized> {
-    const [orgSlug, projectSlug] = resource.id.split("/");
+    const ref = parseResourceId(resource.id);
+    if (!ref)
+      throw new StackError(
+        "SENTRY_BAD_RESOURCE_ID",
+        "Sentry resource id must be `org-slug/project-slug`.",
+      );
+    const { orgSlug, projectSlug } = ref;
     const dsn = await fetchDsn(auth.token, orgSlug, projectSlug);
     const secrets: Record<string, string> = { SENTRY_AUTH_TOKEN: auth.token };
     if (dsn) secrets.SENTRY_DSN = dsn;
@@ -110,7 +116,9 @@ const sentry: Provider = {
     const token = await tryRevealSecret(TOKEN_SECRET, ctx);
     if (!token) return { kind: "error", detail: `${TOKEN_SECRET} missing from vault` };
     if (!entry.resource_id) return { kind: "warn", detail: "no resource_id" };
-    const [orgSlug, projectSlug] = entry.resource_id.split("/");
+    const ref = parseResourceId(entry.resource_id);
+    if (!ref) return { kind: "error", detail: "resource_id is not `org-slug/project-slug`" };
+    const { orgSlug, projectSlug } = ref;
     const start = Date.now();
     // Idempotent GET — retry transient 429/5xx so a Sentry hiccup doesn't
     // falsely mark the healthcheck red.
@@ -122,13 +130,25 @@ const sentry: Provider = {
   },
 
   dashboardUrl(entry: ServiceEntry): string {
-    if (!entry.resource_id) return "https://sentry.io";
-    const [orgSlug, projectSlug] = entry.resource_id.split("/");
-    return `https://sentry.io/organizations/${orgSlug}/projects/${projectSlug}/`;
+    const ref = entry.resource_id ? parseResourceId(entry.resource_id) : undefined;
+    if (!ref) return "https://sentry.io";
+    return `https://sentry.io/organizations/${ref.orgSlug}/projects/${ref.projectSlug}/`;
   },
 };
 
 export default sentry;
+
+// Sentry slugs are lowercase letters, digits, `-` and `_`. Anything else (an
+// extra `/`, `..`, `?`) would be spliced into API paths that carry the token.
+const SLUG = /^[A-Za-z0-9_-]+$/;
+
+function parseResourceId(id: string): { orgSlug: string; projectSlug: string } | undefined {
+  const parts = id.split("/");
+  if (parts.length !== 2) return undefined;
+  const [orgSlug, projectSlug] = parts;
+  if (!SLUG.test(orgSlug) || !SLUG.test(projectSlug)) return undefined;
+  return { orgSlug, projectSlug };
+}
 
 async function fetchIdentity(token: string): Promise<Record<string, string> | undefined> {
   try {
@@ -152,7 +172,7 @@ async function fetchOrgs(token: string): Promise<Array<{ slug: string; name: str
   const res = await fetchWithRetry(`${API}/organizations/`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) return [];
+  if (!res.ok) throw listError("organizations", res.status);
   return (await res.json()) as Array<{ slug: string; name: string }>;
 }
 
@@ -164,8 +184,13 @@ async function fetchProjects(
   const res = await fetchWithRetry(`${API}/organizations/${orgSlug}/projects/`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) return [];
+  if (!res.ok) throw listError(`projects in ${orgSlug}`, res.status);
   return (await res.json()) as Array<{ slug: string; name: string }>;
+}
+
+// A 401/403/5xx is not "you have none": say what Sentry actually returned.
+function listError(what: string, status: number): StackError {
+  return new StackError("SENTRY_API_ERROR", `Sentry refused to list ${what} (HTTP ${status}).`);
 }
 
 async function fetchDsn(
