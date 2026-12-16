@@ -39,6 +39,7 @@
 
 **Fixed**
 
+- The Claude Code plugin's session-start notice counts each `[services.<name>]` once, so a `.stack.toml` with `[services.<name>.meta]` sub-tables no longer overcounts, and it says nothing when the file lists no services. The release step that stamps the OAuth client IDs into `@ashlr/stack-core` fails instead of publishing without one when a slot is missing. Behaviour tests cover both scripts and the key check of 16 API-key providers (`stack add railway`, `stripe`, `upstash`, ...).
 - `stack onboard --client gemini,gemini --apply` no longer loses your original config: a repeated client name wrote the file twice under one backup name, so the second backup overwrote the original and `--undo` restored the already-wired file. Repeated names are now planned once.
 - `stack login constructor` (or `toString`, `__proto__`) says no such provider instead of crashing with "provider.login is not a function".
 - A failed `stack sync` ends its sentence before the `stack doctor` hint instead of printing `failed (exit 3):` with nothing after the colon.
