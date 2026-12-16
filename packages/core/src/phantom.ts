@@ -462,14 +462,6 @@ export async function revealSecret(key: string, cwd?: string): Promise<string> {
   throw new StackError("PHANTOM_EXEC_FAILED", `phantom reveal ${key} failed (exit ${result.code})`);
 }
 
-export async function ensureInitialized(cwd?: string): Promise<void> {
-  await assertPhantomInstalled();
-  const result = await exec(["status"], { cwd, allowFailure: true });
-  if (result.code !== 0 || /not initialized/i.test(result.stdout + result.stderr)) {
-    await exec(["init"], { cwd, interactive: true });
-  }
-}
-
 export async function syncToPlatform(
   platform: "vercel" | "railway" | "fly",
   projectId: string,
