@@ -338,4 +338,4 @@ HOME=$(mktemp -d) bun test packages/site/tests/changelog.test.ts scripts/apply-c
 
 Expect exactly one hit per file for the first `grep`, inside 0.2.1 → Bug fixes, and two per file for the second, one in the 0.2.1 fix entry and one in the 0.1.0 entry; no `diff` output; and the tests to pass, including the site test's byte-equality check.
 
-For deeper reading see the [mirroring guide](changelog-mirroring.md#review-before-syncing) for comparing the two files, and the [apply history guide](apply-history-reader-guide.md).
+For deeper reading see the [mirroring guide](changelog-mirroring.md#review-before-syncing) for comparing the two files, and the [placeholder history](apply-placeholder-history.md).
