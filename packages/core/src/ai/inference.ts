@@ -405,7 +405,9 @@ export function parseRecipeDraft(raw: string): RecipeDraft {
   try {
     parsed = JSON.parse(candidate);
   } catch (err) {
-    throw new Error(`The local model returned malformed JSON (${(err as Error).message}). Retry, or try a larger model.`);
+    throw new Error(
+      `The local model returned malformed JSON (${(err as Error).message}). Retry, or try a larger model.`,
+    );
   }
   if (!parsed || typeof parsed !== "object") {
     throw new Error("Inference response JSON was not an object");
