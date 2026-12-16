@@ -30,13 +30,13 @@ export function assertGatewayUrl(name: string, value: string): string {
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`${name} is not a valid URL`);
+    throw new Error(`${name} is not a valid URL. Set it like ${name}=https://gateway.example.com, or unset it to use the default.`);
   }
   if (url.protocol === "https:") return value;
   if (url.protocol === "http:" && (url.hostname === "127.0.0.1" || url.hostname === "[::1]")) {
     return value;
   }
-  throw new Error(`${name} must use https, or http only to 127.0.0.1 or [::1]`);
+  throw new Error(`${name} must use https, or http only to 127.0.0.1 or [::1]. Change the scheme to https://, or unset ${name} to use the default.`);
 }
 
 /** Anthropic API root; Stack appends `/v1/...`. */
