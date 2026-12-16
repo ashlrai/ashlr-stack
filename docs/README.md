@@ -37,10 +37,9 @@ Many docs below are dated snapshots, research notes or proposals. Each one says 
 
 The fleet commands read the state of the agent fleet that works on the Ashlr repos.
 
-- [Fleet commands](fleet-commands.md): what each `fleet-*` command reads and reports.
+- [Fleet commands](fleet-commands.md): what each `fleet-*` command reads and reports, plus the outcome trends report and job run records.
 - [Fleet machinery: source map](fleet-architecture.md).
-- [Fleet job run records](fleet-job-runs.md) and [fleet job prompts](fleet-job-prompts.md).
-- [Fleet outcome trends](fleet-metrics.md).
+- [Fleet job prompts](fleet-job-prompts.md).
 - [Worktree disk report](worktree-disk.md) and the [safe fleet worktree GC proposal](worktree-gc-proposal.md).
 - Fleet repo hygiene: `bun scripts/repo-hygiene.ts --md <file>` writes a current, read-only report on demand. No snapshot is committed.
 - [Autonomous fleet recovery](AUTONOMOUS-RECOVERY.md): operator runbook and proposal.

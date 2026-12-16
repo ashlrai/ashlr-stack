@@ -4,7 +4,7 @@ Status: report-only slice implemented as `stack fleet-gc` (`packages/cli/src/lib
 
 ## Current boundaries
 
-Stack's `packages/cli/src/commands/fleet-bets.ts` derives outcomes from fleet events and `scripts/fleet-metrics.ts` counts finish/reap and publish events. As documented in [fleet-metrics.md](fleet-metrics.md), those are event counts, not a complete authoritative inventory or proof of a particular worktree's safety. A finish, reap, publish event, or PR URL alone is insufficient.
+Stack's `packages/cli/src/commands/fleet-bets.ts` derives outcomes from fleet events and `scripts/fleet-metrics.ts` counts finish/reap and publish events. As documented in [fleet commands](fleet-commands.md#outcome-trends-report), those are event counts, not a complete authoritative inventory or proof of a particular worktree's safety. A finish, reap, publish event, or PR URL alone is insufficient.
 
 The local Phantom checkout has a separate reaper in `src/core/inbox/temp-worktree-reaper.ts` for named throwaway worktrees under `~/.ashlr/tmp`, using owner PID/start identity and repo leases; it can force-remove its scoped scratch worktrees. Its markerless age fallback and force removal must not be generalized to job worktrees. The historical `workplans/2026-09-02-unified-agent-operating-system/reclaim_hub_worktrees.mjs` is a mutating, separately scoped recovery script; it is not a safe collector for this pool. The dispatcher's creation, keep, publish and reap implementation and authoritative job-to-path/marker contract were not established in this Stack checkout. Before implementation, locate and audit the deployed dispatcher and its locks and marker producers; do not infer their behavior from filenames or logs.
 
