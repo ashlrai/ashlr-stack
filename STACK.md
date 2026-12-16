@@ -92,7 +92,7 @@ Things that trip agents up:
 - **Bun + TypeScript**. Never add Node-only scripts that Bun can't run.
 - **Persist selected secrets through Phantom.** Stack handles credentials in memory during setup and reads existing env files during import. Vault reads/writes go through `packages/core/src/phantom.ts`; do not write credential values to project files, logs or agent output. MCP text and freeform configuration are not a general redaction boundary.
 - **Config is split** - `.stack.toml` is committed shape, `.stack.local.toml` is gitignored instance data. The merge logic is in `packages/core/src/config.ts`.
-- **Providers share helpers** - use `packages/core/src/providers/_helpers.ts` (`readLine`, `tryRevealSecret`, `bearerJsonHeaders`). Do not copy-paste.
+- **Providers share helpers** - use `packages/core/src/providers/_helpers.ts` (`readLine`, `tryRevealSecret`). Do not copy-paste.
 - **Use the `makeApiKeyProvider` factory** when adding a paste-and-verify provider (see `openai.ts` for the pattern). Hand-roll only when you need true OAuth or full lifecycle.
 - **Tests use the fake-phantom harness** at `packages/core/src/__tests__/_harness.ts`. Also set `STACK_REGISTRY_DIR` to an isolated tmp dir.
 
