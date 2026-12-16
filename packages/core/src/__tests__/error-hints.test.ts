@@ -23,6 +23,19 @@ describe("actionable StackError messages", () => {
     ["GITHUB_DEVICE_TIMEOUT", "`stack login github`"],
     ["GITHUB_DEVICE_FAILED", "`stack login github`"],
     ["GITHUB_DEVICE_START_FAILED", "`stack login github`"],
+    ["VERCEL_PROJECT_NOT_FOUND", "drop --use"],
+    ["NEON_CREATE_FAILED", "`stack add neon`"],
+    ["SUPABASE_CREATE_FAILED", "`stack add supabase`"],
+    ["TURSO_DELETE_FAILED", "turso dashboard"],
+    ["VERCEL_DELETE_UNCONFIRMED", "vercel dashboard"],
+    ["SUPABASE_KEYS_FAILED", "`stack login supabase`"],
+    ["SENTRY_API_ERROR", "`stack login sentry`"],
+    ["AWS_AUTH_MALFORMED", "accessKeyId:secretAccessKey"],
+    ["SENTRY_BAD_RESOURCE_ID", "--use my-org/my-project"],
+    ["OAUTH_SERVER_ERROR", "callback port"],
+    ["RECIPE_NOT_FOUND", ".stack/recipes"],
+    ["INVALID_RECIPE", "TOML"],
+    ["UNKNOWN_PROVIDER_IN_RECIPE", "`stack providers`"],
   ];
   for (const [code, needle] of cases) {
     test(`${code} says what to run`, () => {
