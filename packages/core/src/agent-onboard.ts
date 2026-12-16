@@ -10,6 +10,7 @@ import {
   parseJsonText,
   readJsonFile,
 } from "./json-file.ts";
+import { StackError } from "./errors.ts";
 import { sameJson } from "./same-json.ts";
 
 /**
@@ -304,7 +305,17 @@ export async function undoOnboarding(opts: { home?: string } = {}): Promise<Undo
     throw new Error(
       "No onboarding manifest found; nothing to undo. Run `stack onboard --apply` first if you expected changes to revert.",
     );
-  const manifest = await readJsonFile<OnboardManifest>(mPath);
+  let manifest: OnboardManifest;
+  try {
+    manifest = await readJsonFile<OnboardManifest>(mPath);
+    if (!Array.isArray(manifest?.entries)) throw new Error("missing entries list");
+  } catch (err) {
+    throw new StackError(
+      "ONBOARD_MANIFEST_INVALID",
+      `Cannot undo: ${mPath} is not a valid onboarding manifest (${(err as Error).message}).`,
+      { cause: err },
+    );
+  }
   const restored: ManifestEntry[] = [];
   const refused: UndoResult["refused"] = [];
   for (const entry of manifest.entries) {

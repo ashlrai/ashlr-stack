@@ -49,8 +49,12 @@ export function fixHintFor(code: string): string | undefined {
       return "Fix the syntax at that line (it is plain TOML), then retry.";
     case "NETWORK_UNREACHABLE":
       return "Check your internet connection, proxy or VPN, then retry. Add --debug for the underlying error.";
+    case "ONBOARD_MANIFEST_INVALID":
+      return "Delete ~/.ashlr-stack/onboard-manifest.json (or fix its JSON), then run `stack onboard --apply` again.";
     case "SERVICE_ALREADY_ADDED":
       return "Run `stack list` to see it, or `stack remove <provider>` first to add it again.";
+    case "ADD_SERVICE_ROLLED_BACK":
+      return "Nothing was left behind. Fix the error above, then run `stack add <provider>` again.";
     case "ADD_SERVICE_PARTIAL_FAILURE":
       return "Look for a leftover resource in the provider dashboard and delete it, then run `stack add <provider>` again.";
     case "INVALID_RECIPE_ID":

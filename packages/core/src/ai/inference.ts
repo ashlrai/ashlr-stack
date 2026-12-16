@@ -238,7 +238,7 @@ export class LocalSLMBackend implements InferenceBackend {
     }
 
     throw new NoInferenceBackendError(
-      `No local inference endpoint reachable${lastError ? ` (last error: ${lastError.message})` : ""}`,
+      `No local inference endpoint reachable${lastError ? ` (last error: ${lastError.message})` : ""}. Start a local OpenAI-compatible server (for example Ollama on 127.0.0.1:11434), or skip the AI step and use \`stack providers\` to pick services by hand.`,
       attempted,
     );
   }
@@ -399,13 +399,13 @@ function buildUserPrompt(req: InferenceRequest): string {
 export function parseRecipeDraft(raw: string): RecipeDraft {
   const candidate = extractJsonObject(raw);
   if (!candidate) {
-    throw new Error("Inference response did not contain a JSON object");
+    throw new Error("The local model replied without a JSON object. Retry, or try a larger model.");
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(candidate);
   } catch (err) {
-    throw new Error(`Inference response was not valid JSON: ${(err as Error).message}`);
+    throw new Error(`The local model returned malformed JSON (${(err as Error).message}). Retry, or try a larger model.`);
   }
   if (!parsed || typeof parsed !== "object") {
     throw new Error("Inference response JSON was not an object");

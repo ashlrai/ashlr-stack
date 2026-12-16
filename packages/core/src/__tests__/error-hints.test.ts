@@ -102,3 +102,29 @@ describe("plain-Error messages name the fix", () => {
     await expect(undoOnboarding({ home })).rejects.toThrow("`stack onboard --apply`");
   });
 });
+
+describe("errmsg round 2", () => {
+  test("a rolled-back add says nothing was left and how to retry", () => {
+    const e = new StackError("ADD_SERVICE_ROLLED_BACK", "Rolled back Neon.");
+    expect(e.message).toContain("Nothing was left behind");
+    expect(e.message).toContain("`stack add <provider>`");
+  });
+  test("a corrupt onboarding manifest is a StackError naming the file", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { undoOnboarding, manifestPath } = await import("../agent-onboard.ts");
+    const home = mkdtempSync(join(tmpdir(), "stack-undo-"));
+    mkdirSync(join(home, ".ashlr-stack"), { recursive: true });
+    writeFileSync(manifestPath(home), "{not json");
+    const err = await undoOnboarding({ home }).catch((e) => e);
+    expect(err).toBeInstanceOf(StackError);
+    expect(err.code).toBe("ONBOARD_MANIFEST_INVALID");
+    expect(err.message).toContain("onboard-manifest.json");
+    expect(err.message).toContain("stack onboard --apply");
+  });
+  test("malformed model output tells the user what to try", async () => {
+    const { parseRecipeDraft } = await import("../ai/inference.ts");
+    expect(() => parseRecipeDraft("hello")).toThrow(/larger model/);
+  });
+});
