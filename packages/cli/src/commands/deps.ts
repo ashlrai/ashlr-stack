@@ -96,50 +96,29 @@ export const depsCommand = defineCommand({
 
     intro("stack deps");
     const config = await readConfig();
-    const services = Object.entries(config.services);
-    if (services.length === 0) {
+    const report = await buildDepsReport(config);
+    if (report.totals.services === 0) {
       outro(colors.dim("No services yet."));
       return;
     }
 
-    // Group by category.
-    const byCategory: Record<
-      string,
-      Array<{ name: string; displayName: string; secrets: string[]; mcp?: string }>
-    > = {};
-    for (const [name, entry] of services) {
-      try {
-        const p = await getProvider(entry.provider);
-        if (!byCategory[p.category]) byCategory[p.category] = [];
-        byCategory[p.category].push({
-          name,
-          displayName: p.displayName,
-          secrets: entry.secrets,
-          mcp: entry.mcp,
-        });
-      } catch {
-        /* skip */
-      }
-    }
-
     console.log();
     console.log(`  ${colors.bold(config.stack.project_id)}`);
-    if (config.stack.template) {
-      console.log(`  ${colors.dim("template:")} ${config.stack.template}`);
+    if (report.template) {
+      console.log(`  ${colors.dim("template:")} ${report.template}`);
     }
     console.log();
 
-    const categories = Object.keys(byCategory).sort();
+    const { categories } = report;
     for (let i = 0; i < categories.length; i += 1) {
-      const cat = categories[i];
+      const { category, services } = categories[i];
       const isLast = i === categories.length - 1;
       const branch = isLast ? "└──" : "├──";
       const cont = isLast ? "   " : "│  ";
-      console.log(`  ${branch} ${colors.bold(cat)}`);
-      const items = byCategory[cat];
-      for (let j = 0; j < items.length; j += 1) {
-        const item = items[j];
-        const subLast = j === items.length - 1;
+      console.log(`  ${branch} ${colors.bold(category)}`);
+      for (let j = 0; j < services.length; j += 1) {
+        const item = services[j];
+        const subLast = j === services.length - 1;
         const subBranch = subLast ? "└──" : "├──";
         const subCont = subLast ? "   " : "│  ";
         const mcpTag = item.mcp ? colors.cyan(` mcp:${item.mcp}`) : "";
@@ -150,13 +129,20 @@ export const depsCommand = defineCommand({
       }
       if (!isLast) console.log("  │");
     }
-    console.log();
+    if (categories.length > 0) console.log();
 
-    const totalSecrets = services.reduce((acc, [, e]) => acc + e.secrets.length, 0);
-    const totalMcps = services.filter(([, e]) => e.mcp).length;
+    // The footer counts every service, so say which ones the graph leaves out.
+    for (const name of report.unresolved) {
+      console.log(
+        `  ${colors.yellow("!")} ${name}: unknown provider "${config.services[name].provider}", not in the graph. Run \`stack providers\` for the supported names.`,
+      );
+    }
+    if (report.unresolved.length > 0) console.log();
+
+    const { totals } = report;
     outro(
       colors.dim(
-        `${services.length} services · ${totalSecrets} secrets · ${totalMcps} MCP server(s)`,
+        `${totals.services} services · ${totals.secrets} secrets · ${totals.mcp} MCP server(s)`,
       ),
     );
   },

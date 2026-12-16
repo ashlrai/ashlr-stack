@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { resolve } from "node:path";
 import { hasConfig, scanSource } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { colors, intro, outro, outroError } from "../ui.ts";
@@ -102,9 +102,11 @@ export const cloneCommand = defineCommand({
 });
 
 function inferDirFromUrl(url: string): string {
-  // Handle https://github.com/org/repo(.git), git@github.com:org/repo.git, etc.
-  const trimmed = url.replace(/\.git$/i, "").replace(/\/$/, "");
-  return basename(trimmed);
+  // The directory git itself would pick: the last path segment without
+  // trailing slashes or `.git`. Splitting on `:` too covers scp-style
+  // `git@host:repo.git`, which has no slash before the repo name.
+  const trimmed = url.replace(/\/+$/, "").replace(/\.git$/i, "");
+  return trimmed.split(/[/:]/).pop() ?? "";
 }
 
 /**
