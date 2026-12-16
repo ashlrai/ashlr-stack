@@ -174,7 +174,6 @@ export const swapCommand = defineCommand({
 
     // ── 8. Provision `to` ─────────────────────────────────────────────────
     const spinner = prompts.spinner();
-    let toProvisioned = false;
 
     try {
       spinner.start(`Provisioning ${to}…`);
@@ -183,7 +182,6 @@ export const swapCommand = defineCommand({
         interactive: process.stdout.isTTY === true,
         ...spinnerBridge(spinner, `Provisioning ${to}…`),
       });
-      toProvisioned = true;
       spinner.stop(`${colors.green("●")} ${to} provisioned.`);
     } catch (err) {
       spinner.stop(colors.red("Provisioning failed."));

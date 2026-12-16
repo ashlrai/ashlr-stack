@@ -22,8 +22,6 @@
  * release-verifier need explicit declaration).
  */
 
-import { nonNegInt } from "./non-neg-int.ts";
-
 export const FLEET_ROLES = ["planner", "implementer", "reviewer", "release-verifier"] as const;
 export type FleetRole = (typeof FLEET_ROLES)[number];
 

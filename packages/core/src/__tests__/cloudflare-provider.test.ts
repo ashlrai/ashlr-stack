@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ProviderContext } from "../providers/_base.ts";
 import cloudflare from "../providers/cloudflare.ts";
-import { type Harness, readVault, setupFakePhantom } from "./_harness.ts";
+import { type Harness, setupFakePhantom } from "./_harness.ts";
 
 describe("cloudflare provider (mocked fetch)", () => {
   let h: Harness;

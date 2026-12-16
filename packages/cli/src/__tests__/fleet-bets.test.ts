@@ -118,7 +118,7 @@ test("joins leader bets to queue and outcomes; a vanished bet and an empty job",
   }));
 
 test("leader status fallback, missing files and symlink refusal keep the scorecard honest", () =>
-  fixture(async (queue) => {
+  fixture(async () => {
     expect(leaderBets("- READY RQ-ONLY (src=leader): x", "leader").get("RQ-ONLY")).toMatchObject({
       status: "READY",
       pool: null,
