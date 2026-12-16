@@ -25,6 +25,8 @@
 </aside>
 
 <script>
+  import { ensureHeadingId } from "~/lib/heading-ids";
+
   /**
    * Build the TOC from the rendered DOM, then observe the headings to
    * highlight the one nearest the top of the viewport.
@@ -33,14 +35,6 @@
     id: string;
     text: string;
     level: 2 | 3;
-  }
-
-  function slugify(input: string): string {
-    return input
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 80);
   }
 
   function buildToc() {
@@ -55,18 +49,7 @@
     const seen = new Set<string>();
 
     for (const h of headings) {
-      if (!h.id) {
-        let base = slugify(h.textContent ?? "");
-        if (!base) continue;
-        let id = base;
-        let i = 2;
-        while (seen.has(id) || document.getElementById(id)) {
-          id = `${base}-${i}`;
-          i += 1;
-        }
-        h.id = id;
-      }
-      seen.add(h.id);
+      if (!ensureHeadingId(h, seen)) continue;
       entries.push({
         id: h.id,
         text: (h.textContent ?? "").trim(),

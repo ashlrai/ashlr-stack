@@ -18,6 +18,7 @@ import {
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+import { windowsGitBash } from "../../core/src/phantom-process.ts";
 import { planToolCall } from "./cwd.ts";
 import { runCatalogTool } from "./local-tools.ts";
 import { compactJsonOutput } from "./output.ts";
@@ -25,15 +26,6 @@ import { planStackLaunch, readServerVersion, resolveStackCommand } from "./stack
 import { TOOLS } from "./tools.ts";
 
 const STACK = resolveStackCommand();
-
-function windowsGitBash(): string | undefined {
-  if (process.platform !== "win32") return undefined;
-  const fromEnv = process.env.ProgramFiles
-    ? join(process.env.ProgramFiles, "Git", "bin", "bash.exe")
-    : "";
-  const candidates = [fromEnv, "C:\\Program Files\\Git\\bin\\bash.exe"].filter(Boolean);
-  return candidates.find((path) => existsSync(path));
-}
 
 function runStack(
   args: string[],

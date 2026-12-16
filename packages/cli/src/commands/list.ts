@@ -1,6 +1,7 @@
 import { type StackConfig, readConfig } from "@ashlr/stack-core/config";
 import { defineCommand } from "citty";
 import { exitWithJsonError } from "../lib/json-error.ts";
+import { type ServiceReportEntry, serviceReportEntries } from "../lib/service-report.ts";
 import { colors } from "../ui.ts";
 
 /**
@@ -11,14 +12,7 @@ interface ListReport {
   schema: "ashlr.stack.list/v1";
   project_id: string | null;
   template: string | null;
-  services: Array<{
-    name: string;
-    provider: string;
-    resource_id: string | null;
-    region: string | null;
-    secrets: string[];
-    mcp: string | null;
-  }>;
+  services: ServiceReportEntry[];
 }
 
 function buildListReport(config: StackConfig): ListReport {
@@ -26,14 +20,7 @@ function buildListReport(config: StackConfig): ListReport {
     schema: "ashlr.stack.list/v1",
     project_id: config.stack.project_id ?? null,
     template: config.stack.template ?? null,
-    services: Object.entries(config.services).map(([name, entry]) => ({
-      name,
-      provider: entry.provider,
-      resource_id: entry.resource_id ?? null,
-      region: entry.region ?? null,
-      secrets: [...(entry.secrets ?? [])],
-      mcp: entry.mcp ?? null,
-    })),
+    services: serviceReportEntries(config),
   };
 }
 

@@ -66,12 +66,27 @@ const ENV_KEYS = [
   "PHANTOM_VAULT_PASSPHRASE",
 ] as const;
 
-export function phantomEnv(source: NodeJS.ProcessEnv): Record<string, string> {
+/**
+ * Copy `keys` that are set in `source` into a fresh env — the allowlist filter
+ * every child-process launch here shares. `omitEmpty` also drops empty-string
+ * values for callers that treat a present-but-empty var as unset.
+ */
+export function pickEnv(
+  source: NodeJS.ProcessEnv,
+  keys: readonly string[],
+  opts: { omitEmpty?: boolean } = {},
+): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const key of ENV_KEYS) {
+  for (const key of keys) {
     const value = source[key];
-    if (value !== undefined) env[key] = value;
+    if (value === undefined || (opts.omitEmpty && value === "")) continue;
+    env[key] = value;
   }
+  return env;
+}
+
+export function phantomEnv(source: NodeJS.ProcessEnv): Record<string, string> {
+  const env = pickEnv(source, ENV_KEYS);
   if (process.platform === "win32") {
     // Windows environment names are case insensitive. Emit one canonical key.
     for (const key of ENV_KEYS) {
@@ -158,7 +173,11 @@ function existingPhantom(candidate: string, platform: NodeJS.Platform): string |
   }
 }
 
-function windowsGitBash(): string | undefined {
+/**
+ * Git bash for running extensionless scripts on Windows. The MCP server calls
+ * this too (its local copy drifted); keep the full Program Files search here.
+ */
+export function windowsGitBash(): string | undefined {
   const roots = [
     process.env.ProgramFiles,
     process.env["ProgramFiles(x86)"],
