@@ -140,7 +140,9 @@ export const projectsCommand = defineCommand({
         const project = await findProjectByName(String(args.name));
         if (!project) {
           process.exitCode = EXIT_CODES.ERROR;
-          console.error(`No registered project named "${args.name}".`);
+          console.error(
+            `No registered project named "${args.name}". Run \`stack projects list\` for names and paths.`,
+          );
           return;
         }
         console.log(project.path);

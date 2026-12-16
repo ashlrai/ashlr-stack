@@ -158,14 +158,18 @@ runCli(main, normalizeKebabFlags(process.argv.slice(2))).finally(() => {
   // Telemetry is opt-in and best-effort; keep its module (readline, crypto,
   // config I/O) out of the startup path — it is only needed here at teardown.
   if (process.env.STACK_TELEMETRY !== "0") {
-    void import("@ashlr/stack-core/telemetry").then((m) =>
-      m.emit({
-        type: "command",
-        command: process.argv[2] ?? "unknown",
-        exitCode: typeof process.exitCode === "number" ? process.exitCode : EXIT_CODES.OK,
-        durationMs: Date.now() - _startMs,
-        stackVersion: VERSION,
-      }),
-    );
+    void import("@ashlr/stack-core/telemetry")
+      .then((m) =>
+        m.emit({
+          type: "command",
+          command: process.argv[2] ?? "unknown",
+          exitCode: typeof process.exitCode === "number" ? process.exitCode : EXIT_CODES.OK,
+          durationMs: Date.now() - _startMs,
+          stackVersion: VERSION,
+        }),
+      )
+      // Telemetry is best-effort: a failed import or emit must not turn the
+      // teardown into an unhandled rejection (a stack trace) on stderr.
+      .catch(() => {});
   }
 });

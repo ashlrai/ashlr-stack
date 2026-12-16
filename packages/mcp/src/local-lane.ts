@@ -209,4 +209,18 @@ async function main(argv: string[]): Promise<number> {
   return 2;
 }
 
-if (import.meta.main) process.exit(await main(process.argv.slice(2)));
+if (import.meta.main) {
+  // A failure here (e.g. serve on a busy port, an unreachable upstream) must
+  // print one line — top-level await turns a rejection into a stack trace.
+  process.exit(
+    await main(process.argv.slice(2)).catch((err: unknown) => {
+      const code = (err as NodeJS.ErrnoException | undefined)?.code;
+      console.error(
+        code === "EADDRINUSE"
+          ? "That port is already in use. Pass --port <n> for a different one."
+          : `local-lane: ${(err as Error).message}`,
+      );
+      return 1;
+    }),
+  );
+}
