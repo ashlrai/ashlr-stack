@@ -285,7 +285,7 @@ describe("github", () => {
     );
     await expect(github.login(ctx())).rejects.toMatchObject({
       code: "GITHUB_DEVICE_FAILED",
-      message: expect.stringContaining("access_denied"),
+      message: expect.stringContaining("denied in the browser"),
     });
 
     mockFetch(() => new Response("nope", { status: 404 }));
