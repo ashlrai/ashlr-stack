@@ -88,7 +88,8 @@ export function buildOgMeta(input: OgMetaInput = {}): OgMetaTag[] {
   ];
 }
 
-function absolute(pathOrUrl: string): string {
+/** Resolve a site path (or pass through an absolute http(s) URL) against SITE_URL. */
+export function absolute(pathOrUrl: string): string {
   if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
   if (pathOrUrl.startsWith("/")) return SITE_URL + pathOrUrl;
   return `${SITE_URL}/${pathOrUrl}`;

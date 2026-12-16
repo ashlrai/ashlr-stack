@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { McpServerEntry } from "./providers/_base.ts";
+import { sameJson } from "./same-json.ts";
 
 const MCP_FILENAME = ".mcp.json";
 
@@ -128,20 +129,4 @@ function toClientShape(entry: McpServerEntry, client: MirrorClient): Record<stri
 /** Rebuild an entry from its `.mcp.json` shape (the inverse of toJsonShape). */
 function asEntry(name: string, json: Record<string, unknown>): McpServerEntry {
   return { ...json, name } as McpServerEntry;
-}
-
-function sameJson(a: unknown, b: unknown): boolean {
-  return JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
-}
-
-function sortKeys(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(sortKeys);
-  if (v && typeof v === "object") {
-    return Object.fromEntries(
-      Object.entries(v as Record<string, unknown>)
-        .sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))
-        .map(([k, val]) => [k, sortKeys(val)]),
-    );
-  }
-  return v;
 }

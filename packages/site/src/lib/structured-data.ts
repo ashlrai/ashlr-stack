@@ -11,7 +11,7 @@
 
 import { QUESTIONS } from "~/components/FAQ";
 import cliPackage from "../../../cli/package.json";
-import { SITE_NAME, SITE_URL } from "./og";
+import { SITE_NAME, SITE_URL, absolute } from "./og";
 import { PROVIDERS_REF } from "./providers-ref";
 import { PUBLISHED_VERSION } from "./site-facts.generated";
 
@@ -119,12 +119,6 @@ export function breadcrumbSchema(items: BreadcrumbItem[]): Record<string, unknow
       item: absolute(item.url),
     })),
   };
-}
-
-function absolute(pathOrUrl: string): string {
-  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
-  if (pathOrUrl.startsWith("/")) return SITE_URL + pathOrUrl;
-  return `${SITE_URL}/${pathOrUrl}`;
 }
 
 /**

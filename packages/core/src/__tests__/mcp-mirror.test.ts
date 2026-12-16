@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mergeMcpEntry, removeMcpEntry } from "../mcp-writer.ts";
+import { sameJson } from "../same-json.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "stack-mirror-"));
 const readJson = (p: string) => JSON.parse(readFileSync(p, "utf-8"));
@@ -112,5 +113,18 @@ describe("mcp-writer client mirroring", () => {
     expect(readJson(join(cwd, ".cursor", "mcp.json")).mcpServers.s.args).toEqual(["v2"]);
     await removeMcpEntry("s", cwd);
     expect(readJson(join(cwd, ".cursor", "mcp.json")).mcpServers.s).toBeUndefined();
+  });
+});
+
+describe("sameJson", () => {
+  test("ignores object key order at every depth", () => {
+    expect(
+      sameJson({ a: 1, b: { c: [1, { d: 2, e: 3 }] } }, { b: { c: [1, { e: 3, d: 2 }] }, a: 1 }),
+    ).toBe(true);
+  });
+  test("keeps array order and values significant", () => {
+    expect(sameJson({ args: ["a", "b"] }, { args: ["b", "a"] })).toBe(false);
+    expect(sameJson({ a: 1 }, { a: "1" })).toBe(false);
+    expect(sameJson({ a: 1 }, { a: 1, b: 2 })).toBe(false);
   });
 });

@@ -1,25 +1,16 @@
 /**
  * upgrade command tests
  *
- * Exercises version comparison and command behavior with a mocked registry.
+ * Exercises command behavior with a mocked registry. Version comparison
+ * (`isNewer`) is shared with the update check and tested there.
  */
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { isNewer, runUpgrade } from "../commands/upgrade.ts";
+import { runUpgrade } from "../commands/upgrade.ts";
 
 afterEach(() => {
   mock.restore();
-});
-
-describe("isNewer (upgrade registry comparison)", () => {
-  test("remote patch bump → true", () => expect(isNewer("0.2.1", "0.2.0")).toBe(true));
-  test("remote minor bump → true", () => expect(isNewer("0.3.0", "0.2.0")).toBe(true));
-  test("remote major bump → true", () => expect(isNewer("1.0.0", "0.2.0")).toBe(true));
-  test("same version → false", () => expect(isNewer("0.2.0", "0.2.0")).toBe(false));
-  test("local ahead of remote → false", () => expect(isNewer("0.1.9", "0.2.0")).toBe(false));
-  test("multi-digit segments compared numerically", () =>
-    expect(isNewer("0.10.0", "0.9.0")).toBe(true));
 });
 
 describe("upgrade command execution", () => {
