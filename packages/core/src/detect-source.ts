@@ -1,5 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { SourceDirectoryNotFoundError } from "./errors.ts";
 
@@ -190,12 +189,21 @@ export async function scanSource(
     existing.confidence = rankUp(existing.confidence, confidence);
   };
 
-  await scanPackageJson(cwd, add);
-  await scanPython(cwd, add);
-  await scanGoMod(cwd, add);
-  await scanCargoToml(cwd, add);
-  await scanConfigFiles(cwd, add);
-  await scanEnvExample(cwd, add);
+  // The scanners are independent — run their file I/O concurrently instead of
+  // awaiting ~30 serial stats/reads. Each records into its own list and the
+  // lists are merged in the fixed scanner order, so per-provider `signals`
+  // stay in the exact order the serial scan produced.
+  const collected = await Promise.all(
+    [scanPackageJson, scanPython, scanGoMod, scanCargoToml, scanConfigFiles, scanEnvExample].map(
+      (scan) => {
+        const entries: [string, string, DetectionConfidence][] = [];
+        return scan(cwd, (p, s, c) => entries.push([p, s, c])).then(() => entries);
+      },
+    ),
+  );
+  for (const entries of collected) {
+    for (const [provider, signal, confidence] of entries) add(provider, signal, confidence);
+  }
 
   return Array.from(hits.values()).sort((a, b) => {
     const order: Record<DetectionConfidence, number> = { high: 0, medium: 1, low: 2 };
@@ -208,12 +216,22 @@ function rankUp(a: DetectionConfidence, b: DetectionConfidence): DetectionConfid
   return order[Math.max(order.indexOf(a), order.indexOf(b))];
 }
 
+/** File contents, or null when the path is absent — one syscall, no existsSync+readFile pair. */
+async function readIfPresent(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, "utf-8");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR" || code === "EISDIR") return null;
+    throw error;
+  }
+}
+
 async function scanPackageJson(
   cwd: string,
   add: (p: string, s: string, c: DetectionConfidence) => void,
 ): Promise<void> {
   const pkgPath = join(cwd, "package.json");
-  if (!existsSync(pkgPath)) return;
   try {
     const pkg = JSON.parse(await readFile(pkgPath, "utf-8")) as {
       dependencies?: Record<string, string>;
@@ -237,9 +255,13 @@ async function scanPython(
   add: (p: string, s: string, c: DetectionConfidence) => void,
 ): Promise<void> {
   const reqPath = join(cwd, "requirements.txt");
-  if (existsSync(reqPath)) {
-    const text = await readFile(reqPath, "utf-8");
-    for (const line of text.split(/\r?\n/)) {
+  const pyprojPath = join(cwd, "pyproject.toml");
+  const [reqText, pyprojText] = await Promise.all([
+    readIfPresent(reqPath),
+    readIfPresent(pyprojPath),
+  ]);
+  if (reqText !== null) {
+    for (const line of reqText.split(/\r?\n/)) {
       const pkg = line
         .split(/[=<>!~\[]/)[0]
         .trim()
@@ -250,13 +272,11 @@ async function scanPython(
       }
     }
   }
-  const pyprojPath = join(cwd, "pyproject.toml");
-  if (existsSync(pyprojPath)) {
-    const text = await readFile(pyprojPath, "utf-8");
+  if (pyprojText !== null) {
     // Cheap string matching — the TOML module is fine but overkill here.
     for (const rule of PY_RULES) {
       for (const sample of candidatePyprojectNames(rule)) {
-        if (new RegExp(`["'\\s]${escapeRegExp(sample)}["'\\s=><~]`).test(text)) {
+        if (new RegExp(`["'\\s]${escapeRegExp(sample)}["'\\s=><~]`).test(pyprojText)) {
           add(rule.provider, `pyproject.toml:${sample}`, rule.confidence);
         }
       }
@@ -284,9 +304,8 @@ async function scanGoMod(
   cwd: string,
   add: (p: string, s: string, c: DetectionConfidence) => void,
 ): Promise<void> {
-  const path = join(cwd, "go.mod");
-  if (!existsSync(path)) return;
-  const text = await readFile(path, "utf-8");
+  const text = await readIfPresent(join(cwd, "go.mod"));
+  if (text === null) return;
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed.startsWith("require") && !trimmed.match(/^github\.com/)) continue;
@@ -303,9 +322,8 @@ async function scanCargoToml(
   cwd: string,
   add: (p: string, s: string, c: DetectionConfidence) => void,
 ): Promise<void> {
-  const path = join(cwd, "Cargo.toml");
-  if (!existsSync(path)) return;
-  const text = await readFile(path, "utf-8");
+  const text = await readIfPresent(join(cwd, "Cargo.toml"));
+  if (text === null) return;
   for (const rule of RUST_RULES) {
     for (const sample of ["openai", "async-openai", "sentry", "async-stripe"]) {
       if (!rule.matches(sample)) continue;
@@ -343,17 +361,21 @@ async function scanConfigFiles(
     ["render.yaml", "render", "high"],
     [".github/workflows", "github", "medium"],
   ];
+  // One directory listing answers every top-level marker instead of a stat
+  // per candidate; the two nested markers are statted individually, in place,
+  // so signal order matches the table.
+  const topLevel = new Set(await readdir(cwd).catch(() => [] as string[]));
   for (const [relpath, provider, confidence] of files) {
-    const p = join(cwd, relpath);
-    if (existsSync(p)) add(provider, relpath, confidence);
+    const key = relpath.endsWith("/") ? relpath.slice(0, -1) : relpath;
+    const found = key.includes("/") ? await pathExists(join(cwd, relpath)) : topLevel.has(key);
+    if (found) add(provider, relpath, confidence);
   }
 
   // GitHub Actions: any YAML file is a decent signal.
   const workflows = join(cwd, ".github", "workflows");
-  if (existsSync(workflows)) {
+  if (await pathExists(workflows)) {
     try {
-      const files = readdirSync(workflows);
-      for (const f of files) {
+      for (const f of await readdir(workflows)) {
         if (f.endsWith(".yml") || f.endsWith(".yaml")) {
           add("github", `.github/workflows/${f}`, "high");
         }
@@ -364,18 +386,30 @@ async function scanConfigFiles(
   }
 }
 
+/** existsSync equivalent — true for files and directories. */
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function scanEnvExample(
   cwd: string,
   add: (p: string, s: string, c: DetectionConfidence) => void,
 ): Promise<void> {
-  for (const candidate of [".env.example", ".env.sample", ".env.template"]) {
-    const p = join(cwd, candidate);
-    if (!existsSync(p)) continue;
-    const text = await readFile(p, "utf-8");
-    const { parseEnv, detectProvider } = await import("./detect.ts");
+  const candidates = [".env.example", ".env.sample", ".env.template"];
+  const texts = await Promise.all(candidates.map((name) => readIfPresent(join(cwd, name))));
+  if (texts.every((t) => t === null)) return;
+  const { parseEnv, detectProvider } = await import("./detect.ts");
+  for (let i = 0; i < candidates.length; i++) {
+    const text = texts[i];
+    if (text === null) continue;
     for (const { key } of parseEnv(text)) {
       const provider = detectProvider(key);
-      if (provider) add(provider, `${candidate}:${key}`, "medium");
+      if (provider) add(provider, `${candidates[i]}:${key}`, "medium");
     }
   }
 }

@@ -1,5 +1,4 @@
-import { statSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   addService,
@@ -81,7 +80,7 @@ export const scanCommand = defineCommand({
     let problem: string | undefined;
     if (rawConfidence && !validTiers.includes(rawConfidence)) {
       problem = `Unknown confidence "${args.confidence}". Use one of: ${validTiers.join(", ")}`;
-    } else if (!isDirectory(cwd)) {
+    } else if (!(await isDirectory(cwd))) {
       problem = `Path "${requested}" does not exist or is not a directory.`;
     }
     if (problem) {
@@ -255,9 +254,9 @@ export const scanCommand = defineCommand({
   },
 });
 
-function isDirectory(path: string): boolean {
+async function isDirectory(path: string): Promise<boolean> {
   try {
-    return statSync(path).isDirectory();
+    return (await stat(path)).isDirectory();
   } catch {
     return false;
   }

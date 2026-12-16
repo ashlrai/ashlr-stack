@@ -19,7 +19,6 @@ let cacheFilePath: string;
 let origWrite: typeof process.stderr.write;
 let origWriteDescriptor: PropertyDescriptor | undefined;
 let origIsTTYDescriptor: PropertyDescriptor | undefined;
-let origFetch: typeof global.fetch;
 let origCI: string | undefined;
 let origNoUpdateCheck: string | undefined;
 
@@ -35,7 +34,6 @@ beforeEach(() => {
   Reflect.deleteProperty(process.env, "STACK_NO_UPDATE_CHECK");
   Reflect.deleteProperty(process.env, "CI");
 
-  origFetch = global.fetch;
   origWrite = process.stderr.write.bind(process.stderr);
 });
 
@@ -53,7 +51,6 @@ afterEach(() => {
     process.env.STACK_NO_UPDATE_CHECK = origNoUpdateCheck;
   }
   mock.restore();
-  global.fetch = origFetch;
 });
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -127,13 +124,8 @@ describe("shouldCheck", () => {
 describe("checkForUpdate", () => {
   test("newer version available → banner printed to stderr", async () => {
     forceTTY(true);
-    global.fetch = mock(async () => ({
-      ok: true,
-      json: async () => ({ version: "0.2.0" }),
-    })) as unknown as typeof fetch;
-
     const getOutput = captureStderr();
-    await checkForUpdate("0.1.0", cacheFilePath);
+    await checkForUpdate("0.1.0", cacheFilePath, async () => "0.2.0");
 
     const out = getOutput();
     expect(out).toContain("0.1.0 → 0.2.0");
@@ -142,13 +134,8 @@ describe("checkForUpdate", () => {
 
   test("same version → no banner", async () => {
     forceTTY(true);
-    global.fetch = mock(async () => ({
-      ok: true,
-      json: async () => ({ version: "0.1.0" }),
-    })) as unknown as typeof fetch;
-
     const getOutput = captureStderr();
-    await checkForUpdate("0.1.0", cacheFilePath);
+    await checkForUpdate("0.1.0", cacheFilePath, async () => "0.1.0");
 
     expect(getOutput()).not.toContain("available");
   });
@@ -157,14 +144,10 @@ describe("checkForUpdate", () => {
     forceTTY(true);
     writeFreshCache("0.2.0");
 
-    const fetchMock = mock(async () => ({
-      ok: true,
-      json: async () => ({ version: "0.2.0" }),
-    }));
-    global.fetch = fetchMock as unknown as typeof fetch;
+    const fetchMock = mock(async () => "0.2.0");
 
     const getOutput = captureStderr();
-    await checkForUpdate("0.1.0", cacheFilePath);
+    await checkForUpdate("0.1.0", cacheFilePath, fetchMock);
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(getOutput()).toContain("0.1.0 → 0.2.0");
@@ -174,38 +157,30 @@ describe("checkForUpdate", () => {
     forceTTY(true);
     writeStaleCache("0.1.0");
 
-    const fetchMock = mock(async () => ({
-      ok: true,
-      json: async () => ({ version: "0.2.0" }),
-    }));
-    global.fetch = fetchMock as unknown as typeof fetch;
+    const fetchMock = mock(async () => "0.2.0");
 
-    await checkForUpdate("0.1.0", cacheFilePath);
+    await checkForUpdate("0.1.0", cacheFilePath, fetchMock);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   test("fetch throws → no error propagates", async () => {
     forceTTY(true);
-    global.fetch = mock(async () => {
-      throw new Error("network down");
-    }) as unknown as typeof fetch;
-
-    await expect(checkForUpdate("0.1.0", cacheFilePath)).resolves.toBeUndefined();
+    await expect(
+      checkForUpdate("0.1.0", cacheFilePath, async () => {
+        throw new Error("network down");
+      }),
+    ).resolves.toBeUndefined();
   });
 
   test("STACK_NO_UPDATE_CHECK=1 → no-op, fetch never called", async () => {
     forceTTY(true);
     process.env.STACK_NO_UPDATE_CHECK = "1";
 
-    const fetchMock = mock(async () => ({
-      ok: true,
-      json: async () => ({ version: "9.9.9" }),
-    }));
-    global.fetch = fetchMock as unknown as typeof fetch;
+    const fetchMock = mock(async () => "9.9.9");
 
     const getOutput = captureStderr();
-    await checkForUpdate("0.1.0", cacheFilePath);
+    await checkForUpdate("0.1.0", cacheFilePath, fetchMock);
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(getOutput()).not.toContain("available");

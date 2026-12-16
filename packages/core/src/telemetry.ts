@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import * as readline from "node:readline";
 
 /**
  * Opt-in anonymous telemetry for Stack CLI.
@@ -148,6 +147,8 @@ export async function promptFirstRun(): Promise<boolean> {
     return false;
   }
 
+  // Lazy: only the interactive prompt needs readline — keep it out of cold start.
+  const readline = await import("node:readline");
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,

@@ -60,22 +60,47 @@ async function writeCache(file: string, entry: CacheEntry): Promise<void> {
 }
 
 async function fetchLatestVersion(): Promise<string | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const res = await fetch(REGISTRY_URL, { signal: controller.signal });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { version?: string };
-    return typeof json.version === "string" ? json.version : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  // Lazy: node:https pulls in the whole TLS stack — not worth ~3ms of every
+  // cold start for a request that fires at most once a day (stale cache, TTY).
+  const { get } = await import("node:https");
+  return new Promise((resolve) => {
+    const req = get(REGISTRY_URL, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        resolve(null);
+        return;
+      }
+      res.setEncoding("utf8");
+      let body = "";
+      res.on("data", (chunk: string) => {
+        body += chunk;
+      });
+      res.on("end", () => {
+        try {
+          const json = JSON.parse(body) as { version?: string };
+          resolve(typeof json.version === "string" ? json.version : null);
+        } catch {
+          resolve(null);
+        }
+      });
+    });
+    // The check runs in the background of a real command; a finished command
+    // must not wait on it. An unref'd socket (and its timeout) no longer holds
+    // the event loop, so the process can exit mid-request — the stale cache
+    // entry is simply retried on a later run.
+    req.on("socket", (socket) => socket.unref());
+    req.socket?.unref();
+    req.setTimeout(FETCH_TIMEOUT_MS, () => req.destroy(new Error("timeout")));
+    req.on("error", () => resolve(null));
+  });
 }
 
-/** Public API. Pass `_cacheFile` only in tests to override the default path. */
-export async function checkForUpdate(currentVersion: string, _cacheFile?: string): Promise<void> {
+/** Public API. Pass `_cacheFile`/`_fetchLatest` only in tests. */
+export async function checkForUpdate(
+  currentVersion: string,
+  _cacheFile?: string,
+  _fetchLatest: () => Promise<string | null> = fetchLatestVersion,
+): Promise<void> {
   if (!shouldCheck()) return;
 
   const file = _cacheFile ?? join(homedir(), ".ashlr", "stack", "update-check.json");
@@ -89,9 +114,19 @@ export async function checkForUpdate(currentVersion: string, _cacheFile?: string
     if (cache && now - new Date(cache.lastChecked).getTime() < CACHE_TTL_MS) {
       latest = cache.latest;
     } else {
-      latest = await fetchLatestVersion();
+      // The fetch below can be abandoned mid-flight (its socket is unref'd, so
+      // a finished command exits anyway). Bound refresh attempts to once per
+      // TTL regardless — keep the old `latest` so a known-newer notice survives.
+      const bumped = writeCache(file, {
+        lastChecked: new Date().toISOString(),
+        latest: cache?.latest ?? "",
+      });
+      latest = await _fetchLatest();
       if (latest !== null) {
-        await writeCache(file, { lastChecked: new Date().toISOString(), latest });
+        const resolved = latest;
+        await bumped.then(() =>
+          writeCache(file, { lastChecked: new Date().toISOString(), latest: resolved }),
+        );
       }
     }
 
