@@ -107,7 +107,9 @@ export async function runAdd(args: AddArgs): Promise<void> {
 
   const existingResourceId = args.use === undefined ? undefined : String(args.use);
   if (existingResourceId !== undefined && !existingResourceId.trim()) {
-    throw new Error("Pass a resource ID with --use to attach an existing resource.");
+    throw new Error(
+      `Pass a resource ID with --use to attach an existing resource, for example \`stack add ${service} --use <resource-id>\`. Drop --use to create a new one.`,
+    );
   }
   if (!args.dryRun) {
     await requirePhantom();

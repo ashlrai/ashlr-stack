@@ -1,0 +1,223 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { takeDebugFlag } from "../lib/run-cli.ts";
+import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
+
+/**
+ * The errors users hit most must say what happened and the exact command that
+ * fixes it, on one screen and without a stack trace. Each case runs the real
+ * CLI in a throwaway project.
+ */
+
+const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+
+const created: string[] = [];
+afterEach(() => {
+  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
+});
+
+function tmp(): string {
+  const dir = mkdtempSync(join(tmpdir(), "stack-errmsg-"));
+  created.push(dir);
+  return dir;
+}
+
+const STACK_TOML = (services = "") =>
+  `[stack]\nversion = "1"\nproject_id = "stk_test01"\n${services}\n[[environments]]\nname = "dev"\ndefault = true\n`;
+
+function project(services = ""): string {
+  const dir = tmp();
+  writeFileSync(join(dir, ".stack.toml"), STACK_TOML(services));
+  return dir;
+}
+
+function stack(args: string[], cwd: string, env: Record<string, string> = {}) {
+  const r = spawnSync(process.execPath, [CLI_ENTRY, ...args], {
+    cwd,
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH ?? "",
+      HOME: cwd,
+      NO_COLOR: "1",
+      CI: "1",
+      STACK_NO_UPDATE_CHECK: "1",
+      STACK_TELEMETRY: "0",
+      ...env,
+    },
+    timeout: 20_000,
+  });
+  const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+  // No stack frames by default on any of these paths.
+  expect(out).not.toMatch(/^\s+at .+:\d+:\d+\)?$/m);
+  return { code: r.status, out };
+}
+
+/** A bin dir whose `phantom` answers --version and lists an empty vault. */
+function phantomBin(): string {
+  const bin = join(tmp(), "bin");
+  mkdirSync(bin);
+  writePhantomShim(
+    bin,
+    `#!/bin/sh
+case "$1" in
+  --version) echo "phantom 0.7.9";;
+  list) echo '[]';;
+  status) echo '{"schema_version":1,"inspection":"metadata-only","initialized":true}';;
+  *) exit 0;;
+esac
+`,
+  );
+  return bin;
+}
+
+describe("actionable errors", () => {
+  test("clone: a disallowed URL shows a working example", () => {
+    const r = stack(["clone", "file:///etc"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('Refusing to clone "file:///etc"');
+    expect(r.out).toContain("`stack clone https://github.com/owner/repo`");
+  });
+
+  test("clone: an existing target names both ways forward", () => {
+    const dir = tmp();
+    mkdirSync(join(dir, "repo"));
+    const r = stack(["clone", "https://github.com/owner/repo"], dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('Target directory "repo" already exists');
+    expect(r.out).toContain("`stack clone https://github.com/owner/repo <dir>`");
+    expect(r.out).toContain("`stack scan`");
+  });
+
+  test("clone: missing git says to install it", () => {
+    const dir = tmp();
+    const emptyBin = join(dir, "empty-bin");
+    mkdirSync(emptyBin);
+    const r = spawnSync(
+      process.execPath,
+      [CLI_ENTRY, "clone", "https://github.com/owner/repo", "out"],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        env: { PATH: emptyBin, HOME: dir, NO_COLOR: "1", CI: "1", STACK_TELEMETRY: "0" },
+      },
+    );
+    const out = `${r.stdout}${r.stderr}`;
+    expect(r.status).toBe(1);
+    expect(out).toContain("Could not run git");
+    expect(out).toContain("Install git");
+  });
+
+  test("recommend: no query shows the command to run", () => {
+    const r = stack(["recommend"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("No query, nothing to recommend.");
+    expect(r.out).toContain('`stack recommend "B2B SaaS with auth, AI, and payments"`');
+  });
+
+  test("remove --all-orphans outside a project points at stack init", () => {
+    const r = stack(["remove", "--all-orphans"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("No .stack.toml in the current directory");
+    expect(r.out).toContain("`stack init`");
+  });
+
+  test("import: a missing env file shows the --from form", () => {
+    const r = stack(["import", "--from", "nope.env"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("nope.env not found.");
+    expect(r.out).toContain("`stack import --from .env.local`");
+  });
+
+  test("add --use with an empty id shows the full command", () => {
+    const r = stack(["add", "vercel", "--use", "", "--dry-run"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("`stack add vercel --use <resource-id>`");
+    expect(r.out).toContain("Drop --use to create a new one.");
+  });
+
+  test("env export: an existing .env.example names --force and --stdout", () => {
+    const dir = project();
+    writeFileSync(join(dir, ".env.example"), "KEEP=1\n");
+    const r = stack(["env", "export", "--example"], dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(".env.example already exists and was left unchanged.");
+    expect(r.out).toContain("`stack env export --example --force`");
+  });
+
+  test("env diff: missing secrets say how to load them", () => {
+    const dir = project(
+      '\n[services.vercel]\nprovider = "vercel"\nresource_id = "prj_test"\nsecrets = ["VERCEL_TOKEN"]\n',
+    );
+    const r = stack(["env", "diff"], dir, { PATH: prependPath(phantomBin()) });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("VERCEL_TOKEN");
+    expect(r.out).toContain("1 declared secret(s) are not in the Phantom vault");
+    expect(r.out).toContain("`stack import --from .env`");
+    expect(r.out).toContain("`stack doctor --fix`");
+  });
+
+  test("templates apply: a failed service is named, with the rerun command", () => {
+    // supabase needs a login, which a non-interactive run cannot do, so its
+    // add fails without any network call.
+    const dir = tmp();
+    const r = stack(["templates", "apply", "nextjs-supabase-posthog"], dir, {
+      PATH: prependPath(phantomBin()),
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/\d+ added, \d+ skipped, \d+ failed \(.*supabase.*; reasons above\)/);
+    expect(r.out).toContain("`stack templates apply nextjs-supabase-posthog` again");
+  }, 30_000);
+
+  test("swap: a failed provision says the old provider is untouched and how to retry", () => {
+    const dir = project(
+      '\n[services.clerk]\nprovider = "clerk"\nresource_id = "app_test"\nsecrets = ["CLERK_SECRET_KEY"]\n',
+    );
+    const r = stack(["swap", "clerk", "auth0"], dir, { PATH: prependPath(phantomBin()) });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Failed to provision auth0:");
+    expect(r.out).toContain(
+      "clerk is unchanged; fix the cause, then run `stack swap clerk auth0` again.",
+    );
+  }, 30_000);
+});
+
+describe("--debug", () => {
+  test("a failing command is one line without it and adds the stack with it", () => {
+    const dir = tmp();
+    const plain = stack(["list"], dir);
+    expect(plain.code).toBe(1);
+    expect(plain.out).toContain("Run `stack init` first.");
+
+    const r = spawnSync(process.execPath, [CLI_ENTRY, "list", "--debug"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "", HOME: dir, NO_COLOR: "1", STACK_TELEMETRY: "0" },
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("Run `stack init` first.");
+    expect(r.stderr).not.toContain("Unknown option");
+    expect(r.stderr).toMatch(/^\s+at /m);
+  });
+
+  test("takeDebugFlag leaves wrapped commands' own --debug alone", () => {
+    expect(takeDebugFlag(["list", "--debug"])).toEqual({ argv: ["list"], debug: true });
+    expect(takeDebugFlag(["--debug", "list"])).toEqual({ argv: ["list"], debug: true });
+    expect(takeDebugFlag(["list"])).toEqual({ argv: ["list"], debug: false });
+    expect(takeDebugFlag(["exec", "--", "node", "--debug"])).toEqual({
+      argv: ["exec", "--", "node", "--debug"],
+      debug: false,
+    });
+    expect(takeDebugFlag(["exec", "node", "--debug"])).toEqual({
+      argv: ["exec", "node", "--debug"],
+      debug: false,
+    });
+    expect(takeDebugFlag(["--debug", "exec", "node", "--debug"])).toEqual({
+      argv: ["exec", "node", "--debug"],
+      debug: true,
+    });
+  });
+});

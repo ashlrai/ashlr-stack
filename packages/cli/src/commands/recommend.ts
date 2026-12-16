@@ -199,7 +199,9 @@ export const recommendCommand = defineCommand({
       }
       intro("stack recommend");
       console.log(colors.dim('  Usage: stack recommend "B2B SaaS with auth, AI, and payments"\n'));
-      outroError("No query, nothing to recommend.");
+      outroError(
+        'No query, nothing to recommend. Describe what you are building: `stack recommend "B2B SaaS with auth, AI, and payments"`.',
+      );
       return;
     }
 

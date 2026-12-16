@@ -22,18 +22,36 @@ const defaultIo: RunCliIo = {
 };
 
 /**
+ * Remove the global `--debug` flag. Arguments after a `--` separator, and
+ * everything after `exec` (which forwards its argv to the wrapped command),
+ * pass through untouched: `stack exec node app.js --debug` keeps it.
+ */
+export function takeDebugFlag(argv: string[]): { argv: string[]; debug: boolean } {
+  let end = argv.indexOf("--");
+  if (end === -1) end = argv.length;
+  const firstCommand = argv.findIndex((arg) => !arg.startsWith("-"));
+  if (firstCommand !== -1 && firstCommand < end && argv[firstCommand] === "exec")
+    end = firstCommand;
+  const head = argv.slice(0, end).filter((arg) => arg !== "--debug");
+  return { argv: [...head, ...argv.slice(end)], debug: head.length !== end };
+}
+
+/**
  * Run the CLI like citty's `runMain`, but report a failed command as one
  * line on stderr instead of a stack trace followed by the same message again.
- * Set STACK_DEBUG=1 to also print the stack. Returns the exit code and sets
- * `process.exitCode`, so callers (telemetry) still run afterwards.
+ * Pass `--debug` (or set STACK_DEBUG=1) to also print the stack. Returns the
+ * exit code and sets `process.exitCode`, so callers (telemetry) still run
+ * afterwards.
  */
 export async function runCli<T extends ArgsDef = ArgsDef>(
   cmd: CommandDef<T>,
   argv: string[],
   io: RunCliIo = defaultIo,
 ): Promise<number> {
+  const { argv: withoutDebug, debug: debugFlag } = takeDebugFlag(argv);
+  const debug = debugFlag || Boolean(io.env.STACK_DEBUG);
   // `stack env --env prod`: keep the value from being read as a subcommand.
-  const rawArgs = await bindParentOptionValues(cmd, argv);
+  const rawArgs = await bindParentOptionValues(cmd, withoutDebug);
   const wantsHelp = rawArgs.includes("--help") || rawArgs.includes("-h");
   const wantsVersion = rawArgs.length === 1 && rawArgs[0] === "--version";
   if (wantsHelp) {
@@ -83,7 +101,7 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
     }
     const message = error instanceof Error ? error.message : String(error);
     io.stderr(`  ${pc.red("✗")} ${message}`);
-    if (io.env.STACK_DEBUG && error instanceof Error && error.stack) io.stderr(error.stack);
+    if (debug && error instanceof Error && error.stack) io.stderr(error.stack);
     process.exitCode = EXIT_CODES.ERROR;
     return EXIT_CODES.ERROR;
   }

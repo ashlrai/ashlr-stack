@@ -192,7 +192,9 @@ export const envCommand = defineCommand({
 
         const outPath = resolve(join(process.cwd(), ".env.example"));
         if (existsSync(outPath) && !args.force) {
-          outroError(".env.example already exists. Use --force to overwrite.");
+          outroError(
+            ".env.example already exists and was left unchanged. Run `stack env export --example --force` to overwrite it, or `stack env export --example --stdout` to print it.",
+          );
           return;
         }
 
@@ -230,7 +232,9 @@ export const envCommand = defineCommand({
           return;
         }
         for (const s of missing) console.log(`  ${colors.red("○")} ${s}`);
-        outroError(`${missing.length} secret(s) missing from the vault.`);
+        outroError(
+          `${missing.length} declared secret(s) are not in the Phantom vault, so \`stack exec\` cannot inject them. Load them from a file with \`stack import --from .env\`, or run \`stack doctor --fix\` to re-provision the services.`,
+        );
       },
     }),
   },

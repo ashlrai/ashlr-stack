@@ -59,6 +59,9 @@ export function buildUpgradeReport(current: string, latest: string): UpgradeRepo
   };
 }
 
+/** Next step for every registry failure: nothing was installed, so retrying is safe. */
+const REGISTRY_RETRY = `Nothing was installed. Check your network or npm registry settings with \`npm view ${PKG} version\`, then run \`stack upgrade\` again.`;
+
 export async function runUpgrade(
   options: { apply?: boolean; dryRun?: boolean; json?: boolean },
   current = CURRENT_VERSION,
@@ -68,11 +71,18 @@ export async function runUpgrade(
   try {
     const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(PKG)}/latest`, {
       signal: AbortSignal.timeout(15_000),
+    }).catch((err: unknown) => {
+      throw new Error(
+        `Could not reach the npm registry (${err instanceof Error ? err.message : String(err)}). ${REGISTRY_RETRY}`,
+      );
     });
-    if (!res.ok) throw new Error(`npm registry returned ${res.status}.`);
-    const latest = ((await res.json()) as { version?: unknown }).version;
+    if (!res.ok) throw new Error(`npm registry returned ${res.status}. ${REGISTRY_RETRY}`);
+    const latest = ((await res.json().catch(() => undefined)) as { version?: unknown } | undefined)
+      ?.version;
     if (!isReleaseVersion(latest)) {
-      throw new Error("npm registry response missing a valid stable version field.");
+      throw new Error(
+        `npm registry response missing a valid stable version field. ${REGISTRY_RETRY}`,
+      );
     }
     const report = buildUpgradeReport(current, latest);
     const applied = options.apply && !options.dryRun && report.status === "update_available";
