@@ -11,7 +11,7 @@ import {
   slugifyQuery,
   writeRecipe,
 } from "../ai/recipe.ts";
-import { StackError } from "../errors.ts";
+import { StackError, fixHintFor } from "../errors.ts";
 
 function scratchDir(): { dir: string; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "stack-recipe-"));
@@ -89,7 +89,7 @@ name = "totally-made-up-provider"
       );
       await expect(readRecipe("bad", dir)).rejects.toMatchObject({
         code: "UNKNOWN_PROVIDER_IN_RECIPE",
-        message: 'Recipe references unknown provider "totally-made-up-provider" (not in catalog).',
+        message: `Recipe references unknown provider "totally-made-up-provider" (not in catalog). ${fixHintFor("UNKNOWN_PROVIDER_IN_RECIPE")}`,
       });
     } finally {
       cleanup();

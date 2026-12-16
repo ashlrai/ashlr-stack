@@ -17,7 +17,11 @@ export function fixHintFor(code: string): string | undefined {
     return `Check the ${provider} account's plan limits and the reason above, then run \`stack add ${provider}\` again.`;
   if (code.endsWith("_DELETE_UNCONFIRMED") || code.endsWith("_DELETE_FAILED"))
     return `Check the resource in the ${provider} dashboard; Stack kept your local config, so retry once it is gone or reachable.`;
-  if (/^(SUPABASE_(ORGS|PROJECT|KEYS)_FAILED|TURSO_TOKEN_FAILED|SENTRY_API_ERROR|VERCEL_API_ERROR)$/.test(code))
+  if (
+    /^(SUPABASE_(ORGS|PROJECT|KEYS)_FAILED|TURSO_TOKEN_FAILED|SENTRY_API_ERROR|VERCEL_API_ERROR)$/.test(
+      code,
+    )
+  )
     return `The token may have expired or lack scope. Run \`stack login ${provider}\`, then retry.`;
   switch (code) {
     case "AWS_AUTH_MALFORMED":
