@@ -261,12 +261,12 @@ export function parseWorktreePorcelain(text: string): WorktreeInfo[] {
   return out;
 }
 
-export type GcClass = "preserve" | "collect-candidate";
+type GcClass = "preserve" | "collect-candidate";
 /** Evidence basis: verified PR result, verified EMPTY result, DONE-NOOP, or inferred EMPTY. */
-export type GcBasis = "result-pr" | "result-empty" | "done-noop" | "empty-inferred";
-export type ResultClass = "pr" | "empty" | "archived" | "denied" | "abort" | "other" | "none";
+type GcBasis = "result-pr" | "result-empty" | "done-noop" | "empty-inferred";
+type ResultClass = "pr" | "empty" | "archived" | "denied" | "abort" | "other" | "none";
 
-export interface GcEntry {
+interface GcEntry {
   name: string;
   path: string;
   class: GcClass;

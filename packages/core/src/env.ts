@@ -19,7 +19,7 @@
  *   3. (none)                                    — fall back to PAT paste
  */
 
-export const OAUTH_DEFAULTS = {
+const OAUTH_DEFAULTS = {
   supabase: "",
   github: "",
 } as const;

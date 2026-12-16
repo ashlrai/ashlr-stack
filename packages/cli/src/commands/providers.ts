@@ -37,7 +37,7 @@ function resolveCategory(input: string): string | null {
   return CATEGORIES.find((c) => c === wanted) ?? null;
 }
 
-export function unknownCategoryMessage(input: string): string {
+function unknownCategoryMessage(input: string): string {
   return `Unknown category "${input}". Use one of: ${CATEGORIES.join(", ")}`;
 }
 

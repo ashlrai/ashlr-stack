@@ -12,17 +12,17 @@ import { spawnSync } from "node:child_process";
 /** Alias characters Stack will accept from `--as` and from Locus. */
 const ALIAS_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
-export function isSafeAlias(value: unknown): value is string {
+function isSafeAlias(value: unknown): value is string {
   return typeof value === "string" && ALIAS_RE.test(value);
 }
 
 /** Echo an alias back only when it is plainly an alias. */
-export function aliasLabel(value: string): string {
+function aliasLabel(value: string): string {
   return isSafeAlias(value) ? value : "<invalid alias>";
 }
 
-export const LOCUS_PROBE_TIMEOUT_MS = 5_000;
-export const LOCUS_PROBE_MAX_STDOUT = 64 * 1024;
+const LOCUS_PROBE_TIMEOUT_MS = 5_000;
+const LOCUS_PROBE_MAX_STDOUT = 64 * 1024;
 
 /**
  * Variables the probe keeps. Everything else (tokens, keys, phm_ values) is
@@ -79,7 +79,7 @@ export function parseWhoami(stdout: string): PinnedAlias {
   return { kind: "pinned", alias: w.binding_alias };
 }
 
-export interface ProbeResult {
+interface ProbeResult {
   error?: { code?: string } | Error;
   status: number | null;
   stdout: string;
