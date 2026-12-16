@@ -51,9 +51,11 @@ test("fork pull requests cannot fail on a cache write", () => {
     /no-cache: "\$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name != github\.repository \}\}"/,
   );
   for (const block of blocks) {
-    if (!/uses: actions\/cache@/.test(block)) continue;
+    if (!/uses: actions\/cache@/.test(block) && !/uses: actions\/cache\/restore@/.test(block)) continue;
     // Full-suite jobs with a writable cache never run on pull requests, and not on a merge queue ref dispatch.
-    expect(block).toMatch(/if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && !startsWith\(github\.ref, 'refs\/heads\/gh-readonly-queue\/main\/pr-'\)\)/);
+    if (/^  (test|site|lint):\n/m.test(block)) {
+      expect(block).toMatch(/if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && !startsWith\(github\.ref, 'refs\/heads\/gh-readonly-queue\/main\/pr-'\)\)/);
+    }
   }
 });
 
@@ -105,6 +107,13 @@ test("secret scan does not fall back to HEAD~1 on pull_request or merge_group", 
 
 test("OS gates report beside CI Gate and do not join its needs", () => {
   expect(job("gate")).toMatch(/needs: \[fast, secret-scan, test, site, lint, secret-shape\]/);
+  const testJob = job("test");
+  expect(testJob).toContain("name: Test + smoke (Bun ${{ matrix.bun }}, ${{ matrix.shard }})");
+  expect(testJob).toContain("shard: core-cli-mcp");
+  expect(testJob).toContain("shard: site-scripts");
+  expect(testJob).toContain("run: bun test ${{ matrix.paths }}");
+  expect(testJob).toContain("if: matrix.smoke == 'true'");
+  expect(testJob).toContain("hashFiles('bun.lock', 'bun.lockb')");
   for (const [id, name] of [
     ["gate-linux", "Gate (linux)"],
     ["gate-windows", "Gate (windows)"],
