@@ -1,8 +1,8 @@
 import { type FileHandle, open } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { defineCommand } from "citty";
+import { fleetRunsPath } from "../lib/fleet-jsonl.ts";
 
 type FleetEvent = {
   schemaVersion: 1;
@@ -178,7 +178,7 @@ export const fleetStreamCommand = defineCommand({
     },
   },
   async run({ args }) {
-    const root = join(homedir(), ".ashlr-runs");
+    const root = fleetRunsPath();
     const paths = {
       dispatch: args.dispatch ?? join(root, "dispatch-events.log"),
       job: args.jobs ?? join(root, "metrics", "jobs.jsonl"),

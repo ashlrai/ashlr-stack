@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mapPool } from "../../../core/src/__tests__/_harness.ts";
 
 // First-run contract: the README's "Try it in 30 seconds" commands and a
 // `--help` page for every command the README names must work against the
@@ -81,20 +82,6 @@ function stack(args: string[], cwd: string): Promise<CliResult> {
 // Cold node startups dominate here (each spawn is seconds on a slow box), so
 // independent invocations are fanned out through a small worker pool — the
 // same pattern help.test.ts uses.
-async function mapPool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(size, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        results[i] = await fn(items[i]);
-      }
-    }),
-  );
-  return results;
-}
-
 const NO_CRASH = /^\s+at |panic|undefined is not|cannot read prop/i;
 
 beforeAll(() => {

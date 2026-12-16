@@ -1,7 +1,6 @@
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { defineCommand } from "citty";
-import { readFleetJsonl, readFleetText } from "../lib/fleet-jsonl.ts";
+import { fleetRunsPath, readFleetJsonl, readFleetText } from "../lib/fleet-jsonl.ts";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
 const URL = /^https:\/\/[\w./%+-]{1,300}$/;
@@ -179,10 +178,7 @@ export const fleetBetsCommand = defineCommand({
     src: { type: "string", description: "Source marker selecting bets (default: leader)." },
   },
   async run({ args }) {
-    const report = await collectFleetBets(
-      args.queue ?? join(homedir(), ".ashlr-runs", "queue"),
-      args,
-    );
+    const report = await collectFleetBets(args.queue ?? fleetRunsPath("queue"), args);
     if (args.json) console.log(JSON.stringify(report));
     else {
       for (const bet of report.bets)

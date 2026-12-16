@@ -1,18 +1,10 @@
 import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { walkFiles } from "../../../core/src/__tests__/_harness.ts";
 
 /**
  * Regression: `stack apply` used to run `phantom add <KEY> TODO_STACK_APPLY`
@@ -40,13 +32,6 @@ function mkTmp(): string {
   const dir = mkdtempSync(join(tmpdir(), "stack-apply-missing-"));
   createdDirs.push(dir);
   return dir;
-}
-
-function walk(root: string): string[] {
-  return readdirSync(root).flatMap((name) => {
-    const path = join(root, name);
-    return statSync(path).isDirectory() ? walk(path) : [path];
-  });
 }
 
 // The test spawns a `bun` process that loads the real apply command; on
@@ -143,7 +128,7 @@ try {
 
     // No file left behind — project or HOME — mentions the placeholder.
     for (const root of [dir, home]) {
-      for (const file of walk(root)) {
+      for (const file of walkFiles(root)) {
         expect(readFileSync(file, "utf8")).not.toContain(MARKER);
       }
     }

@@ -115,7 +115,7 @@ function inferDirFromUrl(url: string): string {
  * anything else that could cause git to do something other than clone a
  * remote repo.
  */
-function isAllowedGitUrl(url: string): boolean {
+export function isAllowedGitUrl(url: string): boolean {
   if (!url || url.length > 2048) return false;
   if (url.startsWith("-")) return false;
   if (/^file:/i.test(url)) return false;

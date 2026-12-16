@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
+import { isAllowedGitUrl } from "../commands/clone.ts";
 
 /**
  * `stack clone <url> [dir]` hands the URL to git and then says what to do in
@@ -161,5 +162,34 @@ describe("stack clone: after the checkout", () => {
     expect(r.out).toContain("git clone exited 128");
     expect(r.out).toContain("`git ls-remote https://github.com/owner/private`");
     expect(r.out).not.toContain("Cloned to");
+  });
+});
+
+// `stack clone` URL validation: rejects file://, --option-prefixed strings,
+// ext:: transports and anything that is not https/http/ssh. Tests the real
+// validator, not a copy, so drift cannot hide behind a passing suite.
+describe("git URL allowlist", () => {
+  test("accepts canonical forms", () => {
+    expect(isAllowedGitUrl("https://github.com/ashlrai/ashlr-stack")).toBe(true);
+    expect(isAllowedGitUrl("https://github.com/ashlrai/ashlr-stack.git")).toBe(true);
+    expect(isAllowedGitUrl("http://git.internal/org/repo.git")).toBe(true);
+    expect(isAllowedGitUrl("git@github.com:ashlrai/ashlr-stack.git")).toBe(true);
+    expect(isAllowedGitUrl("ssh://git@github.com/ashlrai/ashlr-stack.git")).toBe(true);
+  });
+
+  test("rejects hostile prefixes and schemes", () => {
+    expect(isAllowedGitUrl("--upload-pack=/bin/sh")).toBe(false);
+    expect(isAllowedGitUrl("-u")).toBe(false);
+    expect(isAllowedGitUrl("file:///etc/passwd")).toBe(false);
+    expect(isAllowedGitUrl("FILE:///etc")).toBe(false);
+    expect(isAllowedGitUrl("ext::sh -c 'touch /tmp/pwned'")).toBe(false);
+    expect(isAllowedGitUrl("ftp://git.internal/repo")).toBe(false);
+    expect(isAllowedGitUrl("./local-path")).toBe(false);
+    expect(isAllowedGitUrl("/absolute/path")).toBe(false);
+  });
+
+  test("rejects empty and absurdly long strings", () => {
+    expect(isAllowedGitUrl("")).toBe(false);
+    expect(isAllowedGitUrl("a".repeat(3000))).toBe(false);
   });
 });

@@ -1,10 +1,9 @@
 import { execFile } from "node:child_process";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { type GhRunner, checkRepos } from "../lib/doctor-repos.ts";
-import { readFleetText } from "../lib/fleet-jsonl.ts";
+import { fleetRunsPath, readFleetText } from "../lib/fleet-jsonl.ts";
 import { fleetCollisionsSubcommand } from "./fleet-collisions.ts";
 import { fleetSheetStatusSubcommand } from "./fleet-sheet-status.ts";
 import { fleetSloSubcommand } from "./fleet-slo.ts";
@@ -116,9 +115,9 @@ export const fleetCommand = defineCommand({
   async run({ args, rawArgs }) {
     if (rawArgs.some((a) => !a.startsWith("-"))) return;
     const report = await collectFleet(
-      args.queue ?? join(homedir(), ".ashlr-runs", "queue"),
+      args.queue ?? fleetRunsPath("queue"),
       locusGh,
-      args.log ?? join(homedir(), ".ashlr-runs", "dispatchd.log"),
+      args.log ?? fleetRunsPath("dispatchd.log"),
     );
     if (args.json) console.log(JSON.stringify(report));
     else {

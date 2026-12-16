@@ -1,8 +1,6 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { defineCommand } from "citty";
-import { type FleetRow, openFleetFile } from "../lib/fleet-jsonl.ts";
+import { type FleetRow, fleetRunsPath, openFleetFile } from "../lib/fleet-jsonl.ts";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
 interface Lane {
@@ -144,7 +142,7 @@ export const fleetWasteCommand = defineCommand({
     console.log(
       JSON.stringify(
         await collectFleetWaste(
-          args.metrics ?? join(homedir(), ".ashlr-runs", "metrics", "jobs.jsonl"),
+          args.metrics ?? fleetRunsPath("metrics", "jobs.jsonl"),
           Number(args.hours),
         ),
       ),
