@@ -1,4 +1,5 @@
-import { PROVIDER_CATEGORIES, getProvider, listProviderNames } from "@ashlr/stack-core";
+import { PROVIDER_CATEGORIES } from "@ashlr/stack-core/catalog";
+import { getProvider, listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors, intro, outroError } from "../ui.ts";
@@ -44,21 +45,23 @@ async function buildProvidersReport(category?: string): Promise<ProvidersReport>
   const names = listProviderNames();
   const providers: ProviderRow[] = [];
   const unavailable: string[] = [];
-  for (const name of names) {
-    try {
-      const p = await getProvider(name);
-      if (category && p.category !== category) continue;
-      providers.push({
-        name: p.name,
-        displayName: p.displayName,
-        category: p.category,
-        authKind: p.authKind,
-        docs: p.docs ?? null,
-      });
-    } catch {
-      unavailable.push(name);
+  // Load every provider module concurrently; results keep registry order.
+  const loaded = await Promise.allSettled(names.map((name) => getProvider(name)));
+  loaded.forEach((result, i) => {
+    if (result.status === "rejected") {
+      unavailable.push(names[i] as string);
+      return;
     }
-  }
+    const p = result.value;
+    if (category && p.category !== category) return;
+    providers.push({
+      name: p.name,
+      displayName: p.displayName,
+      category: p.category,
+      authKind: p.authKind,
+      docs: p.docs ?? null,
+    });
+  });
   return {
     schema: "ashlr.stack.providers/v1",
     category: category ?? null,
@@ -108,19 +111,18 @@ export const providersCommand = defineCommand({
       string,
       Array<{ name: string; displayName: string; auth: string }>
     > = {};
-    for (const name of names) {
-      try {
-        const p = await getProvider(name);
-        if (category && p.category !== category) continue;
-        if (!byCategory[p.category]) byCategory[p.category] = [];
-        byCategory[p.category].push({
-          name: p.name,
-          displayName: p.displayName,
-          auth: p.authKind,
-        });
-      } catch {
-        /* ignore load failures — the registry is authoritative */
-      }
+    // Load failures are skipped: the registry is authoritative.
+    const loaded = await Promise.allSettled(names.map((name) => getProvider(name)));
+    for (const result of loaded) {
+      if (result.status === "rejected") continue;
+      const p = result.value;
+      if (category && p.category !== category) continue;
+      if (!byCategory[p.category]) byCategory[p.category] = [];
+      byCategory[p.category].push({
+        name: p.name,
+        displayName: p.displayName,
+        auth: p.authKind,
+      });
     }
 
     const categories = Object.keys(byCategory).sort();
