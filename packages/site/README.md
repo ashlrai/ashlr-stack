@@ -112,8 +112,25 @@ rendered documentation headings and `src/data/agent-guide.txt`. Edit those sourc
 then rebuild and include the generated index in the change. Source version comes
 from the CLI manifest. `public/llms-full.txt` is rendered from
 `src/data/llms-full.txt` by `bun run gen:cli-ref` (which `build` runs first).
-The sitemap excludes launch notes marked noindex. Deployment continues through
-the existing merge-to-main path.
+The sitemap excludes launch notes marked noindex.
+
+## Deploy
+
+Vercel hosts the site; `vercel.json` holds the build settings and the security
+and cache headers. A merge to `main` that touches the site or the sources it
+reads runs `.github/workflows/deploy-site.yml`. The workflow waits for CI Gate
+to be green on that commit. When the `VERCEL_TOKEN` repo secret is set it then
+runs `vercel pull`, `vercel build --prod` and `vercel deploy --prebuilt --prod`
+from this directory; without the secret the job skips and leaves the deploy to
+Vercel's Git integration. `scripts/vercel-ignore-site.sh` is Vercel's ignored
+build step and skips a build when no site input changed.
+
+After a deploy, these should each return 200: [/](https://stack.ashlr.ai/),
+[/docs](https://stack.ashlr.ai/docs),
+[/llms.txt](https://stack.ashlr.ai/llms.txt),
+[/robots.txt](https://stack.ashlr.ai/robots.txt),
+[/sitemap-index.xml](https://stack.ashlr.ai/sitemap-index.xml) and
+[/manifest.webmanifest](https://stack.ashlr.ai/manifest.webmanifest).
 
 ## Part of the Ashlr ecosystem
 
