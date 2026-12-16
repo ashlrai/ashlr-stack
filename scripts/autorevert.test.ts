@@ -141,7 +141,7 @@ function runCli(
     encoding: "utf8",
     cwd: repo.dir,
     env: {
-      PATH: process.env.PATH,
+      ...baseEnv(),
       GITHUB_ACTIONS: "true",
       GH_TOKEN: "test-token",
       GH_BIN: fx.ghBin,
@@ -159,6 +159,12 @@ function runCli(
     },
   });
 }
+
+// Windows needs its system variables (SystemRoot, TEMP, ComSpec) or node and git
+// fail to start; a PATH-only env is enough on POSIX but not there.
+const SYSTEM_ENV = ["PATH", "SystemRoot", "SYSTEMROOT", "windir", "TEMP", "TMP", "ComSpec", "PATHEXT", "HOME", "USERPROFILE"];
+const baseEnv = () =>
+  Object.fromEntries(SYSTEM_ENV.flatMap((key) => (process.env[key] === undefined ? [] : [[key, process.env[key] as string]])));
 
 const lines = (path: string) => readFileSync(path, "utf8").trim().split("\n").filter(Boolean);
 
