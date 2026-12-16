@@ -10,10 +10,24 @@
 - Auto-revert acts only on a commit whose own push run turned `main` red and whose first parent has a green push CI Gate run. Otherwise it skips, and when a commit in the suspect range has no completed push run it opens one issue per window naming the last green SHA. At most one `revert/` pull request is open at a time (#1663).
 - The secret-shape scan reads binary-flagged diffs with `git diff --text` (#1665).
 - GitHub Actions dependencies bumped (3 updates) (#1664).
+- Contributor readiness: `CONTRIBUTING.md` is shorter, with one setup command (`node scripts/setup.mjs`) on every OS, and the README quickstart is three read-only `npx` commands. The pull request template is shorter and no longer has an "Agent used" line, and the bug report and provider request forms ask for placeholders instead of credential values (#1673).
+- The daily and manual full-suite CI jobs dropped unused per-step draft and docs-only conditions (#1673).
 
 **Documentation**
 
 - Docs point published claims at 0.3.16 (#1661).
+- Agent instruction files no longer ask for the removed "Agent used" pull request line.
+- Corrected the supported versions in `SECURITY.md`, the release workflow description in `docs/RELEASE.md`, the demo script and stale version references.
+
+**Fixed**
+
+- `stack init --template <name>` provisions the template's services. It listed them in `.stack.toml` before running `stack add`, so every one was rejected as already in the stack. `--noProvision` and `--dryRun` still write the template shape.
+
+**Testing**
+
+- The MCP registry gate test writes its TAP report to a file, so a failure on Windows shows the failing cases, and one platform-specific assertion that did not hold there was removed (#1666, #1668).
+- Docs freshness tests that spawn the CLI have longer timeouts for Windows runners (#1674).
+- Added checks for the Phantom wire stub reminder staying commented (#1675), nonempty apply changelog glossary explanations (#1676) and the order of the superseded 0.1.0 entry (#1677).
 
 ### Included in v0.3.14 (detailed notes)
 

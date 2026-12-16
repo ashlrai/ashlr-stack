@@ -13,11 +13,10 @@ The manifests name three packages:
 - [`ashlr-stack-mcp`](../packages/mcp/package.json), unscoped
 - [`@ashlr/stack`](../packages/cli/package.json)
 
-Source versions do not establish publication. The last registry and release
-check, on November 15, 2026, found npm version 0.3.10 for all three packages
-(each declaring Node.js 20 or newer) and four native binaries with checksum
-sidecars in the v0.3.10 GitHub release. The deeper consumer and provenance
-verification of November 6, 2026 covered 0.3.6; see the
+Source versions do not establish publication. The last recorded registry and
+release check, on December 14, 2026, found npm version 0.3.16 for all three
+packages (each declaring Node.js 20 or newer) and five native binaries with
+checksum sidecars in the v0.3.16 GitHub release; see the
 [ecosystem getting-started guide](getting-started-ecosystem.md) for its scope.
 Check registry, consumer and artifact evidence again
 before updating guidance for any later version.
@@ -56,29 +55,32 @@ must be run from `main`; the legacy `tag` input (`-f tag=vX.Y.Z`) still works.
 ## Current script behavior
 
 `scripts/publish.sh` accepts `--version`, `--yes` (or `-y`), and `--help`.
-Even without `--yes`, it temporarily rewrites all three manifest versions and
-`workspace:*` ranges, then runs `npm publish --dry-run` for each package. CLI/MCP
+It requires the manifest and descriptor versions to equal `--version` already and
+does not change them. Even without `--yes`, it temporarily rewrites `workspace:*`
+ranges, then runs `npm publish --dry-run` for each package. CLI/MCP
 publication hooks can build output before the confirmation prompt. There is no
 standalone read-only preview mode.
 
 Confirmation, or `--yes`, publishes core, CLI, then MCP (`ashlr-stack-mcp` depends on `@ashlr/stack`), creates a tag if absent,
-and attempts to push it. The exit trap restores the original manifests, including
-their versions; no source version commit is made. Existing tag targets are not
-checked against the publishing source. Tag push failure produces a warning.
+and attempts to push it. The exit trap restores the original manifests. No source
+version commit is made. When run on a tag ref, the script requires that tag to
+name `HEAD`; otherwise existing tag targets are not checked against the
+publishing source. Tag push failure produces a warning.
 
 The script selects no npm dist-tag. GitHub versions containing `-` are marked
 prereleases by the workflow, but npm's `next` tag is not selected.
 
 ## Current workflow behavior
 
-The workflow builds four native binaries and companion checksums, then invokes
-the script and can create a public GitHub release with eight files.
+The workflow builds five native binaries (Linux and macOS on arm64 and x64, and
+Windows x64) with companion checksums, runs the macOS arm64 binary natively,
+then invokes the script. It creates the public GitHub release with those ten
+files only after the binary builds, the macOS smoke run and the npm job succeed.
+A nonempty `npm_otp` input is refused before any release work.
 
 Acceptance gaps remain:
 
-- npm publication uses `continue-on-error`; GitHub release creation checks binary
-  build success without requiring verified npm acceptance.
-- Nonempty `npm_otp` becomes `--otp=...`, which the script rejects.
+- A successful npm job does not prove the bytes the registry serves.
 - Native builds precede npm manifest rewrites and npm-only OAuth client ID
   injection. Version, source, and configuration agreement need verification.
 - Matching filenames establish neither public byte/checksum agreement nor npm
@@ -90,8 +92,9 @@ not pass `NPM_TOKEN`, so a failed OIDC exchange fails the publish.
 Actual publisher connections, permissions, and accepted publication remain
 unverified here; no credential creation or settings change is prescribed.
 
-After GitHub release success, a qualifying `refs/tags/v...` run can update the
-Homebrew formula and commit/push to the tap, including dispatch on a tag ref.
+After GitHub release success, a tag push run can update the Homebrew formula and
+commit/push to the tap. A dispatched run, which is accepted only from `main`,
+does not reach this job.
 It uses an existing referenced tap credential or skips when unavailable. Verify
 actual tap commissioning and the remote formula separately.
 
@@ -111,7 +114,7 @@ call the script; it carries the equivalent steps inline.
 ## Qualification and partial failures
 
 [CI](../.github/workflows/ci.yml) checks tests/typechecks on Bun 1.2.0 and latest,
-the site check/build, and PR lint. Confirm required results for the exact source.
+the site check/build, and lint, on the daily schedule and manual dispatch, not on pull requests. Confirm required results for the exact source.
 
 Completion requires reconciliation of source/tag/version, all three registry
 packages and archive integrity, CLI/MCP consumer behavior, and public binaries

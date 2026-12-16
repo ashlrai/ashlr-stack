@@ -85,7 +85,8 @@ describe("stack init", () => {
     // Config must contain the template's services as stubs
     const toml = readFileSync(join(dir, ".stack.toml"), "utf-8");
     expect(toml).toContain("supabase");
-    expect(toml).toContain("posthog");
+    expect(toml).toContain("[services.supabase]");
+    expect(toml).toContain("[services.posthog]");
 
     // No provisioning should have run (provisioning lines start with "› stack add")
     const out = stdout + stderr;
@@ -133,6 +134,35 @@ describe("stack init", () => {
     expect(out).not.toContain("stack add supabase");
     expect(out).not.toContain("stack add posthog");
   });
+
+  it("--template provisioning does not pre-list services that `stack add` would reject", () => {
+    const dir = mkTmp();
+    const emptyPath = mkTmp();
+    // No Phantom on PATH, so every add stops before any login or network call.
+    const result = spawnSync(
+      process.execPath,
+      [CLI_ENTRY, "init", "--template", "nextjs-supabase-posthog"],
+      {
+        encoding: "utf8",
+        cwd: dir,
+        env: {
+          ...process.env,
+          PATH: emptyPath,
+          HOME: emptyPath,
+          USERPROFILE: emptyPath,
+          NO_COLOR: "1",
+          CI: "1",
+          STACK_NO_UPDATE_CHECK: "1",
+          STACK_TEMPLATES_DIR: TEMPLATES_DIR,
+        },
+      },
+    );
+    expect(result.stdout + result.stderr).toContain("stack add supabase");
+
+    const toml = readFileSync(join(dir, ".stack.toml"), "utf8");
+    expect(toml).toContain('template = "nextjs-supabase-posthog"');
+    expect(toml).not.toContain("[services.");
+  }, 30000);
 
   it("--force overwrites an existing .stack.toml", () => {
     const dir = mkTmp();

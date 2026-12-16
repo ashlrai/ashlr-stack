@@ -53,11 +53,10 @@ the version. A parenthetical suffix after the date carries notes such as
 ## Ordering
 
 - `## Unreleased` sits first, immediately under `# Changelog`.
-- Releases follow in strictly descending version order — in the files today
-  that is `## 0.3.0 (2026-10-31)`, then `## 0.2.2 (2026-10-25)`,
-  `## 0.2.1 (2026-10-16)`, `## [0.2.0] — 2026-04-23`, `## 0.1.1 — 2026-04-19`
-  and `## 0.1.0 — 2026-04-19 (superseded by 0.1.1)`. New releases go directly
-  under `Unreleased`, above every shipped version.
+- Releases follow in strictly descending version order. The earliest headings,
+  `## [0.2.0] — 2026-04-23`, `## 0.1.1 — 2026-04-19` and
+  `## 0.1.0 — 2026-04-19 (superseded by 0.1.1)`, sit at the bottom. New releases
+  go directly under `Unreleased`, above every shipped version.
 - Each version appears in exactly one heading; superseded versions keep their
   own section and say so in the heading, as 0.1.0 does.
 - Heading depth never jumps more than one level: `##` sections contain `###`

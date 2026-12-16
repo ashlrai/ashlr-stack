@@ -9,5 +9,4 @@ Quick reference (details and exceptions live in AGENTS.md and CONTRIBUTING.md):
 - Test: `bun test`
 - Before opening a PR: `bun run typecheck && bun run lint`
 - Open a focused PR against the default branch; never force-push shared branches or bypass required checks.
-- Fill in the optional "Agent used" line in the PR template so maintainers can see which tools contribute.
 - Never commit secrets, tokens or personal data.

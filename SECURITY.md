@@ -4,7 +4,8 @@
 
 | Version | Supported |
 | ------- | --------- |
-| v0.1.x  | Security patches only |
+| Latest release (0.3.x) | Yes |
+| Older releases | No. Upgrade to the latest release. |
 
 ## Reporting a Vulnerability
 
