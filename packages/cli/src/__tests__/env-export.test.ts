@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "bun:test";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { runCli, tmpDirs } from "./_cli.ts";
 
 /**
  * Tests for `stack env export --example` (T3).
@@ -11,21 +9,6 @@ import { fileURLToPath } from "node:url";
  * Providers with empty `secrets` arrays still emit a header comment but no
  * key lines — this preserves documentation value without polluting the file.
  */
-
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
-
-function runCli(args: string[], cwd?: string): { stdout: string; stderr: string; code: number } {
-  const result = spawnSync("bun", [CLI_ENTRY, ...args], {
-    encoding: "utf8",
-    cwd,
-    env: { ...process.env, NO_COLOR: "1", CI: "1" },
-  });
-  return {
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-    code: result.status ?? 0,
-  };
-}
 
 /** Write a minimal .stack.toml with supabase + posthog services. */
 function writeStackToml(dir: string, extra?: string) {
@@ -48,19 +31,9 @@ ${extra ?? ""}
   writeFileSync(join(dir, ".stack.local.toml"), `[stack]\nproject_id = "stk_test01"\n`);
 }
 
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
+const newTmp = tmpDirs();
 
-function makeTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-env-export-test-"));
-  createdDirs.push(dir);
-  return dir;
-}
+const makeTmp = () => newTmp("stack-env-export-test-");
 
 describe("stack env export --example --stdout", () => {
   it("emits key=empty lines grouped by provider", () => {

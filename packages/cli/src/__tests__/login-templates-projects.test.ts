@@ -2,18 +2,16 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { registerProject } from "@ashlr/stack-core";
 import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY } from "./_cli.ts";
 
 /**
  * Commands an agent runs without a terminal: `stack login` names the command
  * a person must run, `templates list` / `projects list` have a --json shape,
  * and an unknown template points at the list of names.
  */
-
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 
 let h: Harness;
 let dir: string;

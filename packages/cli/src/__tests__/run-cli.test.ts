@@ -1,23 +1,13 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import packageManifest from "../../package.json";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const newTmp = tmpDirs();
 
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
-
-function emptyDir(): string {
-  const d = mkdtempSync(join(tmpdir(), "stack-run-cli-"));
-  created.push(d);
-  return d;
-}
+const emptyDir = () => newTmp("stack-run-cli-");
 
 function stack(args: string[], extraEnv: Record<string, string> = {}, preload?: string) {
   const cwd = emptyDir();

@@ -1,36 +1,12 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { runCli, tmpDirs } from "./_cli.ts";
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
-
-function runCli(args: string[], cwd?: string): { stdout: string; stderr: string; code: number } {
-  const result = spawnSync("bun", [CLI_ENTRY, ...args], {
-    encoding: "utf8",
-    cwd,
-    env: { ...process.env, NO_COLOR: "1", CI: "1" },
-  });
-  return {
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-    code: result.status ?? 0,
-  };
-}
-
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
+const newTmp = tmpDirs();
 
 function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-add-"));
-  createdDirs.push(dir);
+  const dir = newTmp("stack-add-");
   writeFileSync(join(dir, ".stack.toml"), '[project]\nname = "t"\ntemplate = "custom"\n');
   return dir;
 }
@@ -94,8 +70,7 @@ describe("stack add --dry-run", () => {
 
 describe("stack add <unknown provider>", () => {
   it("outside a project, says the provider is unknown and names the close one", () => {
-    const dir = mkdtempSync(join(tmpdir(), "stack-add-noproj-"));
-    createdDirs.push(dir);
+    const dir = newTmp("stack-add-noproj-");
     const { stdout, stderr, code } = runCli(["add", "supabse"], dir);
     const out = stdout + stderr;
     expect(code).toBe(1);
@@ -112,8 +87,7 @@ describe("stack add <unknown provider>", () => {
   });
 
   it("a known provider outside a project still says to run stack init", () => {
-    const dir = mkdtempSync(join(tmpdir(), "stack-add-noproj-"));
-    createdDirs.push(dir);
+    const dir = newTmp("stack-add-noproj-");
     const { stdout, stderr, code } = runCli(["add", "supabase"], dir);
     expect(code).toBe(1);
     // Names the path it looked at, so a wrong directory is visible.

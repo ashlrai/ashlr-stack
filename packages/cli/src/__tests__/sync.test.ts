@@ -2,10 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+import { join } from "node:path";
+import { CLI_ENTRY } from "./_cli.ts";
 
 describe("stack sync", () => {
   it("rejects an unsupported platform before looking for Phantom", () => {

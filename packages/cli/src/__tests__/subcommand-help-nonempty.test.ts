@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mapPool } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY } from "./_cli.ts";
 
 // Every `stack <subcommand> --help` must print real help text: exit 0 and a
 // non-empty stdout. Covers top-level commands from the index.ts registry and
@@ -12,7 +13,6 @@ import { mapPool } from "../../../core/src/__tests__/_harness.ts";
 // walking each command's citty `subCommands` tree.
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CLI_ENTRY = join(SRC_DIR, "index.ts");
 
 // Help runs must not read or write the real user profile.
 const HOME = mkdtempSync(join(tmpdir(), "stack-subhelp-"));

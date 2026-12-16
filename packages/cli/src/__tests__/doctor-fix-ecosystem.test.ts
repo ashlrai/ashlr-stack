@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { version as cliVersion } from "../../package.json";
 
 import {
@@ -17,18 +15,9 @@ import {
   summarizeDoctorFixPreview,
 } from "../lib/doctor-fix.ts";
 import type { EcosystemEntry } from "../lib/ecosystem.ts";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
-function tmp(prefix: string): string {
-  const d = mkdtempSync(join(tmpdir(), prefix));
-  created.push(d);
-  return d;
-}
-
+const tmp = tmpDirs();
 const PREVIEW_JSON = JSON.stringify({
   mode: "dry_run",
   phantom_names: { status: "unavailable", reason: "no_phantom_project" },
