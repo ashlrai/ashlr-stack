@@ -6,7 +6,7 @@
  * ignores process.env.HOME changes at runtime.
  */
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -209,5 +209,73 @@ describe("checkForUpdate", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(getOutput()).not.toContain("available");
+  });
+});
+
+// ── never hold a command open ─────────────────────────────────────────────────
+
+describe("checkForUpdate when the registry is slow or down", () => {
+  const hang = () =>
+    mock(
+      (_url: string, init?: { signal?: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          if (init?.signal?.aborted) reject(new Error("aborted"));
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+    ) as unknown as typeof fetch;
+
+  test("aborting the cancel signal ends the check at once", async () => {
+    forceTTY(true);
+    global.fetch = hang();
+    const cancel = new AbortController();
+    const started = Date.now();
+    const pending = checkForUpdate("0.1.0", cacheFilePath, cancel.signal);
+    cancel.abort();
+    await pending;
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  test("a failed check is not retried on the next command", async () => {
+    forceTTY(true);
+    global.fetch = mock(async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    await checkForUpdate("0.1.0", cacheFilePath);
+
+    const fetchMock = mock(async () => ({ ok: true, json: async () => ({ version: "0.2.0" }) }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await checkForUpdate("0.1.0", cacheFilePath);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("a failed check is retried after an hour", async () => {
+    forceTTY(true);
+    global.fetch = mock(async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    await checkForUpdate("0.1.0", cacheFilePath);
+
+    // Back-dated so the 24h freshness window closes one hour after the failure.
+    const entry = JSON.parse(readFileSync(cacheFilePath, "utf8")) as { lastChecked: string };
+    entry.lastChecked = new Date(Date.parse(entry.lastChecked) - 61 * 60 * 1000).toISOString();
+    writeFileSync(cacheFilePath, JSON.stringify(entry));
+
+    const fetchMock = mock(async () => ({ ok: true, json: async () => ({ version: "0.2.0" }) }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await checkForUpdate("0.1.0", cacheFilePath);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("a failed check keeps the newer version already known", async () => {
+    forceTTY(true);
+    writeStaleCache("0.2.0");
+    global.fetch = mock(async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+
+    const getOutput = captureStderr();
+    await checkForUpdate("0.1.0", cacheFilePath);
+    expect(getOutput()).toContain("0.1.0 → 0.2.0");
+    expect(JSON.parse(readFileSync(cacheFilePath, "utf8")).latest).toBe("0.2.0");
   });
 });

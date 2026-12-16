@@ -6,6 +6,14 @@ import pc from "picocolors";
 const REGISTRY_URL = "https://registry.npmjs.org/@ashlr/stack/latest";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const FETCH_TIMEOUT_MS = 1500;
+// A failed check is retried after this long, not on every command.
+const RETRY_AFTER_FAILURE_MS = 60 * 60 * 1000;
+/**
+ * How long a finished command waits for a check still in flight before it
+ * abandons it. Without a cap, a slow registry held every interactive command
+ * open for up to FETCH_TIMEOUT_MS after it had printed its output.
+ */
+export const UPDATE_GRACE_MS = 300;
 
 interface CacheEntry {
   lastChecked: string;
@@ -59,9 +67,11 @@ async function writeCache(file: string, entry: CacheEntry): Promise<void> {
   }
 }
 
-async function fetchLatestVersion(): Promise<string | null> {
+async function fetchLatestVersion(cancel?: AbortSignal): Promise<string | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  if (cancel?.aborted) controller.abort();
+  else cancel?.addEventListener("abort", () => controller.abort(), { once: true });
   try {
     const res = await fetch(REGISTRY_URL, { signal: controller.signal });
     if (!res.ok) return null;
@@ -74,8 +84,16 @@ async function fetchLatestVersion(): Promise<string | null> {
   }
 }
 
-/** Public API. Pass `_cacheFile` only in tests to override the default path. */
-export async function checkForUpdate(currentVersion: string, _cacheFile?: string): Promise<void> {
+/**
+ * Public API. `cancel` abandons a request still in flight (the caller aborts it
+ * once the command has finished). Pass `_cacheFile` only in tests to override
+ * the default path.
+ */
+export async function checkForUpdate(
+  currentVersion: string,
+  _cacheFile?: string,
+  cancel?: AbortSignal,
+): Promise<void> {
   if (!shouldCheck()) return;
 
   const file = _cacheFile ?? join(homedir(), ".ashlr", "stack", "update-check.json");
@@ -89,9 +107,18 @@ export async function checkForUpdate(currentVersion: string, _cacheFile?: string
     if (cache && now - new Date(cache.lastChecked).getTime() < CACHE_TTL_MS) {
       latest = cache.latest;
     } else {
-      latest = await fetchLatestVersion();
+      latest = await fetchLatestVersion(cancel);
       if (latest !== null) {
         await writeCache(file, { lastChecked: new Date().toISOString(), latest });
+      } else {
+        // Offline, blocked or abandoned: keep what we knew and try again in an
+        // hour (a back-dated stamp) instead of paying for a doomed request on
+        // every command.
+        latest = cache?.latest ?? null;
+        await writeCache(file, {
+          lastChecked: new Date(now - CACHE_TTL_MS + RETRY_AFTER_FAILURE_MS).toISOString(),
+          latest: latest ?? currentVersion,
+        });
       }
     }
 

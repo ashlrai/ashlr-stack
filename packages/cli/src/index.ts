@@ -6,7 +6,7 @@ import { buildHandshake } from "./lib/handshake.ts";
 import { normalizeKebabFlags } from "./lib/normalize-args.ts";
 import { runCli } from "./lib/run-cli.ts";
 import { installSynchronousStdio } from "./lib/sync-stdout.ts";
-import { checkForUpdate } from "./lib/update-check.ts";
+import { UPDATE_GRACE_MS, checkForUpdate } from "./lib/update-check.ts";
 
 // Single source of truth for the CLI version. citty wires this into `--help`
 // and we also use it for `stack --version` (citty ships a standalone flag when
@@ -141,10 +141,15 @@ if (
 // stdout writes on exit unless they were written synchronously.
 installSynchronousStdio();
 const _startMs = Date.now();
-void checkForUpdate(VERSION);
+const updateCheck = new AbortController();
+void checkForUpdate(VERSION, undefined, updateCheck.signal);
 // Normalize kebab-case flags (`--dry-run`) to the camelCase keys our commands
 // declare (`dryRun`) before citty parses them — see lib/normalize-args.ts.
 runCli(main, normalizeKebabFlags(process.argv.slice(2))).finally(() => {
+  // The check overlaps the command; a registry that is still silent once the
+  // command is done must not keep the process (and the shell prompt) waiting.
+  // unref: a check that already finished must not hold the exit for the grace.
+  setTimeout(() => updateCheck.abort(), UPDATE_GRACE_MS).unref();
   void emitTelemetry({
     type: "command",
     command: process.argv[2] ?? "unknown",
