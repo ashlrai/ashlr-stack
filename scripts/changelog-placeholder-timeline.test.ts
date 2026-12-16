@@ -11,6 +11,9 @@ const siteChangelog = readFileSync(join(root, "packages/site/src/data/CHANGELOG.
 
 const STOP_HEADING = "## 0.2.1 (2026-10-16)";
 const STOP_ENTRY = "**`stack apply` stops attempting to write placeholder secrets.**";
+const ORIGINAL_HEADING = "## 0.1.0 — 2026-04-19 (superseded by 0.1.1)";
+const ORIGINAL_ENTRY_START = "- **`stack apply [recipe-id]`**";
+const PLACEHOLDER_REFERENCE = "Historically, wiring attempted to write a `TODO_STACK_APPLY` placeholder";
 
 // The text of one `## ` release section, heading included.
 function releaseSection(text: string, heading: string): string {
@@ -19,6 +22,19 @@ function releaseSection(text: string, heading: string): string {
   const rest = text.slice(start + 1);
   const end = rest.slice(heading.length).search(/^## /m);
   return end === -1 ? rest : rest.slice(0, heading.length + end);
+}
+
+// The text of one list entry in a release section, including any continuation lines.
+function changeEntry(section: string, entryStart: string): string {
+  const lines = section.split("\n");
+  const start = lines.findIndex((line) => line.startsWith(entryStart));
+  expect(start, `missing entry: ${entryStart}`).toBeGreaterThanOrEqual(0);
+  const end = lines.findIndex((line, index) => index > start && /^(?:- |### )/.test(line));
+  return lines.slice(start, end === -1 ? lines.length : end).join("\n");
+}
+
+function originalEntryHasPlaceholderReference(text: string): boolean {
+  return changeEntry(releaseSection(text, ORIGINAL_HEADING), ORIGINAL_ENTRY_START).includes(PLACEHOLDER_REFERENCE);
 }
 
 test("site changelog data mirrors the root changelog", () => {
@@ -33,6 +49,22 @@ test("both changelogs record the placeholder-stop entry as 0.2.1's first bug fix
     expect(bugFixes).toContain("TODO_STACK_APPLY");
     expect(bugFixes).toContain("`present` and `missing`");
   }
+});
+
+test("both changelogs carry the historical placeholder reference in the 0.1.0 apply entry", () => {
+  for (const text of [changelog, siteChangelog]) {
+    expect(originalEntryHasPlaceholderReference(text)).toBe(true);
+  }
+});
+
+test("the historical placeholder check fails when the reference moves outside the 0.1.0 apply entry", () => {
+  const recommendEntry = "- **`stack recommend [query]`**";
+  const moved = changelog
+    .replace(PLACEHOLDER_REFERENCE, "Wiring once attempted to write a placeholder")
+    .replace(recommendEntry, `${recommendEntry} — ${PLACEHOLDER_REFERENCE}`);
+
+  expect(releaseSection(moved, ORIGINAL_HEADING)).toContain(PLACEHOLDER_REFERENCE);
+  expect(originalEntryHasPlaceholderReference(moved)).toBe(false);
 });
 
 test("doc identifies the 0.2.1 stop entry and links both changelog copies", () => {
