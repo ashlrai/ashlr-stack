@@ -94,10 +94,3 @@ export function absolute(pathOrUrl: string): string {
   if (pathOrUrl.startsWith("/")) return SITE_URL + pathOrUrl;
   return `${SITE_URL}/${pathOrUrl}`;
 }
-
-/**
- * Returns the shared PNG card. Per-page title overlays are not generated.
- */
-export function stampOgImage(_title: string): string {
-  return DEFAULT_OG_IMAGE;
-}
