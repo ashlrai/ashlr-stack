@@ -1,8 +1,7 @@
-import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { type Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { platform } from "node:os";
+import { openBrowser } from "./browser.ts";
 import { StackError } from "./errors.ts";
 
 /**
@@ -78,10 +77,9 @@ export async function runPkceFlow(opts: PkceFlowOptions): Promise<TokenResponse>
   });
 
   if (!response.ok) {
-    const text = await response.text();
     throw new StackError(
       "OAUTH_TOKEN_EXCHANGE_FAILED",
-      `${opts.providerName} rejected the token exchange (${response.status}): ${text}`,
+      `${opts.providerName} rejected the token exchange (HTTP ${response.status}).`,
     );
   }
 
@@ -166,38 +164,39 @@ async function captureCallback(args: CaptureArgs): Promise<{ code: string; redir
           res.writeHead(400).end();
           return;
         }
-        const url = new URL(req.url, "http://127.0.0.1");
-        if (url.pathname !== "/callback") {
+        if (req.url !== "/callback" && !req.url.startsWith("/callback?")) {
           res.writeHead(404).end();
           return;
         }
-        const receivedState = url.searchParams.get("state");
-        const code = url.searchParams.get("code");
-        const error = url.searchParams.get("error");
-        if (error) {
-          res
-            .writeHead(400, { "content-type": "text/html" })
-            .end(htmlPage("error", args.providerName, error));
-          server.close();
-          reject(new StackError("OAUTH_DENIED", `${args.providerName} auth denied: ${error}`));
+        const params = new URLSearchParams(req.url.slice("/callback".length));
+        const receivedState = params.get("state");
+        if (receivedState !== args.state) {
+          // Another tab or an earlier sign-in must not settle this flow.
+          res.writeHead(400, { "content-type": "text/html" }).end(htmlPage("error"));
           return;
         }
-        if (!code || receivedState !== args.state) {
-          res
-            .writeHead(400, { "content-type": "text/html" })
-            .end(htmlPage("error", args.providerName, "state mismatch"));
+        const code = params.get("code");
+        const error = params.get("error");
+        if (error || !code) {
+          res.writeHead(400, { "content-type": "text/html" }).end(htmlPage("error"));
           server.close();
           reject(
-            new StackError("OAUTH_STATE_MISMATCH", "Auth callback state did not match request."),
+            error
+              ? new StackError(
+                  "OAUTH_DENIED",
+                  `${args.providerName} auth denied${error === "access_denied" ? " (access_denied)" : ""}.`,
+                )
+              : new StackError("OAUTH_STATE_MISMATCH", "Auth callback did not include a code."),
           );
           return;
         }
-        res.writeHead(200, { "content-type": "text/html" }).end(htmlPage("ok", args.providerName));
+        res.writeHead(200, { "content-type": "text/html" }).end(htmlPage("ok"));
         server.close();
         resolve({ code, redirectUri });
       });
 
       const params = new URLSearchParams({
+        ...args.extraAuthParams,
         response_type: "code",
         client_id: args.clientId,
         redirect_uri: redirectUri,
@@ -205,27 +204,20 @@ async function captureCallback(args: CaptureArgs): Promise<{ code: string; redir
         code_challenge: args.challenge,
         code_challenge_method: "S256",
         ...(args.scope ? { scope: args.scope } : {}),
-        ...(args.extraAuthParams ?? {}),
       });
       const authorizeUrl = `${args.authUrl}?${params.toString()}`;
 
       console.log(`\n  Opening ${args.providerName} in your browser…`);
       console.log(`  If nothing happens, visit:\n    ${authorizeUrl}\n`);
-      args.openUrl(authorizeUrl);
+      // The link above is also usable when a host-provided opener fails.
+      void Promise.resolve()
+        .then(() => args.openUrl(authorizeUrl))
+        .catch(() => {});
     }).catch((err) => {
       clearTimeout(timer);
       reject(err);
     });
   });
-}
-
-function openBrowser(url: string): void {
-  const cmd = platform() === "darwin" ? "open" : platform() === "win32" ? "start" : "xdg-open";
-  try {
-    spawn(cmd, [url], { stdio: "ignore", detached: true }).unref();
-  } catch {
-    /* user can still copy the URL manually */
-  }
 }
 
 function base64url(buf: Buffer | Uint8Array): string {
@@ -236,12 +228,12 @@ function base64url(buf: Buffer | Uint8Array): string {
     .replace(/=+$/, "");
 }
 
-function htmlPage(kind: "ok" | "error", provider: string, detail?: string): string {
+function htmlPage(kind: "ok" | "error"): string {
   const title = kind === "ok" ? "Sign-in complete" : "Sign-in failed";
   const body =
     kind === "ok"
-      ? `You can close this tab and return to your terminal. Stack has finished wiring up ${provider}.`
-      : `Something went wrong${detail ? `: ${detail}` : ""}. Return to your terminal for next steps.`;
+      ? "You can close this tab and return to your terminal to finish setup."
+      : "Return to your terminal for the current sign-in link or next steps.";
   return `<!doctype html><meta charset="utf-8"><title>${title}</title>
 <style>html,body{height:100%;margin:0;font-family:ui-sans-serif,system-ui,-apple-system}main{display:grid;place-items:center;height:100%}section{max-width:420px;padding:32px;border-radius:12px;background:#fafafa;border:1px solid #eee}h1{font-size:18px;margin:0 0 8px}p{margin:0;color:#555;line-height:1.5}</style>
 <main><section><h1>${title}</h1><p>${body}</p></section></main>`;

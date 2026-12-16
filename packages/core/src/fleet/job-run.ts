@@ -20,6 +20,7 @@ export const JOB_RUN_SCHEMA = "fleet.job-run.v1";
 
 /** Stacksync's fixed pipeline order: source read → row transform → sheet write. */
 export const SYNC_STAGES = ["read_postgres", "transform", "write_sheet_jobs"] as const;
+export type SyncStageName = (typeof SYNC_STAGES)[number];
 
 export type StageStatus = "ok" | "error" | "skipped";
 

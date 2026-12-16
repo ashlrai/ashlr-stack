@@ -99,7 +99,7 @@ describe("runPkceFlow", () => {
   test("sends a loopback S256 authorize request and exchanges the code with the matching verifier", async () => {
     const { flow, url, redirect, state, callback } = await start({
       scope: "all",
-      extraAuthParams: { prompt: "consent" },
+      extraAuthParams: { prompt: "consent", code_challenge_method: "plain" },
     });
 
     expect(url.origin + url.pathname).toBe("https://auth.example.test/oauth/authorize");
@@ -160,13 +160,14 @@ describe("runPkceFlow", () => {
     expect((await flow).access_token).toBe("synthetic-access");
   });
 
-  test("rejects a callback whose state does not match, without exchanging the code", async () => {
-    const { flow, callback } = await start();
-    const outcome = rejection(flow);
-    const page = await callback({ code: "auth-code", state: "forged" });
-    expect(page.status).toBe(400);
-    expect((await outcome).code).toBe("OAUTH_STATE_MISMATCH");
+  test("ignores stale callbacks and completes only the current sign-in", async () => {
+    const { flow, state, callback } = await start();
+    expect((await callback({ code: "old-code", state: "previous-flow" })).status).toBe(400);
+    expect((await callback({ error: "access_denied" })).status).toBe(400);
     expect(tokenCalls).toHaveLength(0);
+    await callback({ code: "current-code", state });
+    expect((await flow).access_token).toBe("synthetic-access");
+    expect(tokenCalls.map((call) => call.form.get("code"))).toEqual(["current-code"]);
   });
 
   test("rejects a callback with no code", async () => {
@@ -188,14 +189,28 @@ describe("runPkceFlow", () => {
     expect(err.message).toContain("access_denied");
   });
 
+  test("keeps provider-supplied denial details out of the page and CLI error", async () => {
+    const { flow, state, callback } = await start();
+    const outcome = rejection(flow);
+    const detail = "provider-private-diagnostic";
+    const page = await callback({ error: detail, state });
+    expect(page.status).toBe(400);
+    expect(await page.text()).not.toContain(detail);
+    const err = await outcome;
+    expect(err.code).toBe("OAUTH_DENIED");
+    expect(err.message).not.toContain(detail);
+    expect(tokenCalls).toHaveLength(0);
+  });
+
   test("surfaces a token endpoint rejection with its status", async () => {
-    tokenReply = () => new Response("invalid_grant", { status: 400 });
+    tokenReply = () => new Response("provider-private-diagnostic", { status: 400 });
     const { flow, state, callback } = await start();
     const outcome = rejection(flow);
     await callback({ code: "auth-code", state });
     const err = await outcome;
     expect(err.code).toBe("OAUTH_TOKEN_EXCHANGE_FAILED");
     expect(err.message).toContain("400");
+    expect(err.message).not.toContain("provider-private-diagnostic");
   });
 
   test("rejects a 2xx token response that carries no access_token", async () => {
@@ -218,6 +233,23 @@ describe("runPkceFlow", () => {
     const { flow } = await start({ timeoutMs: 50 });
     const err = await rejection(flow);
     expect(err.code).toBe("OAUTH_TIMEOUT");
+    expect(tokenCalls).toHaveLength(0);
+  });
+
+  test("keeps the manual sign-in link usable when a browser opener throws", async () => {
+    const outcome = rejection(
+      runPkceFlow({
+        providerName: "Example",
+        clientId: "client-123",
+        authUrl: "https://auth.example.test/oauth/authorize",
+        tokenUrl: TOKEN_URL,
+        timeoutMs: 50,
+        openUrl: () => {
+          throw new Error("browser unavailable");
+        },
+      }),
+    );
+    expect((await outcome).code).toBe("OAUTH_TIMEOUT");
     expect(tokenCalls).toHaveLength(0);
   });
 });

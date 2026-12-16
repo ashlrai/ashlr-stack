@@ -442,6 +442,9 @@ export async function assertProjectInitialized(cwd?: string): Promise<void> {
   }
 }
 
+/** @deprecated Use assertProjectInitialized for the metadata-only preflight. */
+export { assertProjectInitialized as ensureInitialized };
+
 /**
  * Read a secret value. Phantom Secrets >= 0.7.3 only reveals into an attached
  * terminal after a typed confirmation, so from Stack (piped stdio) this fails

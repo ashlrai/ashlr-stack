@@ -9,6 +9,12 @@
 
 import type { ServiceEntry } from "./config.ts";
 
+export interface DetectedService {
+  provider: string;
+  secrets: string[];
+  mcp?: string;
+}
+
 interface DetectionRule {
   provider: string;
   mcp?: string;

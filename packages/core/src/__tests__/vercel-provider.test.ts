@@ -132,6 +132,7 @@ describe("vercel provision", () => {
     const err = await rejection(vercel.provision(ctx(), auth, {}));
     expect(err.code).toBe("VERCEL_CREATE_FAILED");
     expect(err.message).toContain("500");
+    expect(err.message).not.toContain("quota");
     // POST is not idempotent: a retry could create a second project.
     expect(requested.filter((r) => r.method === "POST")).toHaveLength(1);
   });
@@ -159,6 +160,16 @@ describe("vercel provision", () => {
     await rejection(vercel.provision(ctx(), auth, { existingResourceId: "../v2/user" }));
     expect(requested).toHaveLength(1);
     expect(requested[0].url).toBe(`${API}/v9/projects/..%2Fv2%2Fuser`);
+  });
+
+  test.each(["", ".", ".."])("refuses non-project segment %j before any request", async (id) => {
+    expect((await rejection(vercel.provision(ctx(), auth, { existingResourceId: id }))).code).toBe(
+      "VERCEL_BAD_RESOURCE_ID",
+    );
+    expect((await rejection(vercel.deprovision!(ctx(), auth, id))).code).toBe(
+      "VERCEL_BAD_RESOURCE_ID",
+    );
+    expect(requested).toHaveLength(0);
   });
 });
 

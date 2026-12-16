@@ -88,7 +88,7 @@ ever read (`listSecrets` returns names only).
 
 | Data | Origin | Why it is untrusted | Where it flows |
 | --- | --- | --- | --- |
-| Recipe manifest (`id`, `query`, `createdAt`, `providers`) | A file in `.stack/recipes/` or a remote recipe | Unsigned; origin and integrity are unproven | `wirePhantomForRecipe(recipe)` |
+| Recipe manifest (`id`, `query`, `createdAt`, `providers`) | A file in `.stack/recipes/` or a recipe supplied by a library caller | Unsigned; origin and integrity are unproven | `wirePhantomForRecipe(recipe)` |
 | `providers[].name` | Recipe manifest | Attacker-chosen string; only catalog lookup and the `WEBHOOK_PROVIDERS` set gate it | Vault check, and the stub path `.stack/webhooks/<name>.ts` for the four webhook providers |
 | Webhook request body | Anyone who can POST to a deployed handler | The header check proves only that a header arrived | `await req.text()` in the example handler |
 | Signature header (`stripe-signature`, `svix-signature`, `x-supabase-signature`, `x-hub-signature-256`) | The same request | Present is not valid; its value is never compared | The 400 `Missing signature` check only |
