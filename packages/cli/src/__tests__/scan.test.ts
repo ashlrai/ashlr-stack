@@ -1,11 +1,9 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
 function runCli(
   args: string[],
@@ -34,19 +32,9 @@ function makeProject(files: Record<string, string>): string {
   return dir;
 }
 
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) {
-    const d = created.pop();
-    if (d) rmSync(d, { recursive: true, force: true });
-  }
-});
+const newTmp = tmpDirs();
 
-function tmp(files: Record<string, string>): string {
-  const d = makeProject(files);
-  created.push(d);
-  return d;
-}
+const tmp = (files: Record<string, string>) => newTmp.track(makeProject(files));
 
 // ── --json mode ────────────────────────────────────────────────────────────
 

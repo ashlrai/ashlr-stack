@@ -6,9 +6,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { mapPool } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY } from "./_cli.ts";
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CLI_ENTRY = join(SRC_DIR, "index.ts");
 
 // Help output must not read or write the real user profile.
 const HOME = mkdtempSync(join(tmpdir(), "stack-help-"));

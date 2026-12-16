@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { takeDebugFlag } from "../lib/run-cli.ts";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 
 /**
@@ -13,18 +13,9 @@ import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
  * CLI in a throwaway project.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const newTmp = tmpDirs();
 
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
-
-function tmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-errmsg-"));
-  created.push(dir);
-  return dir;
-}
+const tmp = () => newTmp("stack-errmsg-");
 
 const STACK_TOML = (services = "") =>
   `[stack]\nversion = "1"\nproject_id = "stk_test01"\n${services}\n[[environments]]\nname = "dev"\ndefault = true\n`;

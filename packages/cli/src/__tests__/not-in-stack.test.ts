@@ -1,10 +1,9 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { notInStackMessage } from "../lib/not-in-stack.ts";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
 /**
  * `stack remove <name>` and `stack open <name>` for a name that is not in
@@ -13,18 +12,9 @@ import { notInStackMessage } from "../lib/not-in-stack.ts";
  * a registry entry.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const newTmp = tmpDirs();
 
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
-
-function tmp(): string {
-  const d = mkdtempSync(join(tmpdir(), "stack-not-in-stack-"));
-  created.push(d);
-  return d;
-}
+const tmp = () => newTmp("stack-not-in-stack-");
 
 function run(args: string[], cwd: string, registry: string) {
   const r = spawnSync("bun", [CLI_ENTRY, ...args], {

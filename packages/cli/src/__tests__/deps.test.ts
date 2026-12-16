@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
 /**
  * `stack deps` without --json is the graph a person reads. It has to agree
@@ -11,16 +10,10 @@ import { fileURLToPath } from "node:url";
  * the same totals, and nothing counted that is not shown or explained.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
-
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
+const newTmp = tmpDirs();
 
 function project(services: string, stack = ""): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-deps-"));
-  created.push(dir);
+  const dir = newTmp("stack-deps-");
   writeFileSync(join(dir, ".stack.toml"), `[stack]\nversion = "1"\n${stack}\n${services}`);
   writeFileSync(join(dir, ".stack.local.toml"), '[stack]\nproject_id = "stk_deps00001"\n');
   return dir;
@@ -139,8 +132,7 @@ describe("stack deps (human graph)", () => {
   });
 
   test("outside a project: exit 1 and the command that fixes it", () => {
-    const dir = mkdtempSync(join(tmpdir(), "stack-deps-"));
-    created.push(dir);
+    const dir = newTmp("stack-deps-");
     const r = deps(dir);
     expect(r.code).toBe(1);
     expect(r.out).toContain("Run `stack init` first.");

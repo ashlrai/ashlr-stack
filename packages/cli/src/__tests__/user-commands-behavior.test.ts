@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
 /**
  * Human-readable behavior of `stack telemetry`, `stack providers` and
@@ -11,18 +10,9 @@ import { fileURLToPath } from "node:url";
  * what a person at a terminal sees and what state the commands leave behind.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const newTmp = tmpDirs();
 
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
-
-function home(): string {
-  const d = mkdtempSync(join(tmpdir(), "stack-user-cmds-"));
-  created.push(d);
-  return d;
-}
+const home = () => newTmp("stack-user-cmds-");
 
 function stack(args: string[], cwd: string) {
   // Same HOME across calls so telemetry state persists between them.

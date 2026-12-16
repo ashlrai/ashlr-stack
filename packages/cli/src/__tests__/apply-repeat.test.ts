@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkFiles } from "../../../core/src/__tests__/_harness.ts";
+import { tmpDirs } from "./_cli.ts";
 import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 
 /**
@@ -18,19 +18,9 @@ const MARKER = "TODO_STACK_APPLY";
 
 setDefaultTimeout(30_000);
 
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
+const newTmp = tmpDirs();
 
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-apply-repeat-"));
-  createdDirs.push(dir);
-  return dir;
-}
+const mkTmp = () => newTmp("stack-apply-repeat-");
 
 describe("stack apply repeated runs", () => {
   it("preserves an unchanged plan and existing vault value on both runs", () => {

@@ -1,39 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY, runCli, tmpDirs } from "./_cli.ts";
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const newTmp = tmpDirs();
 
-function runCli(args: string[], cwd?: string): { stdout: string; stderr: string; code: number } {
-  const result = spawnSync("bun", [CLI_ENTRY, ...args], {
-    encoding: "utf8",
-    cwd,
-    env: { ...process.env, NO_COLOR: "1", CI: "1" },
-  });
-  return {
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-    code: result.status ?? 0,
-  };
-}
-
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-swap-"));
-  createdDirs.push(dir);
-  return dir;
-}
+const mkTmp = () => newTmp("stack-swap-");
 
 /** Write a minimal .stack.toml with `from` configured so swap validation passes. */
 function seedConfig(dir: string, serviceName: string): void {
@@ -161,8 +135,7 @@ describe("stack swap — integration (mocked)", () => {
     originalCwd = process.cwd();
 
     // Set up fake phantom binary
-    phantomDir = mkdtempSync(join(tmpdir(), "swap-phantom-"));
-    createdDirs.push(phantomDir);
+    phantomDir = newTmp("swap-phantom-");
 
     const vaultPath = join(phantomDir, "vault.json");
     writeFileSync(vaultPath, JSON.stringify({}));
@@ -212,8 +185,7 @@ esac
 
     process.env.PATH = `${phantomDir}:${originalPath}`;
 
-    tmpDir = mkdtempSync(join(tmpdir(), "swap-int-"));
-    createdDirs.push(tmpDir);
+    tmpDir = newTmp("swap-int-");
   });
 
   afterEach(() => {

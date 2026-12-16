@@ -2,10 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+import { join } from "node:path";
+import { CLI_ENTRY } from "./_cli.ts";
 
 function runCli(args: string[], opts: { stackToml?: string } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), "stack-ci-cmd-"));

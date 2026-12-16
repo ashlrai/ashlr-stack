@@ -1,9 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { type CommandDef, defineCommand } from "citty";
 import { TOOLS } from "../../../mcp/src/tools.ts";
 import { addCommand } from "../commands/add.ts";
@@ -17,17 +13,12 @@ import { templatesCommand } from "../commands/templates.ts";
 import { upgradeCommand } from "../commands/upgrade.ts";
 import { normalizeKebabFlags } from "../lib/normalize-args.ts";
 import { findUnknownFlag } from "../lib/unknown-flags.ts";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
-
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
+const newTmp = tmpDirs();
 
 function stack(args: string[]) {
-  const cwd = mkdtempSync(join(tmpdir(), "stack-unknown-flags-"));
-  created.push(cwd);
+  const cwd = newTmp("stack-unknown-flags-");
   const r = spawnSync("bun", [CLI_ENTRY, ...args], {
     cwd,
     encoding: "utf8",
