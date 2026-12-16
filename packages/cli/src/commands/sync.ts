@@ -23,7 +23,9 @@ export const syncCommand = defineCommand({
     // Reject an unknown platform before asking for Phantom: the platform list
     // does not depend on it, and an agent should get the real error first.
     if (!SUPPORTED.includes(args.platform as Platform)) {
-      outroError(`Unsupported platform "${args.platform}". Use: ${SUPPORTED.join(", ")}`);
+      outroError(
+        `Unsupported platform "${args.platform}"; nothing was synced. Use one of ${SUPPORTED.join(", ")}, for example \`stack sync --platform vercel\`.`,
+      );
       return;
     }
     await requirePhantom();
@@ -31,7 +33,7 @@ export const syncCommand = defineCommand({
     const entry = config.services[args.platform];
     if (!entry?.resource_id) {
       outroError(
-        `No ${args.platform} project found in .stack.toml. Run \`stack add ${args.platform}\` first.`,
+        `No ${args.platform} project in .stack.toml, so there is nowhere to sync to. Run \`stack add ${args.platform}\`, then \`stack sync --platform ${args.platform}\` again.`,
       );
       return;
     }

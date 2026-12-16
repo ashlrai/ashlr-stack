@@ -7,6 +7,7 @@ import {
 } from "@ashlr/stack-core";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
+import { noConfigMessage } from "../lib/not-in-stack.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
 
 /**
@@ -96,7 +97,7 @@ export const projectsCommand = defineCommand({
         intro("stack projects register");
         const entry = await registerProject(process.cwd());
         if (!entry) {
-          outroError("No .stack.toml in the current directory — run `stack init` first.");
+          outroError(noConfigMessage());
           return;
         }
         outro(colors.green(`Registered ${entry.name} (${entry.project_id}).`));

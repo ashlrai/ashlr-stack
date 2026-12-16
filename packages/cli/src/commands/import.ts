@@ -39,7 +39,10 @@ function parseImportEnv(raw: string): ReturnType<typeof parseEnv> {
     } else if (seen.has(key)) {
       reason = `duplicate key ${key}`;
     }
-    if (reason) throw new Error(`Invalid .env input on line ${index + 1}: ${reason}.`);
+    if (reason)
+      throw new Error(
+        `Invalid .env input on line ${index + 1}: ${reason}. Nothing was imported; fix that line and run the import again.`,
+      );
     seen.add(key);
   }
   return parseEnv(raw);
@@ -193,7 +196,9 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
   try {
     const envPath = join(process.cwd(), from);
     if (!existsSync(envPath)) {
-      fail(`${envPath} not found.`);
+      fail(
+        `${envPath} not found. Point --from at your env file, for example \`stack import --from .env.local --json\`.`,
+      );
       return;
     }
     let phantomInstalled = true;

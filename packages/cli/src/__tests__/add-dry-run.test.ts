@@ -100,13 +100,15 @@ describe("stack add <unknown provider>", () => {
     const out = stdout + stderr;
     expect(code).toBe(1);
     expect(out).toContain('Unknown provider "supabse". Did you mean supabase?');
-    expect(out).not.toContain("No .stack.toml found");
+    expect(out).not.toContain("No .stack.toml");
   });
 
-  it("a name with no close match still points at the catalog", () => {
+  it("a name with no close match names it and shows the command to run", () => {
     const { stdout, stderr, code } = runCli(["add", "zzzzzzzz"], mkTmp());
     expect(code).toBe(1);
-    expect(stdout + stderr).toContain("Pick one from the catalog above.");
+    expect(stdout + stderr).toContain(
+      'Unknown provider "zzzzzzzz". Pick a name from the list above and run `stack add <provider>`, for example `stack add supabase`.',
+    );
   });
 
   it("a known provider outside a project still says to run stack init", () => {
@@ -114,6 +116,9 @@ describe("stack add <unknown provider>", () => {
     createdDirs.push(dir);
     const { stdout, stderr, code } = runCli(["add", "supabase"], dir);
     expect(code).toBe(1);
-    expect(stdout + stderr).toContain("No .stack.toml found. Run `stack init` first.");
+    // Names the path it looked at, so a wrong directory is visible.
+    expect(stdout + stderr).toMatch(
+      /No \.stack\.toml at \S+\.stack\.toml\. Run `stack init` first\./,
+    );
   });
 });

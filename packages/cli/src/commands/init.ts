@@ -9,6 +9,7 @@ import {
   writeConfig,
 } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
+import { unknownTemplateMessage } from "../lib/not-in-stack.ts";
 import { provisionProviders } from "../lib/provision-loop.ts";
 import { colors, intro, outro, outroError, prompts } from "../ui.ts";
 
@@ -56,7 +57,7 @@ export const initCommand = defineCommand({
     const cwd = process.cwd();
     if (hasConfig(cwd) && !args.force) {
       outroError(
-        `${colors.bold(".stack.toml")} already exists at ${resolveConfigPath(cwd)}. Pass --force to overwrite.`,
+        `${colors.bold(".stack.toml")} already exists at ${resolveConfigPath(cwd)}, so nothing was written. Run \`stack status\` to see this project, or \`stack init --force\` to overwrite it.`,
       );
       return;
     }
@@ -94,9 +95,7 @@ export const initCommand = defineCommand({
     if (templateName) {
       const loaded = await loadTemplate(templateName);
       if (!loaded) {
-        outroError(
-          `Unknown template: ${templateName}. Run \`stack templates list\` for the names.`,
-        );
+        outroError(unknownTemplateMessage(templateName));
         return;
       }
       config = loaded;
@@ -141,7 +140,7 @@ export const initCommand = defineCommand({
 
       if (failures.length > 0) {
         outroError(
-          `Some services failed to provision: ${failures.map((f) => `${f.name}: ${f.message}`).join("; ")}`,
+          `Some services failed to provision: ${failures.map((f) => `${f.name}: ${f.message}`).join("; ")}. Fix the cause, then run \`stack init --template ${templateName} --force\` again.`,
         );
         return;
       }
