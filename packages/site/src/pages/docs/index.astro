@@ -2,7 +2,7 @@
 import Docs from "~/layouts/Docs.astro";
 import { Code } from "astro:components";
 import { DOCS_NAV } from "~/lib/docs-nav";
-import { PUBLISHED_VERSION, SOURCE_VERSION } from "~/lib/site-facts.generated";
+import { PROVIDER_COUNT, PUBLISHED_VERSION, SOURCE_VERSION } from "~/lib/site-facts.generated";
 ---
 
 <Docs
@@ -103,7 +103,7 @@ codex mcp add ashlr-stack -- npx -y -p @ashlr/stack -p ashlr-stack-mcp ashlr-sta
         Providers
       </h3>
       <p class="text-[13px] text-ink-400 leading-relaxed">
-        39 source catalog entries. Adapter notes and available MCP descriptors,
+        {PROVIDER_COUNT} source catalog entries. Adapter notes and available MCP descriptors,
         where its dashboard is.
       </p>
     </a>

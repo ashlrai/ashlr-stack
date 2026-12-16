@@ -532,10 +532,10 @@ When the user describes *what they're building* rather than *which providers to 
 ```bash
 # 1. Pick providers from a brief and freeze as a Recipe
 stack recommend "B2B SaaS with auth, AI, and payments" --save
-# → .stack/recipes/saas-auth-ai-payments.toml
+# → .stack/recipes/b2b-saas-with-auth-ai-and-payments.toml
 
 # 2. Provision the saved recipe; optional wiring results require verification
-stack apply saas-auth-ai-payments
+stack apply b2b-saas-with-auth-ai-and-payments
 ```
 
 Same flow from an agent over MCP:
@@ -543,8 +543,8 @@ Same flow from an agent over MCP:
 ```
 User: I'm building a SaaS — help me pick and wire the stack.
 Agent: [calls stack_recommend { query: "B2B SaaS with auth, AI, and payments", save: true }]
-       → recipe id: saas-auth-ai-payments
-       [calls stack_apply { recipe_id: "saas-auth-ai-payments" }]
+       → recipe id: b2b-saas-with-auth-ai-and-payments
+       [calls stack_apply { recipe_id: "b2b-saas-with-auth-ai-and-payments" }]
        → setup report; inspect provider failures and optional wiring results.
 ```
 

@@ -1,4 +1,4 @@
-# Edge-first starter: Cloudflare Workers + Turso DB + Clerk auth.
+# Edge-first starter: Cloudflare Workers + Turso DB + Clerk auth + Sentry.
 # Pairs well with Next.js-on-Cloudflare or Hono.
 
 [stack]

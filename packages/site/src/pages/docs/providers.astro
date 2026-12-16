@@ -25,7 +25,8 @@ function authLabel(kind: string): string {
   }
 }
 
-const mcpCount = PROVIDERS_REF.filter((p) => p.mcp).length;
+const mcpCount = PROVIDERS_REF.filter((p) => p.mcp && !p.mcp.preview).length;
+const mcpPreviewCount = PROVIDERS_REF.filter((p) => p.mcp?.preview).length;
 
 const pageUrl = `${SITE_URL}/docs/providers/`;
 
@@ -80,9 +81,10 @@ const providerList = itemListSchema({
     Stack ships with <strong>{PROVIDERS_REF.length} curated providers</strong>{" "}
     across {PROVIDER_CATEGORIES.length} categories. Each provider knows how to
     log in, provision a resource (when applicable), fetch credentials, and
-    wire the output into your project files. {mcpCount} of them also install
-    an MCP server so an LLM editor can work with the service without leaving
-    your chat.
+    wire the output into your project files. {mcpCount} of them also wire
+    an MCP server entry into <code>.mcp.json</code> ({mcpPreviewCount} more
+    have planned MCP entries marked <code>MCP (preview)</code> below) so an
+    LLM editor can work with the service without leaving your chat.
   </p>
 
   <div class="callout callout-info">
@@ -177,11 +179,25 @@ const providerList = itemListSchema({
                   </code>
                   {p.mcp && (
                     <span
-                      class="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] px-2 py-0.5 rounded-full border border-cyan-400/30 bg-cyan-400/5 text-cyan-300"
-                      title={p.mcp.detail}
+                      class={
+                        p.mcp.preview
+                          ? "inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] px-2 py-0.5 rounded-full border border-ink-600 bg-ink-800/60 text-ink-400"
+                          : "inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] px-2 py-0.5 rounded-full border border-cyan-400/30 bg-cyan-400/5 text-cyan-300"
+                      }
+                      title={
+                        p.mcp.preview
+                          ? `Planned MCP entry (not yet auto-wired by stack add): ${p.mcp.detail}`
+                          : p.mcp.detail
+                      }
                     >
-                      <span class="w-1 h-1 bg-cyan-300 rounded-full"></span>
-                      MCP
+                      <span
+                        class={
+                          p.mcp.preview
+                            ? "w-1 h-1 bg-ink-400 rounded-full"
+                            : "w-1 h-1 bg-cyan-300 rounded-full"
+                        }
+                      ></span>
+                      {p.mcp.preview ? "MCP (preview)" : "MCP"}
                     </span>
                   )}
                   {p.keyOnly && (
@@ -239,6 +255,9 @@ const providerList = itemListSchema({
                   </dt>
                   <dd class="text-ink-200">
                     <code class="mono text-[12.5px]">{p.mcp.name}</code>
+                    {p.mcp.preview && (
+                      <span class="ml-2 text-[11px] text-ink-400">(preview — not yet auto-wired by <code>stack add</code>)</span>
+                    )}
                     <div class="text-[12px] text-ink-400 mt-0.5">{p.mcp.detail}</div>
                   </dd>
                 </>

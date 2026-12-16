@@ -92,7 +92,7 @@ export const CLI_COMMANDS: CliCommand[] = [
       { command: "stack init --noInteractive", comment: "# CI-safe blank init" },
     ],
     notes:
-      "Warns (but proceeds) if Phantom isn't on $PATH. `stack add` requires Phantom; `stack init` does not.",
+      "Blank `stack init` (or `--noProvision` / `--dryRun`) warns and proceeds if Phantom isn't on $PATH; `stack init --template <name>` provisions services and requires Phantom.",
   },
   {
     name: "stack import",

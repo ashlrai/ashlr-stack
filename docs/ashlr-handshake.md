@@ -38,8 +38,10 @@ Rules every implementation follows:
 `stack doctor --ecosystem` (add `--json` for `{ "ecosystem": [...] }`) runs
 `<command> --ashlr-handshake --json` for `phm`, `phantom`, `locus`, `lexicon`,
 `mdopener-mcp` and `ashlr-plugin`, and shows each tool's name, version and
-capabilities. Each probe has a 2 second timeout, and its environment is only
-PATH, HOME, USER, locale and TMPDIR, so no token reaches another tool. A tool
+capabilities. Each probe has a 2 second timeout, and its environment is limited
+to PATH, HOME, USER, locale, TMPDIR, `NO_COLOR=1` and standard Windows path/system
+variables (`USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP`, `SystemRoot`,
+`PATHEXT`, `ComSpec`), so no token reaches another tool. A tool
 that is not installed is `missing`; one that does not answer v1 in time is
 `no-handshake`. Neither fails the run, and no `.stack.toml` is needed.
 
@@ -102,7 +104,8 @@ Status checks configuration; run its suggested `stack doctor` to check services.
 Suggestions never execute automatically. Other doctor modes keep their existing output.
 
 Every tool's machine-readable doctor output carries one shared wrapper, so a
-cross-tool doctor reads the same five fields everywhere. The rules are the
+cross-tool doctor reads the same six fields everywhere (`kind`, `schema_version`,
+`tool`, `status`, `native_status`, `checks`). The rules are the
 `doctor` section of `contract/ashlr-handshake.v1.json`.
 
 ```json
@@ -131,7 +134,8 @@ cross-tool doctor reads the same five fields everywhere. The rules are the
 | ashlr-stack | `stack doctor --json` | `passed` / `failed` | a service `error` or a refused Phantom preflight is fail; a service `warn` or `unchecked`, or no services at all, is warn |
 | ashlr-stack | `stack doctor --json` with an `error` (no `.stack.toml`, no Phantom, usage) | `error` | fail |
 | ashlr-stack | `stack doctor --ecosystem --json` | `informational` | ok; a companion with contract drift is warn; missing tools are info |
-| ashlr-stack | `stack doctor --ecosystem --fix --json` | `preview` / `apply` | a run that stopped at a tool is fail; a failed preview is warn |
+| ashlr-stack | `stack doctor --ecosystem --fix --json` | `preview` / `apply` | a run that stopped at a tool is fail; otherwise top-level `status` is ok (a failed preview marks that tool's check `warn`) |
+| ashlr-stack | `stack doctor --ecosystem --install --json` | `preview` / `apply` | blocked or failed steps are fail; manual steps are warn; planned/installed/checked steps are ok |
 | ashlr-stack | `stack doctor --reconcile --json` | `in-sync` / `drift` | orphaned or untracked services are warn |
 | locus | `locus doctor --json` | `SAFE` / `WARN` / `UNSAFE` (`verdict`) | SAFE ok, WARN warn, UNSAFE fail; findings map info, warn, unsafe to info, warn, fail |
 | lexicon | `lexicon doctor --json` | `ok` / `failed` | any `fail` check is fail, else any `warn` is warn |

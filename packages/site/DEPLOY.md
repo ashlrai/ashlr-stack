@@ -60,7 +60,7 @@ npx vercel --prod
    - Cloudflare dashboard → Pages → **Create a project** → **Connect to Git** → pick `ashlrai/ashlr-stack`.
    - Build settings:
      - **Framework preset**: Astro
-     - **Build command**: `cd packages/site && bun install && bun run build`
+     - **Build command**: `bun install --frozen-lockfile && bun run --cwd packages/site build`
      - **Build output directory**: `packages/site/dist`
      - **Root directory**: leave as `/`
      - **Node version / env vars**: none required.
@@ -112,5 +112,5 @@ Hit these URLs once `stack.ashlr.ai` resolves:
 - [ ] `https://stack.ashlr.ai/llms.txt` — returns the LLM-discoverability summary
 - [ ] `https://stack.ashlr.ai/manifest.webmanifest` — returns valid JSON
 - [ ] OG preview at [opengraph.xyz/url/https%3A%2F%2Fstack.ashlr.ai](https://www.opengraph.xyz/url/https%3A%2F%2Fstack.ashlr.ai) — shows ▲ stack card
-- [ ] [search.google.com/test/rich-results](https://search.google.com/test/rich-results) — validates the three JSON-LD schemas
+- [ ] [search.google.com/test/rich-results](https://search.google.com/test/rich-results) — validates the five homepage JSON-LD schemas (`Organization`, `WebSite`, `SoftwareApplication`, `FAQPage`, `BreadcrumbList`)
 - [ ] Submit sitemap at [search.google.com/search-console](https://search.google.com/search-console) once the domain is verified

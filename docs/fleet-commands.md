@@ -92,7 +92,11 @@ same contract dispatchd applies today. It does not change dispatchd's lane
 admission — it reports what a capability-driven scheduler would see. Declare
 resources in `capabilities.json` beside the queue directory
 (`{ "schema": "fleet.capabilities.v1", "resources": { "<id>": { "roles": [...],
-"capabilities": [...], "tiers": [...] } } }`); absent or invalid declarations
-fall back to the implementer default and are counted in `capabilitiesDropped`.
+"capabilities": [...], "tiers": [...] } } }`); absent declarations (missing file
+or unlisted resource) fall back to the implementer default without incrementing
+`sources.capabilitiesDropped`. Invalid per-resource entries inside a valid
+`capabilities.json` fall back to the implementer default and increment
+`sources.capabilitiesDropped` (a malformed or wrong-schema file sets
+`sources.capabilities` to `"invalid"` with `sources.capabilitiesDropped: 0`).
 
 For authoring and reviewing fleet jobs, see [Fleet job prompts](fleet-job-prompts.md).

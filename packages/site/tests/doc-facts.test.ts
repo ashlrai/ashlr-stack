@@ -11,7 +11,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { slugifyQuery } from "../../core/src/ai/recipe";
-import { PROVIDERS_REF } from "../../core/src/catalog";
+import { PROVIDER_CATEGORIES, PROVIDERS_REF } from "../../core/src/catalog";
 import { listProviderNames } from "../../core/src/providers/index";
 import { listTemplates } from "../../core/src/templates";
 import { TOOLS } from "../../mcp/src/tools";
@@ -254,6 +254,55 @@ describe("doc facts: templates", () => {
     expect(query).toBeDefined();
     expect(guide).toContain(`stack apply ${slugifyQuery(query!)} --dryRun`);
     expect(guide).not.toContain("STACK_RECIPE_BASE_URL");
+  });
+
+  test("paired recommend --save and stack apply examples across agent docs match slugifyQuery()", () => {
+    const pairRe =
+      /stack recommend "([^"<>]+)" --save[\s\S]{0,200}?stack apply ([a-z0-9][a-z0-9-]*)/g;
+    for (const rel of [
+      "packages/site/src/data/agent-guide.txt",
+      "packages/site/public/llms.txt",
+      "packages/site/src/data/llms-full.txt",
+      "packages/site/public/llms-full.txt",
+      "packages/site/src/pages/docs/recommend.astro",
+    ]) {
+      const pairs = [...read(rel).matchAll(pairRe)];
+      expect(pairs.length, `${rel}: expected paired recommend --save -> apply example`).toBeGreaterThan(0);
+      for (const [, query, appliedId] of pairs) {
+        expect(appliedId, `${rel}: stack apply slug mismatch for "${query}"`).toBe(
+          slugifyQuery(query),
+        );
+      }
+    }
+  });
+
+  test("docs do not regress to nonexistent secret slots, flags, or recipe id shapes", () => {
+    const forbidden: Array<[string, string]> = [
+      ["packages/site/src/pages/docs/config.astro", "SUPABASE_STACK_PAT"],
+      ["packages/site/src/pages/docs/faq.astro", "SUPABASE_STACK_PAT"],
+      ["packages/site/src/pages/docs/add.astro", "CLERK_PUBLISHABLE_KEY"],
+      ["packages/site/src/lib/templates-ref.ts", "POSTHOG_PROJECT_API_KEY"],
+      ["docs/phantom-locus.md", "phantom add --rotate"],
+      ["packages/plugin/commands/recommend.md", "rec_xxx"],
+      ["packages/plugin/commands/apply.md", "rec_xxx"],
+    ];
+    for (const [rel, token] of forbidden) {
+      expect(read(rel), `${rel} should not contain ${token}`).not.toContain(token);
+    }
+  });
+
+  test("openapi.json enums match catalog categories and env subcommands", () => {
+    const spec = JSON.parse(read("packages/site/public/openapi.json"));
+    const envSub = spec.paths["/cli/env"].get.parameters.find(
+      (p: { name: string }) => p.name === "sub",
+    );
+    expect(envSub.schema.enum).toEqual(["show", "export", "diff"]);
+    expect(spec.components.schemas.ProviderEntry.properties.category.enum).toEqual([
+      ...PROVIDER_CATEGORIES,
+    ]);
+    expect(spec.components.schemas.RecommendOutput.properties.hits.items.properties.category.enum).toEqual(
+      [...PROVIDER_CATEGORIES],
+    );
   });
 });
 

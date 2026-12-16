@@ -16,7 +16,7 @@ Then render the hits as a short bulleted list, one line per provider:
 • <displayName>  <category>  — <rationale-or-blurb>
 ```
 
-After the list, show the saved recipe id on its own line (e.g. `Recipe: rec_xxx`).
+After the list, show the saved recipe id on its own line (e.g. `Recipe: b2b-saas-with-auth-ai-and-payments`).
 
 Suggest the next step verbatim:
 

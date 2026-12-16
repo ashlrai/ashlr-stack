@@ -39,10 +39,11 @@ There is no local coverage threshold; [Codecov statuses](../codecov.yml) are
 informational and uploader errors are nonfatal. A red Coverage workflow alone
 therefore does not establish a missing artifact or low coverage.
 
-A fresh-checkout reproduction on Bun 1.3.14 fails package-file validation because
-`packages/cli/binaries/` is absent; the CLI manifest includes `binaries/**/*`.
-That is a test failure to route to the existing test/guardian fixup, not evidence
-to change coverage publishing. Historical guardian runs need their own failing
+Historically, a fresh checkout on Bun 1.3.14 failed package-file validation when
+`packages/cli/binaries/` was absent (`test/package-files-paths.test.ts` now skips
+`binaries/` and passes on a fresh checkout). When a test fails in coverage runs,
+route that failure to the test/guardian fixup rather than changing coverage
+publishing. Historical guardian runs need their own failing
 step logs to establish the cause. The regression fixtures cover failing tests
 with LCOV, successful tests without LCOV, and stale artifacts separately.
 They also reproduce a stall during module loading, where Bun's per-test timeout
