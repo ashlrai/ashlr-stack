@@ -1,11 +1,5 @@
-import {
-  PhantomTimeoutError,
-  type StackConfig,
-  hasConfig,
-  listSecrets,
-  probePhantomInstalled,
-  readConfig,
-} from "@ashlr/stack-core";
+import { type StackConfig, hasConfig, readConfig } from "@ashlr/stack-core/config";
+import { PhantomTimeoutError, listSecrets, probePhantomInstalled } from "@ashlr/stack-core/phantom";
 import { defineCommand } from "citty";
 import { exitWithJsonError } from "../lib/json-error.ts";
 import {

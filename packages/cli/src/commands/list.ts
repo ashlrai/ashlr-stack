@@ -1,4 +1,4 @@
-import { type StackConfig, readConfig } from "@ashlr/stack-core";
+import { type StackConfig, readConfig } from "@ashlr/stack-core/config";
 import { defineCommand } from "citty";
 import { exitWithJsonError } from "../lib/json-error.ts";
 import { colors } from "../ui.ts";
