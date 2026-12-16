@@ -261,7 +261,7 @@ export interface GcEntry {
   pr?: string;
 }
 
-export interface FleetGcOptions {
+interface FleetGcOptions {
   root: string;
   runs: string;
   queue?: string;

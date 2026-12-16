@@ -178,7 +178,7 @@ describe("operation-owned credential persistence", () => {
         return { id: "inert" };
       },
     });
-    p.materialize = async (context, resource, auth) => {
+    p.materialize = async (context, _resource, auth) => {
       await storeProviderSecret(context, "FIXTURE_KEY", auth.token);
       return {
         secrets: { FIXTURE_KEY: auth.token, NEW_SLOT: "new" },

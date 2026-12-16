@@ -26,7 +26,7 @@ import { colors } from "../ui.ts";
  * fields may be added but existing ones must not change meaning.
  * Secret *names* only — never values.
  */
-export interface StatusReport {
+interface StatusReport {
   schema: "ashlr.stack.status/v1";
   next_step: NextStep;
   config: {
@@ -103,7 +103,7 @@ export function buildStatusReport(input: {
 }
 
 /** Probes `stack status` can swap in tests. Production uses the real filesystem and Phantom. */
-export interface StatusDeps {
+interface StatusDeps {
   hasConfig: () => boolean;
   readConfig: () => Promise<StackConfig>;
   /** `"timeout"` means installed is unknown, not missing. */

@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
-export interface GitWaitOptions {
+interface GitWaitOptions {
   timeoutMs?: number;
   onWait?: () => void;
 }

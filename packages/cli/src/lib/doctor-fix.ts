@@ -261,7 +261,7 @@ interface ToolReport {
   manual_reason?: string;
 }
 
-export interface FixReport {
+interface FixReport {
   mode: "preview" | "apply";
   tools: ToolReport[];
   stopped_at: string | null;
@@ -309,7 +309,7 @@ function capabilityOf(entry: EcosystemEntry | undefined, tool: FixTool): boolean
   );
 }
 
-export interface FixDeps {
+interface FixDeps {
   table?: FixTool[];
   entries?: EcosystemEntry[];
   runner?: FixRunner;

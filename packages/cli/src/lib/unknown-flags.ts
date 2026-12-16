@@ -20,7 +20,7 @@ import type { ArgsDef, CommandDef } from "citty";
  *   - negative numbers such as `-1`, which are values, not options,
  *   - `--no-<flag>` negation of a declared flag, and `--help`/`-h`.
  */
-export interface UnknownFlag {
+interface UnknownFlag {
   /** The option as typed, without any `=value`. */
   flag: string;
   /** The command it was given to, e.g. `stack templates list`. */

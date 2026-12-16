@@ -20,7 +20,7 @@ import { type FleetSourceStatus, fleetRunsPath, readFleetJsonl } from "../lib/fl
 
 export const defaultRunsPath = (): string => fleetRunsPath("stacksync", "job-runs.jsonl");
 
-export interface SheetStatusReportWithSource extends SheetStatusReport {
+interface SheetStatusReportWithSource extends SheetStatusReport {
   /** Underlying table read result; anything but "ok" means the surface is degraded. */
   source: FleetSourceStatus;
 }
@@ -44,7 +44,7 @@ export async function collectSheetStatusReport(
   };
 }
 
-export interface SheetReconcileReportWithSource extends Omit<SheetReconcileReport, "verdict"> {
+interface SheetReconcileReportWithSource extends Omit<SheetReconcileReport, "verdict"> {
   /** "unknown" when the table could not be read — a missing record is not evidence. */
   verdict: SheetReconcileVerdict | "unknown";
   source: FleetSourceStatus;

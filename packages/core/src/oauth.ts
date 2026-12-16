@@ -36,7 +36,7 @@ export interface PkceFlowOptions {
   openUrl?: (url: string) => void;
 }
 
-export interface TokenResponse {
+interface TokenResponse {
   access_token: string;
   token_type?: string;
   expires_in?: number;
