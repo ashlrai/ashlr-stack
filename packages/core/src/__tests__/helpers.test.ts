@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { bearerJsonHeaders, takeRevealRefusals, tryRevealSecret } from "../providers/_helpers.ts";
+import { takeRevealRefusals, tryRevealSecret } from "../providers/_helpers.ts";
 import { type Harness, setupFakePhantom } from "./_harness.ts";
 
 /**
@@ -47,12 +47,5 @@ describe("provider helpers", () => {
     await tryRevealSecret("PRESENT_KEY");
     await tryRevealSecret("NEVER_STORED_KEY");
     expect(takeRevealRefusals()).toEqual([]);
-  });
-
-  test("bearerJsonHeaders returns the canonical shape", () => {
-    const headers = bearerJsonHeaders("my-token") as Record<string, string>;
-    expect(headers.Authorization).toBe("Bearer my-token");
-    expect(headers["content-type"]).toBe("application/json");
-    expect(headers.Accept).toBe("application/json");
   });
 });

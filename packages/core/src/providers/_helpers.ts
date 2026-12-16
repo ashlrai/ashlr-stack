@@ -84,19 +84,6 @@ export async function readLine(): Promise<string> {
 }
 
 /**
- * Build a standard Authorization + content-type + Accept header set for
- * Bearer-token providers. Providers with custom auth header shapes (Anthropic,
- * Upstash, Linear, Supabase PKCE) inline their own.
- */
-export function bearerJsonHeaders(token: string): NonNullable<RequestInit["headers"]> {
-  return {
-    Authorization: `Bearer ${token}`,
-    "content-type": "application/json",
-    Accept: "application/json",
-  };
-}
-
-/**
  * Idempotent GET wrapper for the `verify` closures used by api-key providers
  * (and for any other read-only provider call). Thin shim around
  * `fetchWithRetry` that forces `idempotent: true` — callers are always
