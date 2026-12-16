@@ -171,6 +171,13 @@ test("relative file links in docs/apply-wiring-history.md resolve inside the rep
   expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
 });
 
+test.each(["docs/apply-placeholder-reader-note.md", "docs/apply-changelog-reader-guide.md"])(
+  "relative file links in %s resolve inside the repository",
+  (doc) => {
+    expectRelativeFileLinksInsideRepo(join(ROOT, doc));
+  },
+);
+
 // The docs pages are .astro, which the markdown checks above do not read. A raw
 // <h2> gets no generated id, so every in-site anchor needs an explicit id="".
 test("in-site /docs links and anchors in .astro pages resolve", () => {
