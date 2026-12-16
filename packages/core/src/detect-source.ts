@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { SourceDirectoryNotFoundError } from "./errors.ts";
+import { SourceDirectoryNotFoundError, fsError } from "./errors.ts";
 
 /**
  * Source-level provider detection. Reads package.json / requirements.txt /
@@ -174,7 +174,7 @@ export async function scanSource(
     if (code === "ENOENT" || code === "ENOTDIR") {
       throw new SourceDirectoryNotFoundError(cwd, { cause: error });
     }
-    throw error;
+    throw fsError("SOURCE_DIRECTORY_UNREADABLE", "read", cwd, error);
   }
   if (!root.isDirectory()) throw new SourceDirectoryNotFoundError(cwd);
 
@@ -208,27 +208,43 @@ function rankUp(a: DetectionConfidence, b: DetectionConfidence): DetectionConfid
   return order[Math.max(order.indexOf(a), order.indexOf(b))];
 }
 
+/**
+ * A manifest the scanner found but cannot read (unreadable `requirements.txt`,
+ * a `go.mod` that is a directory). Node's bare `EACCES`/`EISDIR` says neither
+ * which file blocked the scan nor what to do; name it and the fix.
+ */
+async function readScanFile(path: string): Promise<string> {
+  try {
+    return await readFile(path, "utf-8");
+  } catch (err) {
+    throw fsError("SOURCE_FILE_UNREADABLE", "read", path, err);
+  }
+}
+
 async function scanPackageJson(
   cwd: string,
   add: (p: string, s: string, c: DetectionConfidence) => void,
 ): Promise<void> {
   const pkgPath = join(cwd, "package.json");
   if (!existsSync(pkgPath)) return;
+  const text = await readScanFile(pkgPath);
+  let pkg: {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  } | null;
   try {
-    const pkg = JSON.parse(await readFile(pkgPath, "utf-8")) as {
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
-    const allDeps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
-    for (const dep of Object.keys(allDeps)) {
-      for (const rule of JS_RULES) {
-        if (rule.matches(dep)) {
-          add(rule.provider, `package.json:${dep}`, rule.confidence);
-        }
+    pkg = JSON.parse(text);
+  } catch {
+    return; // a malformed package.json is a signal we cannot read, not a blocker
+  }
+  if (pkg === null || typeof pkg !== "object") return;
+  const allDeps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+  for (const dep of Object.keys(allDeps)) {
+    for (const rule of JS_RULES) {
+      if (rule.matches(dep)) {
+        add(rule.provider, `package.json:${dep}`, rule.confidence);
       }
     }
-  } catch {
-    /* malformed package.json — skip */
   }
 }
 
@@ -238,7 +254,7 @@ async function scanPython(
 ): Promise<void> {
   const reqPath = join(cwd, "requirements.txt");
   if (existsSync(reqPath)) {
-    const text = await readFile(reqPath, "utf-8");
+    const text = await readScanFile(reqPath);
     for (const line of text.split(/\r?\n/)) {
       const pkg = line
         .split(/[=<>!~\[]/)[0]
@@ -252,7 +268,7 @@ async function scanPython(
   }
   const pyprojPath = join(cwd, "pyproject.toml");
   if (existsSync(pyprojPath)) {
-    const text = await readFile(pyprojPath, "utf-8");
+    const text = await readScanFile(pyprojPath);
     // Cheap string matching — the TOML module is fine but overkill here.
     for (const rule of PY_RULES) {
       for (const sample of candidatePyprojectNames(rule)) {
@@ -286,7 +302,7 @@ async function scanGoMod(
 ): Promise<void> {
   const path = join(cwd, "go.mod");
   if (!existsSync(path)) return;
-  const text = await readFile(path, "utf-8");
+  const text = await readScanFile(path);
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed.startsWith("require") && !trimmed.match(/^github\.com/)) continue;
@@ -305,7 +321,7 @@ async function scanCargoToml(
 ): Promise<void> {
   const path = join(cwd, "Cargo.toml");
   if (!existsSync(path)) return;
-  const text = await readFile(path, "utf-8");
+  const text = await readScanFile(path);
   for (const rule of RUST_RULES) {
     for (const sample of ["openai", "async-openai", "sentry", "async-stripe"]) {
       if (!rule.matches(sample)) continue;
@@ -371,7 +387,7 @@ async function scanEnvExample(
   for (const candidate of [".env.example", ".env.sample", ".env.template"]) {
     const p = join(cwd, candidate);
     if (!existsSync(p)) continue;
-    const text = await readFile(p, "utf-8");
+    const text = await readScanFile(p);
     const { parseEnv, detectProvider } = await import("./detect.ts");
     for (const { key } of parseEnv(text)) {
       const provider = detectProvider(key);

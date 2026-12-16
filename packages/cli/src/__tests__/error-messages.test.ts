@@ -338,6 +338,49 @@ describe("actionable errors", () => {
     expect(missing.code).toBe(1);
     expect(missing.out).toContain("`stack import --from .env.local --json`");
   });
+
+  test("a .stack.toml that is a directory says what to remove", () => {
+    const dir = tmp();
+    mkdirSync(join(dir, ".stack.toml"));
+    const r = stack(["list"], dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(".stack.toml: it is a directory, not a file.");
+    expect(r.out).toContain("Remove or rename it, then retry.");
+  });
+
+  test("init against an unwritable config names the file and the fix", () => {
+    // `.stack.local.toml` as a directory fails the write portably — no chmod.
+    const dir = tmp();
+    mkdirSync(join(dir, ".stack.local.toml"));
+    const r = stack(["init", "--noInteractive"], dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Cannot write");
+    expect(r.out).toContain(".stack.local.toml");
+    expect(r.out).toContain("it is a directory, not a file");
+  });
+
+  test("import --from a directory says to point at an env file", () => {
+    const r = stack(["import", "--from", ".", "--dryRun"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("it is a directory, not a file");
+    expect(r.out).toContain("`stack import --from .env.local`");
+  });
+
+  test("scan: an unreadable manifest names the file and the fix", () => {
+    const dir = tmp();
+    mkdirSync(join(dir, "go.mod"));
+    const r = stack(["scan"], dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("go.mod: it is a directory, not a file");
+    expect(r.out).toContain("Remove or rename it, then retry.");
+  });
+
+  test("projects where with an unknown name points at projects list", () => {
+    const r = stack(["projects", "where", "nothing-here"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('No registered project named "nothing-here".');
+    expect(r.out).toContain("`stack projects list`");
+  });
 });
 
 describe("--debug", () => {

@@ -1,3 +1,5 @@
+import { dirname } from "node:path";
+
 /**
  * Next step for the failures users hit most, keyed by error code. Appended to
  * the message once, in the constructor, so every surface that prints
@@ -186,4 +188,79 @@ export class SourceDirectoryNotFoundError extends StackError {
       options,
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Filesystem failures — raw Node errors ("EACCES: permission denied, open
+// '/x/.stack.toml'") name neither the fix nor, clearly, the file's role.
+// ---------------------------------------------------------------------------
+
+/** Plain-English reason for a Node fs error, or undefined when unrecognized. */
+export function describeFsFailure(cause: unknown): string | undefined {
+  switch ((cause as NodeJS.ErrnoException | undefined)?.code) {
+    case "EACCES":
+    case "EPERM":
+      return "permission denied";
+    case "EISDIR":
+      return "it is a directory, not a file";
+    case "ENOTDIR":
+      return "a path component is not a directory";
+    case "EEXIST":
+      // `mkdir -p` onto a path that exists as a *file* reports EEXIST.
+      return "a file exists where a directory is needed";
+    case "ENOENT":
+      return "it does not exist";
+    case "ENOSPC":
+      return "the disk is full";
+    case "EROFS":
+      return "the filesystem is read-only";
+    default:
+      return undefined;
+  }
+}
+
+function fsFixFor(code: string | undefined, action: "read" | "write", path: string): string {
+  switch (code) {
+    case "EACCES":
+    case "EPERM":
+      return action === "write"
+        ? `Check that ${dirname(path)} is writable (\`chmod u+w ${dirname(path)}\`), then retry.`
+        : `Check the file's permissions (\`chmod u+r ${path}\`), then retry.`;
+    case "EISDIR":
+    case "ENOTDIR":
+    case "EEXIST":
+      return "Remove or rename it, then retry.";
+    case "ENOSPC":
+      return "Free disk space, then retry.";
+    case "EROFS":
+      return "Run the command in a writable location.";
+    case "ENOENT":
+      return "It may have been removed while the command ran; retry.";
+    default:
+      return "Check the path and permissions, then retry; add --debug for the underlying error.";
+  }
+}
+
+/**
+ * A file Stack needed to read or write refused (`EACCES`, `EISDIR`, `ENOSPC`,
+ * ...). `code` keeps the call site's semantic name (`CONFIG_UNREADABLE`,
+ * `REGISTRY_UNWRITABLE`, ...) for `--json` consumers; the fix is errno-specific
+ * so it is baked into the message (`hint: false`). `label` overrides the
+ * default `read|write <path>` subject when the file's role names it better.
+ */
+export function fsError(
+  code: string,
+  action: "read" | "write",
+  path: string,
+  cause: unknown,
+  label?: string,
+): StackError {
+  const err = cause as NodeJS.ErrnoException | undefined;
+  const reason =
+    describeFsFailure(cause) ?? (cause instanceof Error ? cause.message : String(cause));
+  return new StackError(
+    code,
+    `Cannot ${label ?? `${action} ${path}`}: ${reason}. ${fsFixFor(err?.code, action, path)}`,
+    { cause, hint: false },
+  );
 }

@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { fsError } from "@ashlr/stack-core";
 import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
 import { scanSource } from "@ashlr/stack-core/detect-source";
 import { listProviderNames } from "@ashlr/stack-core/providers";
@@ -96,7 +97,13 @@ export const scanCommand = defineCommand({
       manifest = await readFile(manifestPath, "utf8");
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        problem = `Cannot read dependency manifest "${manifestLabel}".`;
+        problem = fsError(
+          "SOURCE_FILE_UNREADABLE",
+          "read",
+          manifestPath,
+          err,
+          `read dependency manifest "${manifestLabel}"`,
+        ).message;
       }
     }
     if (manifest !== undefined) {

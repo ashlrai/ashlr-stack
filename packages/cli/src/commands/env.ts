@@ -1,7 +1,13 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { findProviderRef, isPhantomInstalled, listSecrets, readConfig } from "@ashlr/stack-core";
+import {
+  describeFsFailure,
+  findProviderRef,
+  isPhantomInstalled,
+  listSecrets,
+  readConfig,
+} from "@ashlr/stack-core";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { INSTALL_STEP } from "../lib/next-step.ts";
@@ -201,7 +207,17 @@ export const envCommand = defineCommand({
           return;
         }
 
-        await writeFile(outPath, content, "utf-8");
+        try {
+          await writeFile(outPath, content, "utf-8");
+        } catch (err) {
+          const reason = describeFsFailure(err);
+          outroError(
+            reason !== undefined
+              ? `Cannot write ${outPath}: ${reason}. Check the directory is writable, or print the file instead with \`stack env export --example --stdout\`.`
+              : `Cannot write ${outPath}: ${(err as Error).message}. Print it instead with \`stack env export --example --stdout\`.`,
+          );
+          return;
+        }
         outro(`${colors.green("✓")} wrote ${outPath}`);
       },
     }),

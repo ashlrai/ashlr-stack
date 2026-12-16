@@ -24,7 +24,7 @@ function scratchDir(): { dir: string; cleanup: () => void } {
 describe("ai/recipe", () => {
   it("rejects a draft with no provider steps", () => {
     expect(() => parseRecipeDraft('{"providers":[]}')).toThrow(
-      "Inference response contained no usable providers",
+      "The local model named no usable providers",
     );
   });
 

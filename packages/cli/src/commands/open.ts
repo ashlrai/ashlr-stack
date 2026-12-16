@@ -22,7 +22,9 @@ export const openCommand = defineCommand({
     const provider = await getProvider(entry.provider);
     const url = provider.dashboardUrl?.(entry);
     if (!url) {
-      outroError(`${provider.displayName} has no dashboard URL configured.`);
+      outroError(
+        `${provider.displayName} has no dashboard URL configured. Run \`stack info ${args.service}\` for what Stack knows about it, or check the provider's console.`,
+      );
       return;
     }
 

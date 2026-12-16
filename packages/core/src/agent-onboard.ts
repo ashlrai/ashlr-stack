@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { copyFile, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import { StackError } from "./errors.ts";
+import { StackError, fsError } from "./errors.ts";
 import {
   atomicWriteJsonFile,
   atomicWriteText,
@@ -265,14 +265,19 @@ export async function applyOnboarding(opts: OnboardOptions = {}): Promise<ApplyR
     }
     const spec = SPECS[item.client];
     const exists = existsSync(item.configPath);
-    const existing = exists ? await readFile(item.configPath, "utf-8") : undefined;
-    const next = spec.format === "toml" ? renderToml(existing) : renderJson(spec, existing);
+    let next: string;
     let backupPath: string | null = null;
-    if (exists) {
-      backupPath = `${item.configPath}.stack-bak-${stamp}`;
-      await copyFile(item.configPath, backupPath);
+    try {
+      const existing = exists ? await readFile(item.configPath, "utf-8") : undefined;
+      next = spec.format === "toml" ? renderToml(existing) : renderJson(spec, existing);
+      if (exists) {
+        backupPath = `${item.configPath}.stack-bak-${stamp}`;
+        await copyFile(item.configPath, backupPath);
+      }
+      await atomicWriteText(item.configPath, next);
+    } catch (err) {
+      throw onboardWriteError(item.client, item.configPath, err);
     }
-    await atomicWriteText(item.configPath, next);
     written.push({
       client: item.client,
       configPath: item.configPath,
@@ -288,9 +293,27 @@ export async function applyOnboarding(opts: OnboardOptions = {}): Promise<ApplyR
       createdAt: new Date().toISOString(),
       entries: written,
     };
-    await atomicWriteJsonFile(mPath, manifest);
+    try {
+      await atomicWriteJsonFile(mPath, manifest);
+    } catch (err) {
+      throw fsError("ONBOARD_WRITE_FAILED", "write", mPath, err);
+    }
   }
   return { written, skipped, verified: planOnboarding(opts), manifestPath: mPath };
+}
+
+/**
+ * A write under `stack onboard --apply` failed: name the client so the error
+ * says which agent's file to fix (`fsError` supplies the errno-specific fix).
+ */
+function onboardWriteError(client: AgentClient, configPath: string, err: unknown): StackError {
+  return fsError(
+    "ONBOARD_WRITE_FAILED",
+    "write",
+    configPath,
+    err,
+    `update the ${client} config at ${configPath}`,
+  );
 }
 
 export interface UndoResult {
@@ -323,24 +346,37 @@ export async function undoOnboarding(opts: { home?: string } = {}): Promise<Undo
       refused.push({ entry, reason: "config file no longer exists" });
       continue;
     }
-    if (sha(await readFile(entry.configPath)) !== entry.postHash) {
-      refused.push({ entry, reason: "file changed since onboarding wrote it" });
-      continue;
-    }
-    if (entry.backupPath === null) {
-      await rm(entry.configPath);
-    } else if (!existsSync(entry.backupPath)) {
-      refused.push({ entry, reason: "backup file is missing" });
-      continue;
-    } else {
-      await copyFile(entry.backupPath, entry.configPath);
+    try {
+      if (sha(await readFile(entry.configPath)) !== entry.postHash) {
+        refused.push({ entry, reason: "file changed since onboarding wrote it" });
+        continue;
+      }
+      if (entry.backupPath === null) {
+        await rm(entry.configPath);
+      } else if (!existsSync(entry.backupPath)) {
+        refused.push({ entry, reason: "backup file is missing" });
+        continue;
+      } else {
+        await copyFile(entry.backupPath, entry.configPath);
+      }
+    } catch (err) {
+      throw fsError("ONBOARD_WRITE_FAILED", "write", entry.configPath, err);
     }
     restored.push(entry);
   }
-  if (refused.length === 0) await rm(mPath);
-  else {
+  if (refused.length === 0) {
+    try {
+      await rm(mPath);
+    } catch (err) {
+      throw fsError("ONBOARD_WRITE_FAILED", "write", mPath, err);
+    }
+  } else {
     const remaining: OnboardManifest = { ...manifest, entries: refused.map((r) => r.entry) };
-    await atomicWriteJsonFile(mPath, remaining);
+    try {
+      await atomicWriteJsonFile(mPath, remaining);
+    } catch (err) {
+      throw fsError("ONBOARD_WRITE_FAILED", "write", mPath, err);
+    }
   }
   return { restored, refused };
 }
