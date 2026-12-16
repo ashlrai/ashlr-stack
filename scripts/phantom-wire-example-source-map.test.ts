@@ -82,6 +82,23 @@ describe("Phantom wire example source map", () => {
     },
   );
 
+  it.each(referencedWebhookProviders(wiringGuide).sort())(
+    "places the verification reminder after the body read in the referenced %s example",
+    (provider) => {
+      const example = commentedExampleFor(
+        webhookStubFor(provider),
+        `${provider} generated example`,
+      );
+      const lines = example.split("\n");
+      const bodyRead = lines.indexOf("//   const body = await req.text();");
+      const reminder = lines.findIndex((line) =>
+        line.startsWith(`//   // ${DOCUMENTED_SECURITY_TODO}`),
+      );
+      expect(bodyRead).toBeGreaterThanOrEqual(0);
+      expect(reminder).toBeGreaterThan(bodyRead);
+    },
+  );
+
   it("rejects a referenced example whose documented security TODO is missing", () => {
     const missing = webhookStubFor("stripe").replace(DOCUMENTED_SECURITY_TODO, "");
     expect(occurrenceCount(missing, DOCUMENTED_SECURITY_TODO)).toBe(0);
