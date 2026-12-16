@@ -106,12 +106,6 @@ actual tap commissioning and the remote formula separately.
 wired auto-tag workflow: when the version in `packages/core/package.json`
 changes on `main` and every required check for that exact commit is green, it
 creates `refs/tags/v<version>` so the tag-triggered release workflow runs.
-[`scripts/auto-tag.mjs`](../scripts/auto-tag.mjs) is a tested standalone
-implementation of the same fail-closed design, invoked as `evaluate`
-(read-only, writes `changed`/`version`/`green` to `$GITHUB_OUTPUT`) and
-`create --version X.Y.Z` (needs a `contents: write` token; the ashlr-release
-GitHub App mints it). `run` chains both for manual use. The workflow does not
-call the script; it carries the equivalent steps inline.
 
 ## Qualification and partial failures
 
