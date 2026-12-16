@@ -22,9 +22,10 @@ bun run typecheck
 bun run lint
 test_home=$(mktemp -d)
 HOME="$test_home" USERPROFILE="$test_home" bun test
+rm -rf "$test_home"
 ```
 
-To narrow the run, append the affected test file or directory to `bun test`. For committed changes, [the affected-test selector](scripts/affected-tests.md) lists test targets against the base you pass it. Docs-only changes can still affect tests that read those files. Run `bun run fresh:check`, `scripts/docs-freshness.test.ts`, and tests that reference the changed docs. For README quickstart changes, also run `packages/cli/src/__tests__/first-run-readme.test.ts`.
+To narrow the run, append the affected test file or directory to `bun test`. The `node:test` script tests (`bun run fresh:test`, `bun run check:crypto`) run under Node rather than `bun test`. For committed changes, [the affected-test selector](scripts/affected-tests.md) lists test targets against the base you pass it. Docs-only changes can still affect tests that read those files: run `bun run fresh:check`, `scripts/docs-freshness.test.ts`, `packages/site/tests/link-check.test.ts`, and any tests that reference the changed docs. For README quickstart changes, also run `packages/cli/src/__tests__/first-run-readme.test.ts`.
 
 MCP integration tests use the built CLI and server. After changing either package, rebuild both before running those tests.
 
@@ -56,6 +57,7 @@ bun run typecheck
 test_home=$(mktemp -d)
 HOME="$test_home" USERPROFILE="$test_home" bun test packages/core/src/__tests__/security.test.ts packages/core/src/__tests__/secret-redaction.test.ts
 HOME="$test_home" USERPROFILE="$test_home" bun run check:crypto
+rm -rf "$test_home"
 ```
 
 Use the current upstream `main` for the committed diff. In a fork, add the upstream remote once and fetch its main branch.

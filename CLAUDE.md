@@ -7,8 +7,8 @@
 Quick reference (details and exceptions live in AGENTS.md and CONTRIBUTING.md):
 
 - Toolchain: Bun
-- Setup: `bun install --frozen-lockfile`
-- Test: `bun test`
+- Setup: `node scripts/setup.mjs` (or `bun install --frozen-lockfile`)
+- Test: `HOME=$(mktemp -d) bun test`
 - Before opening a PR: `bun run typecheck && bun run lint`
 - Open a focused PR against the default branch; never force-push shared branches or bypass required checks.
 - Never commit secrets, tokens or personal data.
