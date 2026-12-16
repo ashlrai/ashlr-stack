@@ -1,15 +1,9 @@
 import { statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import {
-  addService,
-  emptyConfig,
-  hasConfig,
-  listProviderNames,
-  readConfig,
-  scanSource,
-  writeConfig,
-} from "@ashlr/stack-core";
+import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
+import { scanSource } from "@ashlr/stack-core/detect-source";
+import { listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
@@ -193,6 +187,9 @@ export const scanCommand = defineCommand({
 
     // ── --auto / --yes path ────────────────────────────────────────────────
     await requirePhantom();
+    // The provisioning pipeline is only needed past this point; keep it off the
+    // read-only report path.
+    const { addService } = await import("@ashlr/stack-core");
 
     if (!hasConfig(cwd)) {
       await writeConfig(emptyConfig("from-scan"), cwd);

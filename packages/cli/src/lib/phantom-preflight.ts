@@ -1,4 +1,4 @@
-import { isPhantomInstalled, removeSecret } from "@ashlr/stack-core";
+import { isPhantomInstalled, removeSecret } from "@ashlr/stack-core/phantom";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors } from "../ui.ts";
 
