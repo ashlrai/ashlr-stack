@@ -247,6 +247,42 @@ test("CLI counts code markers without counting markers in non-code files", async
   }
 });
 
+test("CLI counts tracked code files and markers in nested directories", async () => {
+  const { mkdir, mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { spawnSync } = await import("node:child_process");
+  const dir = await mkdtemp(join(tmpdir(), "hygiene-nested-"));
+  try {
+    const bin = join(dir, "bin");
+    const root = join(dir, "repos");
+    const repo = join(root, "nested-fixture");
+    const source = join(repo, "packages", "example", "src");
+    await mkdir(bin);
+    await mkdir(source, { recursive: true });
+    expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
+    await writeFile(join(repo, "packages", "example", "index.ts"), "// TODO: one\n");
+    await writeFile(join(source, "lib.rs"), "// FIXME: two\n// HACK: three\n");
+    await writeFile(join(source, "notes.md"), "TODO: documentation marker\n");
+    expect(spawnSync("git", ["-C", repo, "add", "packages"]).status).toBe(0);
+
+    await installGh(bin);
+    const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
+      env: ghEnv(bin),
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(0);
+    const { repos } = JSON.parse(result.stdout);
+    expect(repos).toHaveLength(1);
+    expect(repos[0]).toMatchObject({
+      name: "nested-fixture",
+      code: { files: 2 },
+      deadCode: { todoFixmeCount: 3 },
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("CLI excludes untracked source markers from the tracked-source count", async () => {
   const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
