@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { copyFile, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import { StackError } from "./errors.ts";
 import {
   atomicWriteJsonFile,
   atomicWriteText,
@@ -10,7 +11,6 @@ import {
   parseJsonText,
   readJsonFile,
 } from "./json-file.ts";
-import { StackError } from "./errors.ts";
 import { sameJson } from "./same-json.ts";
 
 /**
