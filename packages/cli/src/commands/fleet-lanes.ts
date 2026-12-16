@@ -1,9 +1,14 @@
 import { lstat } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import { type FleetRow, isFleetRow, readFleetJson, readFleetJsonl } from "../lib/fleet-jsonl.ts";
+import {
+  type FleetRow,
+  fleetRunsPath,
+  isFleetRow,
+  readFleetJson,
+  readFleetJsonl,
+} from "../lib/fleet-jsonl.ts";
 
 /** HOLD contents are never read; only public lane status fields are emitted. */
 export async function collectFleetLanes(directory: string) {
@@ -72,7 +77,7 @@ export const fleetLanesCommand = defineCommand({
     queue: { type: "string", description: "Fleet state directory (default: ~/.ashlr-runs/queue)." },
   },
   async run({ args }) {
-    const report = await collectFleetLanes(args.queue ?? join(homedir(), ".ashlr-runs", "queue"));
+    const report = await collectFleetLanes(args.queue ?? fleetRunsPath("queue"));
     if (args.json) console.log(JSON.stringify(report));
     else {
       console.log(

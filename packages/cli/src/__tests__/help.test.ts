@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { mapPool } from "../../../core/src/__tests__/_harness.ts";
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI_ENTRY = join(SRC_DIR, "index.ts");
@@ -110,20 +111,6 @@ function metaDescription(command: RegisteredCommand): string {
 
 // Fully parallel spawns thrash (38 cold bun processes each want ~2s of CPU),
 // so help pages are collected through a small worker pool.
-async function mapPool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(size, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        results[i] = await fn(items[i]);
-      }
-    }),
-  );
-  return results;
-}
-
 function commandsSection(help: string): string[] {
   const start = help.indexOf("COMMANDS");
   const end = help.indexOf("Use stack <command> --help");

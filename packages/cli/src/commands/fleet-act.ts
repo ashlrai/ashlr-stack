@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { defineCommand } from "citty";
+import { fleetRunsPath } from "../lib/fleet-jsonl.ts";
 
 type Action =
   | { verb: "pause" | "resume"; lane: string }
@@ -65,7 +65,7 @@ export async function requestFleetAction(
     action,
   };
   if (options.apply) {
-    const queue = options.queue ?? join(homedir(), ".ashlr-runs", "queue");
+    const queue = options.queue ?? fleetRunsPath("queue");
     await mkdir(queue, { recursive: true, mode: 0o700 });
     // One append per record, no read/modify/write; refuse symlink destinations.
     // O_NOFOLLOW is a no-op on Windows, and file.stat() follows the link.

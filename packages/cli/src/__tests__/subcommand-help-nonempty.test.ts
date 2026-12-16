@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mapPool } from "../../../core/src/__tests__/_harness.ts";
 
 // Every `stack <subcommand> --help` must print real help text: exit 0 and a
 // non-empty stdout. Covers top-level commands from the index.ts registry and
@@ -123,20 +124,6 @@ async function allCommandPaths(): Promise<string[][]> {
 
 // Runs jobs through a small worker pool. Fully parallel spawns thrash (each
 // cold bun process wants ~1s of CPU), so this keeps the run steady.
-async function mapPool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(size, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        results[i] = await fn(items[i]);
-      }
-    }),
-  );
-  return results;
-}
-
 describe("subcommand --help discovery", () => {
   test("registry parsing fails closed on an unparseable registration", () => {
     expect(() => registrations("({ subCommands: { init: initCommand } })")).toThrow(

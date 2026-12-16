@@ -7,12 +7,12 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { walkFiles } from "../../../core/src/__tests__/_harness.ts";
 import { writePhantomShim } from "./_phantom-shim.ts";
 
 /**
@@ -43,13 +43,6 @@ function mkTmp(): string {
   const dir = mkdtempSync(join(tmpdir(), "stack-apply-nophantom-"));
   createdDirs.push(dir);
   return dir;
-}
-
-function walk(root: string): string[] {
-  return readdirSync(root).flatMap((name) => {
-    const path = join(root, name);
-    return statSync(path).isDirectory() ? walk(path) : [path];
-  });
 }
 
 function runCli(
@@ -94,7 +87,7 @@ function seedRecipe(dir: string, id: string, providers: string[]): void {
 
 function expectNoMarkerInFiles(...roots: string[]): void {
   for (const root of roots) {
-    for (const file of walk(root)) {
+    for (const file of walkFiles(root)) {
       expect(readFileSync(file, "utf8")).not.toContain(MARKER);
     }
   }

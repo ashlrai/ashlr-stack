@@ -1,7 +1,6 @@
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { defineCommand } from "citty";
-import { readFleetJson, readFleetText } from "../lib/fleet-jsonl.ts";
+import { fleetRunsPath, readFleetJson, readFleetText } from "../lib/fleet-jsonl.ts";
 
 /** Byte 160 is exclusive: a continuation byte at offset 160 means a split. */
 export function splitQueueLines(text: string) {
@@ -131,10 +130,7 @@ export const fleetSupplyCommand = defineCommand({
     },
   },
   async run({ args }) {
-    const report = await collectFleetSupply(
-      args.queue ?? join(homedir(), ".ashlr-runs", "queue"),
-      args.log,
-    );
+    const report = await collectFleetSupply(args.queue ?? fleetRunsPath("queue"), args.log);
     if (args.json) console.log(JSON.stringify(report));
     else {
       console.log(`Launches/hour: ${report.launchesPerHour ?? "unknown"}`);

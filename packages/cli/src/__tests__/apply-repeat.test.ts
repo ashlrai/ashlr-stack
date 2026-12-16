@@ -1,17 +1,10 @@
 import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { walkFiles } from "../../../core/src/__tests__/_harness.ts";
 import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 
 /**
@@ -37,13 +30,6 @@ function mkTmp(): string {
   const dir = mkdtempSync(join(tmpdir(), "stack-apply-repeat-"));
   createdDirs.push(dir);
   return dir;
-}
-
-function walk(root: string): string[] {
-  return readdirSync(root).flatMap((name) => {
-    const path = join(root, name);
-    return statSync(path).isDirectory() ? walk(path) : [path];
-  });
 }
 
 describe("stack apply repeated runs", () => {
@@ -189,7 +175,7 @@ for (let i = 0; i < 2; i++) {
     // Nothing on disk (project or HOME) contains the placeholder, except the
     // fixture files this test wrote itself.
     for (const root of [dir, home]) {
-      for (const file of walk(root)) {
+      for (const file of walkFiles(root)) {
         if (file === script || file === join(bin, "phantom") || file === calls) continue;
         expect(readFileSync(file, "utf8")).not.toContain(MARKER);
       }

@@ -1,18 +1,10 @@
 import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { walkFiles } from "../../../core/src/__tests__/_harness.ts";
 import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 
 /**
@@ -41,18 +33,11 @@ function mkTmp(): string {
   return dir;
 }
 
-function walk(root: string): string[] {
-  return readdirSync(root).flatMap((name) => {
-    const path = join(root, name);
-    return statSync(path).isDirectory() ? walk(path) : [path];
-  });
-}
-
 // The placeholder must not land anywhere on disk — the only files allowed to
 // carry the string are the fixtures the test wrote itself.
 function expectNoMarkerOnDisk(roots: string[], skip: string[]): void {
   for (const root of roots) {
-    for (const file of walk(root)) {
+    for (const file of walkFiles(root)) {
       if (skip.includes(file)) continue;
       expect(readFileSync(file, "utf8")).not.toContain(MARKER);
     }
