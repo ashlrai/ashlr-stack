@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as readline from "node:readline";
+import { readJsonFile, writeJsonFile } from "./json-file.ts";
 
 /**
  * Opt-in anonymous telemetry for Stack CLI.
@@ -86,16 +86,14 @@ async function readTelemetryConfig(): Promise<TelemetryConfig | null> {
   const path = configPath();
   if (!existsSync(path)) return null;
   try {
-    const raw = await readFile(path, "utf-8");
-    return JSON.parse(raw) as TelemetryConfig;
+    return await readJsonFile<TelemetryConfig>(path);
   } catch {
     return null;
   }
 }
 
 async function writeTelemetryConfig(config: TelemetryConfig): Promise<void> {
-  await mkdir(configDir(), { recursive: true });
-  await writeFile(configPath(), `${JSON.stringify(config, null, 2)}\n`, "utf-8");
+  await writeJsonFile(configPath(), config);
 }
 
 async function getOrCreateConfig(): Promise<TelemetryConfig> {

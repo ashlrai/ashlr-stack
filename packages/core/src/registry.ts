@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { CONFIG_FILENAME, hasConfig, readConfig, resolveConfigPath } from "./config.ts";
+import { readJsonFile, writeJsonFile } from "./json-file.ts";
 
 /**
  * Machine-global registry of every Stack-enabled project this user has
@@ -42,8 +42,7 @@ async function readRegistryRaw(): Promise<RegistryFile> {
   const path = registryPath();
   if (!existsSync(path)) return { version: "1", projects: [] };
   try {
-    const raw = await readFile(path, "utf-8");
-    const parsed = JSON.parse(raw) as Partial<RegistryFile>;
+    const parsed = await readJsonFile<Partial<RegistryFile>>(path);
     return { version: "1", projects: parsed.projects ?? [] };
   } catch {
     return { version: "1", projects: [] };
@@ -51,10 +50,7 @@ async function readRegistryRaw(): Promise<RegistryFile> {
 }
 
 async function writeRegistryRaw(file: RegistryFile): Promise<void> {
-  const path = registryPath();
-  const dir = resolve(path, "..");
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  await writeFile(path, `${JSON.stringify(file, null, 2)}\n`, "utf-8");
+  await writeJsonFile(registryPath(), file);
 }
 
 export async function registerProject(cwd: string): Promise<RegistryEntry | undefined> {
