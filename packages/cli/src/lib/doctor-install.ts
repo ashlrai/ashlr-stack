@@ -297,7 +297,9 @@ export function formatInstallReport(r: InstallReport): string[] {
   if (r.plan.steps.length === 0)
     return [...lines, "  Every companion in scope is installed and current."];
   for (const s of r.plan.steps) {
-    const extra = s.detail ? `: ${s.detail}` : s.note ? `  # ${s.note}` : "";
+    // A manual-only step's detail is its command; print it once.
+    const detail = s.detail && s.detail !== s.command ? s.detail : undefined;
+    const extra = detail ? `: ${detail}` : s.note ? `  # ${s.note}` : "";
     lines.push(`  ${s.tool}  ${s.reason}  ${s.outcome}  ${s.command}${extra}`);
   }
   if (r.mode === "preview") {

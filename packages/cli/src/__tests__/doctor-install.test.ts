@@ -84,6 +84,8 @@ describe("doctor --install", () => {
     expect(text).not.toContain("onboard");
     expect(text).toContain("exit 1 is expected");
     expect(installEnvelope(r).status).toBe("warn");
+    const mdLine = formatInstallReport(r).find((l) => l.includes("ashlr-md"));
+    expect(mdLine?.match(/ashlr-md\/releases/g)).toHaveLength(1);
   });
 
   test("old Node blocks the phantom step first; lexicon (Node 20+) still plans", async () => {
