@@ -88,7 +88,7 @@ A guide to common commands; check your installed version's help for availability
 | `stack clone <git-url> [dir]` | git-clone + scan + next-steps |
 | `stack recommend <query> [--save] [--json]` | Rank catalog providers for a free-text project description; `--save` writes `.stack/recipes/<id>.toml` for `stack apply`, and `--synth` asks a local model (LM Studio or Ollama) for rationales, falling back to retrieval only when none is reachable |
 | `stack apply [recipe-id] [--dryRun]` | Replay a saved recipe: provision each provider, check its secret names in Phantom and add webhook stubs; `--noWire` skips the check and stubs, `--noRollback` keeps services that succeeded |
-| `stack swap <from> <to> [--dryRun]` | Migrate to an equivalent provider in the same category; `--keepFrom` provisions the new one side by side, and failures roll back unless `--noRollback` |
+| `stack swap <from> <to> [--dryRun]` | Migrate to an equivalent provider in the same category; `--keepFrom` keeps `<from>` configured side by side, and `--noRollback` is accepted for compatibility without changing failure cleanup |
 | `stack open <service>` | Open a configured service's dashboard in your browser, or print the URL when no browser opener is available |
 | `stack providers [--json]` | Browse your installed provider catalog; `--json` prints `ashlr.stack.providers/v1` |
 | `stack templates list [--json]` | List starter provider presets; `--json` prints `ashlr.stack.templates/v1` with each template's services |

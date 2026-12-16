@@ -1349,7 +1349,8 @@ export const CLI_COMMANDS: CliCommand[] = [
         synopsis: "--noRollback",
         type: "boolean",
         default: false,
-        description: "On failure, leave partial state in place instead of rolling back.",
+        description:
+          "Accepted for compatibility; unused by swap (destination setup cleans up on failure, and source removal is not rolled back).",
       },
       {
         name: "keepFrom",
@@ -1420,7 +1421,7 @@ export const CLI_COMMANDS: CliCommand[] = [
       },
     ],
     examples: [
-      { command: "stack onboard", comment: "plan only, nothing is written" },
+      { command: "stack onboard", comment: "# plan only, nothing is written" },
       { command: "stack onboard --apply" },
       { command: "stack onboard --undo" },
     ],
@@ -1650,7 +1651,7 @@ export const CLI_COMMANDS: CliCommand[] = [
     ],
     examples: [{ command: "stack apply" }, { command: "stack apply my-recipe" }],
     notes:
-      "The golden path is `stack recommend --save && stack apply <id>`. Auto-inits a blank .stack.toml if none exists.",
+      'The golden path is `stack recommend "<brief>" --save && stack apply <id>`. Auto-inits a blank .stack.toml if none exists.',
   },
   {
     name: "stack projects",

@@ -54,4 +54,35 @@ describe("ashlr handshake v1", () => {
     expect(h.kind).toBe("ashlr.handshake");
     expect(h.command).toBe("stack");
   });
+
+  test("`stack --ashlrHandshake` (as shown in --help and README) emits the same handshake", () => {
+    const entry = join(import.meta.dir, "..", "index.ts");
+    const r = spawnSync(process.execPath, [entry, "--ashlrHandshake"], {
+      encoding: "utf8",
+      env: { ...process.env, STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0", DO_NOT_TRACK: "1" },
+    });
+    expect(r.status).toBe(0);
+    const lines = r.stdout.trim().split("\n");
+    expect(lines).toHaveLength(1);
+    const h = JSON.parse(lines[0]);
+    expect(h.kind).toBe("ashlr.handshake");
+    expect(h.command).toBe("stack");
+  });
+
+  test("`stack --ashlr-handshake --help` prints help instead of bypassing it", () => {
+    const entry = join(import.meta.dir, "..", "index.ts");
+    const { NODE_ENV: _nodeEnv, TEST: _test, ...baseEnv } = process.env;
+    const r = spawnSync(process.execPath, [entry, "--ashlr-handshake", "--help"], {
+      encoding: "utf8",
+      env: {
+        ...baseEnv,
+        NO_COLOR: "1",
+        STACK_NO_UPDATE_CHECK: "1",
+        STACK_TELEMETRY: "0",
+        DO_NOT_TRACK: "1",
+      },
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("USAGE stack");
+  });
 });

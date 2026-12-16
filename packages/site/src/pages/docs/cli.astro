@@ -68,12 +68,16 @@ const commandList = itemListSchema({
     </li>
     <li>
       All output honours <code>NO_COLOR</code>. Structured JSON is available on
-      <code>stack doctor --json</code> for CI.
+      commands that declare <code>--json</code> (for example
+      <code>stack providers --json</code>, <code>stack status --json</code>, and
+      <code>stack doctor --json</code>).
     </li>
     <li>
-      Exit codes: <code>0</code> on success, <code>1</code> on any failure that
-      wasn't a cancellation, <code>127</code> if a required dependency
-      (Phantom, git) isn't installed.
+      Exit codes: <code>0</code> on success, <code>1</code> on failure
+      (including invalid input or a missing prerequisite such as Phantom), and
+      <code>2</code> when human <code>stack doctor --reconcile</code> detects
+      source drift. <code>stack exec</code> returns the wrapped command's exit
+      code (or 128 plus the signal number).
     </li>
   </ul>
 

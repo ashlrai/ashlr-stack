@@ -7,6 +7,7 @@
  */
 
 import { PROVIDERS_REF } from "./providers-ref";
+import { TEMPLATES_REF } from "./templates-ref";
 import { USE_CASES } from "./use-cases";
 
 export interface DocsNavItem {
@@ -84,7 +85,7 @@ export const DOCS_NAV: DocsNavGroup[] = [
       {
         label: "Templates",
         href: "/docs/templates/",
-        blurb: "Five starter service definitions with provider-specific setup.",
+        blurb: `${TEMPLATES_REF.length} starter service definitions with provider-specific setup.`,
       },
     ],
   },

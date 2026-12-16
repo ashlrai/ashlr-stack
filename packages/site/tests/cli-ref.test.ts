@@ -57,6 +57,20 @@ describe("site CLI reference", () => {
     expect(duplicateNames(CLI_COMMANDS)).toEqual([]);
   });
 
+  test("example comments use shell comment syntax", () => {
+    const bad: string[] = [];
+    const checkExamples = (cmd: (typeof CLI_COMMANDS)[number]) => {
+      for (const ex of cmd.examples ?? []) {
+        if (ex.comment !== undefined && !ex.comment.startsWith("#")) {
+          bad.push(`${cmd.name}: ${JSON.stringify(ex.comment)}`);
+        }
+      }
+      for (const sub of cmd.subcommands ?? []) checkExamples(sub);
+    };
+    for (const cmd of CLI_COMMANDS) checkExamples(cmd);
+    expect(bad).toEqual([]);
+  });
+
   test("Astro runs on Node independently of the Bun test runner", async () => {
     const probe = Bun.spawn([
       ASTRO_COMMAND[0], "-p",

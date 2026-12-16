@@ -382,6 +382,14 @@ $ stack apply b2b-saas-with-auth
           this flag is not a dry run or a guarantee about upstream deletion.
         </td>
       </tr>
+      <tr>
+        <td><code>--dryRun</code></td>
+        <td>
+          Resolve the recipe, preview provisioning, and list the secrets that
+          would be checked (unless <code>--noWire</code> is also set) without
+          making changes.
+        </td>
+      </tr>
     </tbody>
   </table>
 
@@ -466,6 +474,11 @@ $ stack apply b2b-saas-with-auth
             recipe id.
           </td>
         </tr>
+        <tr>
+          <td><code class="mono text-[12px]">cwd</code></td>
+          <td class="text-ink-400 mono text-[12px]">string</td>
+          <td class="text-[13px]">Existing absolute project directory; defaults to server cwd.</td>
+        </tr>
       </tbody>
     </table>
   </div>
@@ -503,6 +516,11 @@ $ stack apply b2b-saas-with-auth
           <td><code class="mono text-[12px]">no_wire</code></td>
           <td class="text-ink-400 mono text-[12px]">boolean</td>
           <td class="text-[13px]">Skip the Phantom vault check and webhook stubs.</td>
+        </tr>
+        <tr>
+          <td><code class="mono text-[12px]">cwd</code></td>
+          <td class="text-ink-400 mono text-[12px]">string</td>
+          <td class="text-[13px]">Existing absolute project directory; defaults to server cwd.</td>
         </tr>
       </tbody>
     </table>
@@ -568,7 +586,7 @@ rationale = "auth"`}
 
   <p>
     The <code>id</code> is the first ~40 chars of the query, slugified. The{" "}
-    <code>rationale</code> starts as the matched terms from retrieval and gets
+    <code>rationale</code> starts as the matched terms from retrieval and
     may be updated when an authorized synthesis result is saved. An agent
     writing prose externally does not itself rewrite the stored recipe.
   </p>

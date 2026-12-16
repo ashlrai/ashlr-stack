@@ -125,7 +125,14 @@ const main = defineCommand({
 
 // The companion handshake answers before the update check and telemetry:
 // it must stay local and fast (docs/ashlr-handshake.md).
-if (process.argv.slice(2).includes("--ashlr-handshake")) {
+const rawArgs = process.argv.slice(2);
+const dashDash = rawArgs.indexOf("--");
+const prePassthrough = dashDash === -1 ? rawArgs : rawArgs.slice(0, dashDash);
+if (
+  !prePassthrough.includes("--help") &&
+  !prePassthrough.includes("-h") &&
+  (prePassthrough.includes("--ashlr-handshake") || prePassthrough.includes("--ashlrHandshake"))
+) {
   process.stdout.write(`${JSON.stringify(buildHandshake(VERSION))}\n`);
   process.exit(EXIT_CODES.OK);
 }

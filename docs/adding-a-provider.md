@@ -85,8 +85,6 @@ secret-shape scan in CI Gate blocks the PR
 
 ## 5. Open the pull request
 
-Follow steps 3 to 8 of the
-[contributor path](../CONTRIBUTING.md#contribute-with-an-agent): run the
-[CI Gate checks locally](../CONTRIBUTING.md#run-the-gate-locally), push the
-branch to your fork with plain `git push`, and open a PR against `main`. The
-pull request template has a new-provider checklist that mirrors this guide.
+Follow the [contributor path](../CONTRIBUTING.md#contribute-with-an-agent): run
+the [CI Gate checks locally](../CONTRIBUTING.md#run-the-gate-locally), push the
+branch to your fork with plain `git push`, and open a PR against `main`.

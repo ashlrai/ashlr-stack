@@ -10,6 +10,7 @@ import {
   PROVIDER_COUNT,
   PUBLISHED_VERSION,
   SOURCE_VERSION,
+  TEMPLATE_COUNT,
 } from "~/lib/site-facts.generated";
 
 const pageUrl = `${SITE_URL}/docs/quickstart/`;
@@ -297,7 +298,7 @@ stack init --noInteractive`}
         Templates
       </h3>
       <p class="text-[13px] text-ink-400 leading-relaxed">
-        Five opinionated starter stacks — the "SaaS in a box" ones.
+        {TEMPLATE_COUNT} starter stacks — pre-wired service configurations.
       </p>
     </a>
     <a href="/docs/mcp/" class="docs-card group">

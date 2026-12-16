@@ -90,7 +90,7 @@ export const MCP_TOOLS: McpTool[] = [
         description: "Existing absolute project directory; defaults to server cwd.",
       },
     ],
-    cli: "stack scan [--path <dir>] [--confidence low|medium|high]",
+    cli: "stack scan --json [--path <dir>] [--confidence low|medium|high]",
   },
   {
     name: "stack_add",

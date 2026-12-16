@@ -324,7 +324,7 @@ const EXTRAS: Record<string, CommandExtra> = {
   },
   onboard: {
     examples: [
-      { command: "stack onboard", comment: "plan only, nothing is written" },
+      { command: "stack onboard", comment: "# plan only, nothing is written" },
       { command: "stack onboard --apply" },
       { command: "stack onboard --undo" },
     ],
@@ -368,7 +368,8 @@ const EXTRAS: Record<string, CommandExtra> = {
       { command: "stack apply" },
       { command: "stack apply my-recipe" },
     ],
-    notes: "The golden path is `stack recommend --save && stack apply <id>`. Auto-inits a blank .stack.toml if none exists.",
+    notes:
+      'The golden path is `stack recommend "<brief>" --save && stack apply <id>`. Auto-inits a blank .stack.toml if none exists.',
   },
   projects: {
     subcommandExtras: {
