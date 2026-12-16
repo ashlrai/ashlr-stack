@@ -137,7 +137,10 @@ async function runDeviceFlow(ctx: ProviderContext, clientId: string): Promise<st
     body: JSON.stringify({ client_id: clientId, scope: DEFAULT_SCOPE }),
   });
   if (!startRes.ok)
-    throw new StackError("GITHUB_DEVICE_START_FAILED", `GitHub refused to start the device sign-in (HTTP ${startRes.status}). The OAuth client id may be wrong or device flow is disabled for that app.`);
+    throw new StackError(
+      "GITHUB_DEVICE_START_FAILED",
+      `GitHub refused to start the device sign-in (HTTP ${startRes.status}). The OAuth client id may be wrong or device flow is disabled for that app.`,
+    );
   const { device_code, user_code, verification_uri, interval, expires_in } =
     (await startRes.json()) as {
       device_code: string;
@@ -176,11 +179,16 @@ async function runDeviceFlow(ctx: ProviderContext, clientId: string): Promise<st
     if (body.access_token) return body.access_token;
     if (body.error === "slow_down") pollInterval += 5000;
     else if (body.error === "authorization_pending") continue;
-    else throw new StackError("GITHUB_DEVICE_FAILED", 
+    else
+      throw new StackError(
+        "GITHUB_DEVICE_FAILED",
         body.error === "access_denied"
           ? "GitHub sign-in was denied in the browser."
           : `GitHub device sign-in failed (${body.error ?? "unknown error"}).`,
       );
   }
-  throw new StackError("GITHUB_DEVICE_TIMEOUT", "GitHub device sign-in timed out before the code was entered.");
+  throw new StackError(
+    "GITHUB_DEVICE_TIMEOUT",
+    "GitHub device sign-in timed out before the code was entered.",
+  );
 }

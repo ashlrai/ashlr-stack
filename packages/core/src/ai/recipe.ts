@@ -108,7 +108,7 @@ export async function readRecipe(id: string, cwd: string = process.cwd()): Promi
   try {
     text = await readFile(path, "utf-8");
   } catch (err) {
-    throw new StackError("RECIPE_NOT_FOUND", `No recipe "${id}" at ${path}`, { cause: err });
+    throw new StackError("RECIPE_NOT_FOUND", `No recipe "${id}" at ${path}.`, { cause: err });
   }
   let recipe: Recipe;
   try {

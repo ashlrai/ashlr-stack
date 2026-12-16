@@ -243,6 +243,25 @@ export async function commandPath<T extends ArgsDef = ArgsDef>(
   return commandPath(sub, rawArgs.slice(index + 1), `${command} ${name}`);
 }
 
+/**
+ * What to say after "Unknown command `x`": the nearest real command when the
+ * name is a typo, else where to list them. `path` is the command typed so far
+ * (`stack`, `stack env`).
+ */
+export async function unknownCommandHint(
+  parent: AnyCommand,
+  name: string,
+  path: string,
+): Promise<string> {
+  const subCommands = await resolveValue(
+    parent.subCommands as Resolvable<Record<string, Resolvable<CommandDef>>> | undefined,
+  );
+  const near = closestName(name, Object.keys(subCommands ?? {}));
+  return near
+    ? `Did you mean \`${path} ${near}\`? Run \`${path} --help\` to list commands.`
+    : `Run \`${path} --help\` to list commands.`;
+}
+
 /** Find an unknown command on the way to a help target, without running it. */
 export async function unknownHelpCommand<T extends ArgsDef = ArgsDef>(
   cmd: CommandDef<T>,
