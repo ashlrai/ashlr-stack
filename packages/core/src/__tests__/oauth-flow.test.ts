@@ -175,7 +175,12 @@ describe("runPkceFlow", () => {
     const { flow, state, callback } = await start();
     const outcome = rejection(flow);
     expect((await callback({ state })).status).toBe(400);
-    expect((await outcome).code).toBe("OAUTH_STATE_MISMATCH");
+    const err = await outcome;
+    expect(err.code).toBe("OAUTH_STATE_MISMATCH");
+    expect(err.message).toContain(
+      "came back without an authorization code, so nothing was stored.",
+    );
+    expect(err.message).toContain("run the command again");
     expect(tokenCalls).toHaveLength(0);
   });
 

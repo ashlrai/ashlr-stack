@@ -18,6 +18,18 @@ describe("cloudflare provider (mocked fetch)", () => {
     h.cleanup();
   });
 
+  test("a token that sees no account says so and how to replace it", async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ result: [] }), { status: 200 })) as unknown as typeof fetch;
+    const ctx: ProviderContext = { cwd: process.cwd(), interactive: false, log: () => {} };
+    const err = await cloudflare
+      .provision(ctx, { token: "cf-fake-token", identity: {} }, {})
+      .catch((e: Error) => e);
+    expect(err).toMatchObject({ code: "CLOUDFLARE_NO_ACCOUNT" });
+    expect((err as Error).message).toStartWith("The Cloudflare token cannot see any account. ");
+    expect((err as Error).message).toContain("`stack login cloudflare`");
+  });
+
   test("provision → materialize writes CLOUDFLARE_API_TOKEN + ACCOUNT_ID", async () => {
     const token = "cf-fake-token";
     const accounts = [{ id: "acc-123", name: "Main" }];

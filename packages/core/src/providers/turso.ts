@@ -1,6 +1,6 @@
 import type { ServiceEntry } from "../config.ts";
-import { StackError } from "../errors.ts";
-import { fetchWithRetry } from "../http.ts";
+import { StackError, apiError } from "../errors.ts";
+import { fetchWithRetry, responseReason } from "../http.ts";
 import type {
   AuthHandle,
   HealthStatus,
@@ -56,7 +56,7 @@ const turso: Provider = {
   async provision(ctx, auth, opts: ProvisionOpts): Promise<Resource> {
     const orgs = await fetchOrganizations(auth.token);
     if (orgs.length === 0)
-      throw new StackError("TURSO_NO_ORGS", "Turso returned no organizations.");
+      throw new StackError("TURSO_NO_ORGS", "The Turso token cannot see any organization.");
     const orgSlug = (opts.hints?.orgSlug as string | undefined) ?? orgs[0].slug;
     if (opts.existingResourceId) {
       const [existingOrg, dbName] = opts.existingResourceId.split("/");
@@ -77,9 +77,11 @@ const turso: Provider = {
       body: JSON.stringify({ name: dbName, group }),
     });
     if (!res.ok)
-      throw new StackError(
+      throw apiError(
         "TURSO_CREATE_FAILED",
-        `Turso DB creation failed (${res.status}): ${await res.text()}`,
+        `Turso refused to create database ${dbName}`,
+        res.status,
+        await responseReason(res),
       );
     const body = (await res.json()) as { database: { Name: string; Hostname: string } };
     ctx.log({ level: "info", msg: `Created Turso DB ${body.database.Name}.` });
@@ -154,10 +156,7 @@ const turso: Provider = {
     // Admit documented HTTP200 completion or HTTP404 absence; other statuses remain unconfirmed.
     // https://docs.turso.tech/api-reference/databases/delete
     if (res.status === 200 || res.status === 404) return;
-    throw new StackError(
-      "TURSO_DELETE_FAILED",
-      `Turso resource deletion failed (HTTP ${res.status}).`,
-    );
+    throw apiError("TURSO_DELETE_FAILED", "Turso refused to delete the database", res.status);
   },
 };
 
@@ -199,9 +198,11 @@ async function mintDbToken(
     body: JSON.stringify({ expiration: "never", authorization: "full-access" }),
   });
   if (!res.ok)
-    throw new StackError(
+    throw apiError(
       "TURSO_TOKEN_FAILED",
-      `Turso token mint failed (${res.status}): ${await res.text()}`,
+      `Turso refused to issue an access token for database ${dbName}`,
+      res.status,
+      await responseReason(res),
     );
   const body = (await res.json()) as { jwt: string };
   return body.jwt;

@@ -74,7 +74,10 @@ export function makeApiKeyProvider(spec: ApiKeyProviderSpec): Provider {
         howTo: spec.howTo,
       });
       if (!key)
-        throw new StackError(`${spec.name.toUpperCase()}_AUTH_REQUIRED`, "No key provided.");
+        throw new StackError(
+          `${spec.name.toUpperCase()}_AUTH_REQUIRED`,
+          `No ${spec.displayName} key was entered.`,
+        );
       const identity = await spec.verify(key);
       if (!identity)
         throw new StackError(
