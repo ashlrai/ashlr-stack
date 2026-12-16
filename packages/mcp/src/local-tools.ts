@@ -1,15 +1,16 @@
 /**
- * In-process handlers for the tools that are pure catalog reads.
+ * In-process handlers for the tools that are pure local reads.
  *
  * Every spawned `stack` call pays a fresh Node boot plus parsing the bundled
  * CLI (~200 ms). The `--json` forms of `stack_providers`,
- * `stack_templates_list` and `stack_recommend` read only the embedded
- * provider catalog — no project files, no Phantom, no network — so the server
- * builds the same report in-process through `@ashlr/stack-core/reports`, the
- * module the CLI commands themselves use. Anything stateful (`recommend` with
- * `save: true`, which writes a recipe into the project `cwd`) still spawns
- * the CLI unchanged, and non-JSON invocations spawn too so human-formatted
- * output stays the CLI's alone.
+ * `stack_templates_list`, `stack_recommend`, `stack_list`, `stack_deps` and
+ * `stack_projects_list` read only the embedded provider catalog, the
+ * project config and the local registry — no Phantom, no network — so the
+ * server builds the same report in-process through
+ * `@ashlr/stack-core/reports`, the module the CLI commands themselves use.
+ * Anything stateful (`recommend` with `save: true`, which writes a recipe
+ * into the project `cwd`) still spawns the CLI unchanged, and non-JSON
+ * invocations spawn too so human-formatted output stays the CLI's alone.
  */
 interface StackResult {
   stdout: string;
@@ -20,11 +21,14 @@ interface StackResult {
 /**
  * Serve the call in-process when it is a JSON catalog read, or return
  * `undefined` so the caller spawns `stack` as usual. The returned stdout /
- * stderr / code match what the CLI process would have produced.
+ * stderr / code match what the CLI process would have produced. `cwd` is the
+ * tool call's validated project directory (what the spawned `stack` would
+ * have run in); undefined means the server's own working directory.
  */
 export async function runCatalogTool(
   name: string,
   input: Record<string, unknown>,
+  cwd?: string,
 ): Promise<StackResult | undefined> {
   switch (name) {
     case "stack_providers": {
@@ -80,6 +84,58 @@ export async function runCatalogTool(
       }
       return {
         stdout: `${JSON.stringify(built.output, null, 2)}\n`,
+        stderr: "",
+        code: 0,
+      };
+    }
+    case "stack_list": {
+      if (input.json !== true) return undefined;
+      const { readConfig } = await import("@ashlr/stack-core/config");
+      const { buildListReport } = await import("@ashlr/stack-core/reports");
+      try {
+        const config = await readConfig(cwd);
+        return {
+          stdout: `${JSON.stringify(buildListReport(config), null, 2)}\n`,
+          stderr: "",
+          code: 0,
+        };
+      } catch (err) {
+        // The CLI's --json read failure: an ashlr.stack.error/v1 payload on
+        // stdout and exit 1 (list.ts's exitWithJsonError).
+        const { errorMessage } = await import("@ashlr/stack-core/errors");
+        return {
+          stdout: `${JSON.stringify({ schema: "ashlr.stack.error/v1", error: errorMessage(err) })}\n`,
+          stderr: "",
+          code: 1,
+        };
+      }
+    }
+    case "stack_deps": {
+      if (input.json !== true) return undefined;
+      const { readConfig } = await import("@ashlr/stack-core/config");
+      const { buildDepsReport } = await import("@ashlr/stack-core/reports");
+      try {
+        const config = await readConfig(cwd);
+        return {
+          stdout: `${JSON.stringify(await buildDepsReport(config), null, 2)}\n`,
+          stderr: "",
+          code: 0,
+        };
+      } catch (err) {
+        // deps.ts prints `{ error }` (no schema field) on stdout and exits 1.
+        const { errorMessage } = await import("@ashlr/stack-core/errors");
+        return {
+          stdout: `${JSON.stringify({ error: errorMessage(err) })}\n`,
+          stderr: "",
+          code: 1,
+        };
+      }
+    }
+    case "stack_projects_list": {
+      if (input.json !== true) return undefined;
+      const { buildProjectsReport } = await import("@ashlr/stack-core/reports");
+      return {
+        stdout: `${JSON.stringify(await buildProjectsReport(), null, 2)}\n`,
         stderr: "",
         code: 0,
       };

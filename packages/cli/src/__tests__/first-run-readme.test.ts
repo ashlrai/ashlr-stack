@@ -202,7 +202,9 @@ describe("stack <command> --help for every command the README names", () => {
     const indexSource = readFileSync(join(SRC_DIR, "index.ts"), "utf8");
     const registry = indexSource.match(/subCommands:\s*\{([\s\S]*?)\n {2}\},/);
     if (!registry) throw new Error("index.ts has no subCommands registry");
-    const registered = [...registry[1].matchAll(/^\s+"?([a-z0-9-]+)"?:\s*\(\)/gm)].map((m) => m[1]);
+    const registered = [...registry[1].matchAll(/^\s+"?([a-z0-9-]+)"?:\s*lazyCommand\(/gm)].map(
+      (m) => m[1],
+    );
     expect(registered.length).toBeGreaterThan(0);
     expect([...registered].sort()).toEqual([...readmeCommands()].sort());
   });

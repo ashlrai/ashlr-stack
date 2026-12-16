@@ -1,15 +1,17 @@
 /**
  * Shared machine-readable report builders.
  *
- * The `stack providers --json`, `stack templates list --json` and
- * `stack recommend --json` payloads are built here so the CLI commands and
- * the MCP server's in-process catalog path emit the exact same shapes.
+ * The `stack providers --json`, `stack templates list --json`,
+ * `stack recommend --json`, `stack list --json`, `stack deps --json` and
+ * `stack projects list --json` payloads are built here so the CLI commands
+ * and the MCP server's in-process catalog path emit the exact same shapes.
  * Fields may be added but existing ones must not change meaning.
  */
 import { type RetrievalHit, retrieve } from "./ai/catalog-index.ts";
 import { type RecommendOutput, formatRecommendOutput } from "./ai/recommend-output.ts";
 import { PROVIDERS_REF, PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
-import { listProviderNames } from "./providers/index.ts";
+import type { StackConfig } from "./config.ts";
+import { getProvider, listProviderNames } from "./providers/index.ts";
 
 // ── providers ────────────────────────────────────────────────────────────────
 
@@ -198,4 +200,150 @@ export function buildRecommendReport(opts: {
   const hits = retrieve(query, { k, categories });
   const output = formatRecommendOutput(query, hits);
   return { ok: true, query, k, categories, hits, output };
+}
+
+// ── list ─────────────────────────────────────────────────────────────────────
+
+/**
+ * The per-service record in the `ashlr.stack.list/v1` and
+ * `ashlr.stack.status/v1` machine reports. Both commands must emit identical
+ * service objects — fields may be added but existing ones must not change
+ * meaning. Secret *names* only, never values.
+ */
+export interface ServiceReportEntry {
+  name: string;
+  provider: string;
+  resource_id: string | null;
+  region: string | null;
+  secrets: string[];
+  mcp: string | null;
+}
+
+/** Normalize a config's services map into the stable report shape. */
+export function serviceReportEntries(config: StackConfig | undefined): ServiceReportEntry[] {
+  return Object.entries(config?.services ?? {}).map(([name, entry]) => ({
+    name,
+    provider: entry.provider,
+    resource_id: entry.resource_id ?? null,
+    region: entry.region ?? null,
+    secrets: [...(entry.secrets ?? [])],
+    mcp: entry.mcp ?? null,
+  }));
+}
+
+/**
+ * Stable machine shape for `stack list --json`. Fields may be added but
+ * existing ones must not change meaning. Secret *names* only, never values.
+ */
+export interface ListReport {
+  schema: "ashlr.stack.list/v1";
+  project_id: string | null;
+  template: string | null;
+  services: ServiceReportEntry[];
+}
+
+export function buildListReport(config: StackConfig): ListReport {
+  return {
+    schema: "ashlr.stack.list/v1",
+    project_id: config.stack.project_id ?? null,
+    template: config.stack.template ?? null,
+    services: serviceReportEntries(config),
+  };
+}
+
+// ── deps ────────────────────────────────────────────────────────────────────
+
+/**
+ * Stable machine shape for `stack deps --json`. Fields may be added but
+ * existing ones must not change meaning. Secret *names* only, never values.
+ * Services whose provider is not in the registry are listed in `unresolved`
+ * (the human graph omits them) but still count toward `totals`.
+ */
+export interface DepsReport {
+  schema: "ashlr.stack.deps/v1";
+  project_id: string | null;
+  template: string | null;
+  categories: Array<{
+    category: string;
+    services: Array<{
+      name: string;
+      provider: string;
+      displayName: string;
+      secrets: string[];
+      mcp: string | null;
+    }>;
+  }>;
+  unresolved: string[];
+  totals: { services: number; secrets: number; mcp: number };
+}
+
+export async function buildDepsReport(config: StackConfig): Promise<DepsReport> {
+  // getProvider loads each adapter lazily, so only configured services pay.
+  const services = Object.entries(config.services);
+  const byCategory = new Map<string, DepsReport["categories"][number]["services"]>();
+  const unresolved: string[] = [];
+  for (const [name, entry] of services) {
+    try {
+      const p = await getProvider(entry.provider);
+      const list = byCategory.get(p.category) ?? [];
+      list.push({
+        name,
+        provider: entry.provider,
+        displayName: p.displayName,
+        secrets: [...(entry.secrets ?? [])],
+        mcp: entry.mcp ?? null,
+      });
+      byCategory.set(p.category, list);
+    } catch {
+      unresolved.push(name);
+    }
+  }
+  return {
+    schema: "ashlr.stack.deps/v1",
+    project_id: config.stack.project_id ?? null,
+    template: config.stack.template ?? null,
+    categories: [...byCategory.keys()]
+      .sort()
+      .map((category) => ({ category, services: byCategory.get(category) ?? [] })),
+    unresolved,
+    totals: {
+      services: services.length,
+      secrets: services.reduce((acc, [, e]) => acc + (e.secrets?.length ?? 0), 0),
+      mcp: services.filter(([, e]) => e.mcp).length,
+    },
+  };
+}
+
+// ── projects ────────────────────────────────────────────────────────────────
+
+/**
+ * Stable machine shape for `stack projects list --json`. Fields may be added
+ * but existing ones must not change meaning.
+ */
+export interface ProjectsReport {
+  schema: "ashlr.stack.projects/v1";
+  total: number;
+  projects: Array<{
+    name: string;
+    path: string;
+    project_id: string;
+    template: string | null;
+    services: string[];
+    last_seen: string;
+  }>;
+}
+
+export async function buildProjectsReport(): Promise<ProjectsReport> {
+  // The registry is only needed here; a lazy import keeps it off the
+  // providers/recommend paths.
+  const { listProjects } = await import("./registry.ts");
+  const projects = (await listProjects()).map((p) => ({
+    name: p.name,
+    path: p.path,
+    project_id: p.project_id,
+    template: p.template ?? null,
+    services: [...p.services],
+    last_seen: p.last_seen,
+  }));
+  return { schema: "ashlr.stack.projects/v1", total: projects.length, projects };
 }

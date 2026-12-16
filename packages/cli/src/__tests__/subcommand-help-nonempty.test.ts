@@ -65,7 +65,8 @@ function expectNonEmptyHelp(path: string[], r: CliResult): void {
 }
 
 // index.ts cannot be imported: its top-level code runs the CLI. Registrations
-// are read from source as `name: () => import("./commands/<file>.ts")...`.
+// are read from source as
+// `name: lazyCommand({ meta }, () => import("./commands/<file>.ts")...)`.
 interface Registration {
   name: string;
   file: string;
@@ -74,7 +75,7 @@ interface Registration {
 
 function registrations(text = readFileSync(CLI_ENTRY, "utf8")): Registration[] {
   const pattern =
-    /^\s*("?[\w-]+"?|\w+)\s*:\s*\(\)\s*=>\s*import\(\s*["']\.\/commands\/([\w-]+)\.ts["']\s*\)\s*\.then\(\s*\(?m\)?\s*=>\s*m\.(\w+)\s*\)/gm;
+    /^\s*("?[\w-]+"?|\w+)\s*:\s*lazyCommand\([\s\S]*?\(\)\s*=>\s*import\(\s*["']\.\/commands\/([\w-]+)\.ts["']\s*\)\s*\.then\(\s*\(?m\)?\s*=>\s*m\.(\w+)\s*\)/gm;
   const found: Registration[] = [];
   for (const match of text.matchAll(pattern)) {
     found.push({
