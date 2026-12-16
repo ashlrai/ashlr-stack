@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { createServer } from "node:http";
+import { type Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { platform } from "node:os";
 import { StackError } from "./errors.ts";
@@ -96,6 +96,41 @@ interface CaptureArgs {
   timeoutMs: number;
 }
 
+/**
+ * Bind `server` on loopback (`127.0.0.1`), preferring `preferredPort` and
+ * falling back to an OS-assigned port (`0`) if `preferredPort` is in use.
+ * Runs `onListening` synchronously inside the `listening` event before resolving.
+ */
+export function listenWithFallback(
+  server: Server,
+  preferredPort = STACK_OAUTH_PORT,
+  onListening?: (port: number) => void,
+): Promise<{ port: number; fellBack: boolean }> {
+  return new Promise((resolve, reject) => {
+    let fellBack = false;
+    const onError = (err: NodeJS.ErrnoException) => {
+      if (err.code === "EADDRINUSE" && !fellBack && preferredPort !== 0) {
+        fellBack = true;
+        console.warn(`  [stack] Port ${preferredPort} in use, falling back to OS-assigned port.`);
+        server.listen(0, "127.0.0.1");
+        return;
+      }
+      server.off("error", onError);
+      server.off("listening", handleListening);
+      reject(new StackError("OAUTH_SERVER_ERROR", `OAuth server error: ${err.message}`));
+    };
+    const handleListening = () => {
+      server.off("error", onError);
+      const { port } = server.address() as AddressInfo;
+      onListening?.(port);
+      resolve({ port, fellBack });
+    };
+    server.on("error", onError);
+    server.once("listening", handleListening);
+    server.listen(preferredPort, "127.0.0.1");
+  });
+}
+
 async function captureCallback(args: CaptureArgs): Promise<{ code: string; redirectUri: string }> {
   return new Promise((resolve, reject) => {
     // Bind the port BEFORE registering the request handler. This guarantees
@@ -110,80 +145,64 @@ async function captureCallback(args: CaptureArgs): Promise<{ code: string; redir
     }, args.timeoutMs);
     server.on("close", () => clearTimeout(timer));
 
-    function startListening(preferredPort: number) {
-      server.listen(preferredPort, "127.0.0.1", () => {
-        const { port } = server.address() as AddressInfo;
-        const redirectUri = `http://127.0.0.1:${port}/callback`;
+    listenWithFallback(server, STACK_OAUTH_PORT, (port) => {
+      const redirectUri = `http://127.0.0.1:${port}/callback`;
 
-        server.on("request", (req, res) => {
-          if (!req.url) {
-            res.writeHead(400).end();
-            return;
-          }
-          const url = new URL(req.url, "http://127.0.0.1");
-          if (url.pathname !== "/callback") {
-            res.writeHead(404).end();
-            return;
-          }
-          const receivedState = url.searchParams.get("state");
-          const code = url.searchParams.get("code");
-          const error = url.searchParams.get("error");
-          if (error) {
-            res
-              .writeHead(400, { "content-type": "text/html" })
-              .end(htmlPage("error", args.providerName, error));
-            server.close();
-            reject(new StackError("OAUTH_DENIED", `${args.providerName} auth denied: ${error}`));
-            return;
-          }
-          if (!code || receivedState !== args.state) {
-            res
-              .writeHead(400, { "content-type": "text/html" })
-              .end(htmlPage("error", args.providerName, "state mismatch"));
-            server.close();
-            reject(
-              new StackError("OAUTH_STATE_MISMATCH", "Auth callback state did not match request."),
-            );
-            return;
-          }
+      server.on("request", (req, res) => {
+        if (!req.url) {
+          res.writeHead(400).end();
+          return;
+        }
+        const url = new URL(req.url, "http://127.0.0.1");
+        if (url.pathname !== "/callback") {
+          res.writeHead(404).end();
+          return;
+        }
+        const receivedState = url.searchParams.get("state");
+        const code = url.searchParams.get("code");
+        const error = url.searchParams.get("error");
+        if (error) {
           res
-            .writeHead(200, { "content-type": "text/html" })
-            .end(htmlPage("ok", args.providerName));
+            .writeHead(400, { "content-type": "text/html" })
+            .end(htmlPage("error", args.providerName, error));
           server.close();
-          resolve({ code, redirectUri });
-        });
-
-        const params = new URLSearchParams({
-          response_type: "code",
-          client_id: args.clientId,
-          redirect_uri: redirectUri,
-          state: args.state,
-          code_challenge: args.challenge,
-          code_challenge_method: "S256",
-          ...(args.scope ? { scope: args.scope } : {}),
-          ...(args.extraAuthParams ?? {}),
-        });
-        const authorizeUrl = `${args.authUrl}?${params.toString()}`;
-
-        console.log(`\n  Opening ${args.providerName} in your browser…`);
-        console.log(`  If nothing happens, visit:\n    ${authorizeUrl}\n`);
-        openBrowser(authorizeUrl);
+          reject(new StackError("OAUTH_DENIED", `${args.providerName} auth denied: ${error}`));
+          return;
+        }
+        if (!code || receivedState !== args.state) {
+          res
+            .writeHead(400, { "content-type": "text/html" })
+            .end(htmlPage("error", args.providerName, "state mismatch"));
+          server.close();
+          reject(
+            new StackError("OAUTH_STATE_MISMATCH", "Auth callback state did not match request."),
+          );
+          return;
+        }
+        res.writeHead(200, { "content-type": "text/html" }).end(htmlPage("ok", args.providerName));
+        server.close();
+        resolve({ code, redirectUri });
       });
-    }
 
-    server.once("error", (err: NodeJS.ErrnoException) => {
-      if (err.code === "EADDRINUSE") {
-        console.warn(
-          `  [stack] Port ${STACK_OAUTH_PORT} in use, falling back to OS-assigned port.`,
-        );
-        server.removeAllListeners("error");
-        startListening(0);
-      } else {
-        reject(new StackError("OAUTH_SERVER_ERROR", `OAuth server error: ${err.message}`));
-      }
+      const params = new URLSearchParams({
+        response_type: "code",
+        client_id: args.clientId,
+        redirect_uri: redirectUri,
+        state: args.state,
+        code_challenge: args.challenge,
+        code_challenge_method: "S256",
+        ...(args.scope ? { scope: args.scope } : {}),
+        ...(args.extraAuthParams ?? {}),
+      });
+      const authorizeUrl = `${args.authUrl}?${params.toString()}`;
+
+      console.log(`\n  Opening ${args.providerName} in your browser…`);
+      console.log(`  If nothing happens, visit:\n    ${authorizeUrl}\n`);
+      openBrowser(authorizeUrl);
+    }).catch((err) => {
+      clearTimeout(timer);
+      reject(err);
     });
-
-    startListening(STACK_OAUTH_PORT);
   });
 }
 

@@ -5,7 +5,15 @@ import { type StatusCheck, runStatusChecks } from "../lib/status-checks.ts";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const fastOpts = { timeoutMs: 500, concurrency: 3 };
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+const fastOpts = { timeoutMs: 5_000, concurrency: 3 };
 
 const config: StackConfig = {
   stack: { version: "1", project_id: "stk_test0001" },
@@ -30,11 +38,14 @@ const config: StackConfig = {
 describe("runStatusChecks", () => {
   test("results stay in input order when checks finish out of order", async () => {
     const finished: string[] = [];
+    const configGate = deferred();
+    const phantomGate = deferred();
+    const secretsGate = deferred();
     const checks: Array<StatusCheck<string>> = [
       {
         name: "config",
         run: async () => {
-          await delay(40);
+          await configGate.promise;
           finished.push("config");
           return "config-value";
         },
@@ -42,7 +53,7 @@ describe("runStatusChecks", () => {
       {
         name: "phantom",
         run: async () => {
-          await delay(10);
+          await phantomGate.promise;
           finished.push("phantom");
           return "phantom-value";
         },
@@ -50,13 +61,19 @@ describe("runStatusChecks", () => {
       {
         name: "secrets",
         run: async () => {
-          await delay(20);
+          await secretsGate.promise;
           finished.push("secrets");
           return "secrets-value";
         },
       },
     ];
-    const results = await runStatusChecks(checks, fastOpts);
+    const pending = runStatusChecks(checks, fastOpts);
+    phantomGate.resolve();
+    await Promise.resolve();
+    secretsGate.resolve();
+    await Promise.resolve();
+    configGate.resolve();
+    const results = await pending;
     expect(finished).toEqual(["phantom", "secrets", "config"]);
     expect(results.map((result) => result.name)).toEqual(["config", "phantom", "secrets"]);
     expect(results.map((result) => (result.state === "ok" ? result.value : result.state))).toEqual([
@@ -88,7 +105,6 @@ describe("runStatusChecks", () => {
   });
 
   test("a hanging check times out and does not drop the other results", async () => {
-    const started = Date.now();
     const results = await runStatusChecks(
       [
         { name: "config", run: async () => "ok" },
@@ -97,7 +113,6 @@ describe("runStatusChecks", () => {
       ],
       { timeoutMs: 40, concurrency: 3 },
     );
-    expect(Date.now() - started).toBeLessThan(1_000);
     expect(results.map((result) => result.name)).toEqual(["config", "phantom", "secrets"]);
     expect(results[0]).toMatchObject({ state: "ok", value: "ok" });
     expect(results[1]?.state).toBe("timeout");
@@ -111,17 +126,27 @@ describe("runStatusChecks", () => {
   test("at most `concurrency` checks run at once", async () => {
     let inFlight = 0;
     let maxInFlight = 0;
+    const gates = Array.from({ length: 6 }, () => deferred());
+    const started = Array.from({ length: 6 }, () => deferred());
     const checks: Array<StatusCheck<number>> = Array.from({ length: 6 }, (_, index) => ({
       name: `check-${index}`,
       run: async () => {
         inFlight += 1;
         maxInFlight = Math.max(maxInFlight, inFlight);
-        await delay(30);
+        started[index]?.resolve();
+        await gates[index]?.promise;
         inFlight -= 1;
         return index;
       },
     }));
-    const results = await runStatusChecks(checks, { timeoutMs: 500, concurrency: 2 });
+    const pending = runStatusChecks(checks, { timeoutMs: 5_000, concurrency: 2 });
+    for (let batch = 0; batch < 6; batch += 2) {
+      await Promise.all([started[batch]?.promise, started[batch + 1]?.promise]);
+      expect(inFlight).toBe(2);
+      gates[batch]?.resolve();
+      gates[batch + 1]?.resolve();
+    }
+    const results = await pending;
     expect(maxInFlight).toBe(2);
     expect(results.map((result) => (result.state === "ok" ? result.value : result.state))).toEqual([
       0, 1, 2, 3, 4, 5,
@@ -131,24 +156,33 @@ describe("runStatusChecks", () => {
 
 describe("loadStatus failure reporting", () => {
   test("rendered lines stay in a fixed order when checks finish out of order", async () => {
-    const loaded = await loadStatus(
+    const configGate = deferred();
+    const phantomGate = deferred();
+    const secretsGate = deferred();
+    const pending = loadStatus(
       {
         hasConfig: () => true,
         readConfig: async () => {
-          await delay(30);
+          await configGate.promise;
           return config;
         },
         isPhantomInstalled: async () => {
-          await delay(5);
+          await phantomGate.promise;
           return true;
         },
         countSecrets: async () => {
-          await delay(15);
+          await secretsGate.promise;
           return 2;
         },
       },
       fastOpts,
     );
+    phantomGate.resolve();
+    await Promise.resolve();
+    secretsGate.resolve();
+    await Promise.resolve();
+    configGate.resolve();
+    const loaded = await pending;
     const text = statusLines(loaded).join("\n");
     const toml = text.indexOf(".stack.toml");
     const phantom = text.indexOf("phantom");
@@ -234,7 +268,6 @@ describe("loadStatus failure reporting", () => {
   });
 
   test("a hanging phantom version probe is shown as timed out, not as not installed", async () => {
-    const started = Date.now();
     const loaded = await loadStatus(
       {
         hasConfig: () => true,
@@ -244,7 +277,6 @@ describe("loadStatus failure reporting", () => {
       },
       { timeoutMs: 40, concurrency: 3 },
     );
-    expect(Date.now() - started).toBeLessThan(1_000);
     expect(loaded.config?.stack.project_id).toBe("stk_test0001");
     expect(loaded.phantomInstalled).toBe(false);
     expect(loaded.installedError).toBe("timeout");

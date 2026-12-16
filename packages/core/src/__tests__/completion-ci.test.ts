@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -14,10 +14,33 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 
 const CLI = join(import.meta.dir, "..", "..", "..", "cli", "src", "index.ts");
+// Subprocess CLI tests can exceed Bun's 5s default under CI or host contention.
+setDefaultTimeout(45_000);
+
+function runCompletion(shell: string) {
+  const home = mkdtempSync(join(tmpdir(), "stack-completion-"));
+  try {
+    return spawnSync(process.execPath, ["run", CLI, "completion", shell], {
+      encoding: "utf-8",
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        NO_COLOR: "1",
+        CI: "true",
+        STACK_NO_UPDATE_CHECK: "1",
+        STACK_TELEMETRY: "0",
+      },
+      timeout: 30_000,
+    });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
 
 describe("stack completion", () => {
   test("zsh output is a loadable compdef script", () => {
-    const res = spawnSync("bun", ["run", CLI, "completion", "zsh"], { encoding: "utf-8" });
+    const res = runCompletion("zsh");
     expect(res.status).toBe(0);
     expect(res.stdout).toMatch(/^#compdef stack/);
     expect(res.stdout).toContain("_stack()");
@@ -25,20 +48,20 @@ describe("stack completion", () => {
   });
 
   test("bash output registers complete -F", () => {
-    const res = spawnSync("bun", ["run", CLI, "completion", "bash"], { encoding: "utf-8" });
+    const res = runCompletion("bash");
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("_stack_completion()");
     expect(res.stdout).toContain("complete -F _stack_completion stack");
   });
 
   test("fish output registers complete commands", () => {
-    const res = spawnSync("bun", ["run", CLI, "completion", "fish"], { encoding: "utf-8" });
+    const res = runCompletion("fish");
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("complete -c stack");
   });
 
   test("unknown shell exits non-zero", () => {
-    const res = spawnSync("bun", ["run", CLI, "completion", "powershell"], { encoding: "utf-8" });
+    const res = runCompletion("powershell");
     expect(res.status).not.toBe(0);
   });
 });
@@ -154,7 +177,7 @@ function runBoundedCiFixture(
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill("SIGKILL");
-    }, 1500);
+    }, 30_000);
     function capture(chunks: Buffer[], chunk: Buffer) {
       if (outputLimitExceeded) return;
       const remaining = 64 * 1024 - bytes;
@@ -216,7 +239,7 @@ async function expectUnavailable(fixture: CiFixture, args: string[] = []): Promi
   expect(projectSnapshot(fixture.cwd)).toEqual(before);
 }
 
-describe("stack ci init", async () => {
+describe("stack ci init", () => {
   test("preserves missing-config refusal without creating workflow parents", async () => {
     await withCiFixture(false, async (fixture) => {
       const before = projectSnapshot(fixture.cwd);

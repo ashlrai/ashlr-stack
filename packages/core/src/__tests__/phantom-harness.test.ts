@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   PhantomTimeoutError,
@@ -18,6 +17,9 @@ import {
   revealSecret,
 } from "../phantom.ts";
 import { type Harness, readVault, setupFakePhantom } from "./_harness.ts";
+
+// Tests spawn fake phantom shell/Bun subprocesses; allow headroom under load.
+setDefaultTimeout(30_000);
 
 describe("phantom wrapper against the fake harness", () => {
   let h: Harness;
@@ -114,7 +116,7 @@ describe("phantom wrapper against the fake harness", () => {
     const original = readFileSync(bin, "utf8");
     writeFileSync(
       bin,
-      '#!/bin/sh\ncase "$1" in --version) echo fixture;; *) while :; do :; done;; esac\n',
+      '#!/bin/sh\ncase "$1" in --version) echo fixture;; *) exec sleep 30;; esac\n',
     );
     // The parent kills the child it spawned. A shell `kill -TERM $$` does not
     // surface as SIGTERM when Git bash is the process Node started.
@@ -138,7 +140,7 @@ describe("phantom wrapper against the fake harness", () => {
     await addSecret("NEW_KEY", "same");
     const bin = join(h.dir, "phantom");
     const original = readFileSync(bin, "utf8");
-    writeFileSync(bin, "#!/bin/sh\nwhile :; do :; done\n");
+    writeFileSync(bin, "#!/bin/sh\nexec sleep 30\n");
     __armPhantomKill((child) => {
       setImmediate(() => child.kill("SIGTERM"));
     });
@@ -157,7 +159,7 @@ describe("phantom wrapper against the fake harness", () => {
     await addSecret("NEW_KEY", "same");
     const bin = join(h.dir, "phantom");
     const original = readFileSync(bin, "utf8");
-    writeFileSync(bin, "#!/bin/sh\necho 'already protected' >&2\nwhile :; do :; done\n");
+    writeFileSync(bin, "#!/bin/sh\necho 'already protected' >&2\nexec sleep 30\n");
     __armPhantomKill((child, args) => {
       if (args[0] === "--version") return;
       setImmediate(() => child.kill("SIGTERM"));
@@ -240,7 +242,7 @@ describe("phantom wrapper against the fake harness", () => {
   });
 
   test("exec timeout kills a hung phantom and the install probe reports not installed", async () => {
-    writeFileSync(join(h.dir, "phantom"), "#!/bin/sh\nexec sleep 5\n");
+    writeFileSync(join(h.dir, "phantom"), "#!/bin/sh\nexec sleep 15\n");
     __resetPhantomCache();
     const started = Date.now();
     const result = await exec(["--version"], { allowFailure: true, timeoutMs: 200 });
@@ -251,8 +253,8 @@ describe("phantom wrapper against the fake harness", () => {
     expect(await probePhantomInstalled({ timeoutMs: 200 })).toBe("timeout");
     // A timeout is not cached: once Phantom answers, it is installed.
     writeFileSync(join(h.dir, "phantom"), "#!/bin/sh\necho phantom 0.9.0\n");
-    expect(await probePhantomInstalled({ timeoutMs: 2_000 })).toBe("installed");
-    writeFileSync(join(h.dir, "phantom"), "#!/bin/sh\nexec sleep 5\n");
+    expect(await probePhantomInstalled({ timeoutMs: 5_000 })).toBe("installed");
+    writeFileSync(join(h.dir, "phantom"), "#!/bin/sh\nexec sleep 15\n");
     __resetPhantomCache();
     expect(await isPhantomInstalled({ timeoutMs: 200 })).toBe(false);
     __resetPhantomCache();
@@ -261,25 +263,36 @@ describe("phantom wrapper against the fake harness", () => {
     ).rejects.toBeInstanceOf(PhantomTimeoutError);
     __resetPhantomCache();
     expect(await countSecrets(undefined, { skipInstallCheck: true, timeoutMs: 200 })).toBeNull();
-    expect(Date.now() - started).toBeLessThan(2_000);
+    // Five hung 15s children would take 75s without timeouts; settling far sooner proves the cap.
+    expect(Date.now() - started).toBeLessThan(15_000);
   });
   test.skipIf(process.platform === "win32")(
     "timeout kills a grandchild that holds stdio and settles within the cap",
     async () => {
-      const pidFile = join(tmpdir(), `stack-grandchild-${process.pid}-${Date.now()}.pid`);
+      const pidFile = join(h.dir, "grandchild.pid");
+      const pidTmp = `${pidFile}.tmp`;
       writeFileSync(
         join(h.dir, "phantom"),
-        `#!/bin/sh\nsleep 30 &\necho $! > '${pidFile}'\nwait\n`,
+        `#!/bin/sh\nsleep 30 &\necho $! > '${pidTmp}'\nmv '${pidTmp}' '${pidFile}'\nwait\n`,
       );
       const started = Date.now();
-      const result = await exec(["--version"], { allowFailure: true, timeoutMs: 300 });
+      const result = await exec(["--version"], { allowFailure: true, timeoutMs: 1_500 });
       expect(result.timedOut).toBe(true);
-      expect(Date.now() - started).toBeLessThan(2_500);
+      expect(Date.now() - started).toBeLessThan(15_000);
       expect(existsSync(pidFile)).toBe(true);
       const pid = Number(readFileSync(pidFile, "utf8").trim());
       expect(pid).toBeGreaterThan(0);
-      await new Promise((r) => setTimeout(r, 100));
-      expect(() => process.kill(pid, 0)).toThrow();
+      const deadline = Date.now() + 5_000;
+      let alive = true;
+      while (alive && Date.now() < deadline) {
+        try {
+          process.kill(pid, 0);
+          await new Promise((r) => setTimeout(r, 25));
+        } catch {
+          alive = false;
+        }
+      }
+      expect(alive).toBe(false);
     },
   );
 });

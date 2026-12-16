@@ -6,8 +6,7 @@
  * ignores process.env.HOME changes at runtime.
  */
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,11 +17,20 @@ import { checkForUpdate, isNewer, shouldCheck } from "../lib/update-check.ts";
 let tmpDir: string;
 let cacheFilePath: string;
 let origWrite: typeof process.stderr.write;
+let origWriteDescriptor: PropertyDescriptor | undefined;
+let origIsTTYDescriptor: PropertyDescriptor | undefined;
 let origFetch: typeof global.fetch;
+let origCI: string | undefined;
+let origNoUpdateCheck: string | undefined;
 
 beforeEach(() => {
   tmpDir = mkdtempSync(join(tmpdir(), "update-check-test-"));
   cacheFilePath = join(tmpDir, "update-check.json");
+
+  origCI = process.env.CI;
+  origNoUpdateCheck = process.env.STACK_NO_UPDATE_CHECK;
+  origIsTTYDescriptor = Object.getOwnPropertyDescriptor(process.stderr, "isTTY");
+  origWriteDescriptor = Object.getOwnPropertyDescriptor(process.stderr, "write");
 
   Reflect.deleteProperty(process.env, "STACK_NO_UPDATE_CHECK");
   Reflect.deleteProperty(process.env, "CI");
@@ -33,7 +41,17 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(tmpDir, { recursive: true, force: true });
-  process.stderr.write = origWrite;
+  if (origWriteDescriptor) Object.defineProperty(process.stderr, "write", origWriteDescriptor);
+  else Reflect.deleteProperty(process.stderr, "write");
+  if (origIsTTYDescriptor) Object.defineProperty(process.stderr, "isTTY", origIsTTYDescriptor);
+  else Reflect.deleteProperty(process.stderr, "isTTY");
+  if (origCI === undefined) Reflect.deleteProperty(process.env, "CI");
+  else process.env.CI = origCI;
+  if (origNoUpdateCheck === undefined) {
+    Reflect.deleteProperty(process.env, "STACK_NO_UPDATE_CHECK");
+  } else {
+    process.env.STACK_NO_UPDATE_CHECK = origNoUpdateCheck;
+  }
   mock.restore();
   global.fetch = origFetch;
 });
