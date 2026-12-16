@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { detectProvider, groupByProvider, parseEnv } from "../detect.ts";
+import {
+  detectProvider,
+  groupByProvider,
+  mcpForProvider,
+  parseEnv,
+  toServiceEntry,
+} from "../detect.ts";
 
 describe("provider detection", () => {
   test("canonical secret names map to their provider", () => {
@@ -63,5 +69,29 @@ QUOTED='single'`,
       { key: "lowercase", value: "ok" },
       { key: "OK", value: "ok" },
     ]);
+  });
+});
+
+describe("service entry building", () => {
+  test("mcpForProvider returns the MCP server for providers that have one", () => {
+    expect(mcpForProvider("supabase")).toBe("supabase");
+    expect(mcpForProvider("sentry")).toBe("sentry");
+  });
+
+  test("mcpForProvider is undefined for unknown providers", () => {
+    expect(mcpForProvider("no-such-provider")).toBeUndefined();
+  });
+
+  test("toServiceEntry records the secrets, attribution and an ISO timestamp", () => {
+    const entry = toServiceEntry("supabase", ["SUPABASE_URL", "SUPABASE_ANON_KEY"]);
+    expect(entry.provider).toBe("supabase");
+    expect(entry.secrets).toEqual(["SUPABASE_URL", "SUPABASE_ANON_KEY"]);
+    expect(entry.mcp).toBe("supabase");
+    expect(entry.created_by).toBe("stack import");
+    expect(new Date(entry.created_at as string).toISOString()).toBe(entry.created_at as string);
+  });
+
+  test("toServiceEntry leaves mcp unset for providers without one", () => {
+    expect(toServiceEntry("no-such-provider", ["X"]).mcp).toBeUndefined();
   });
 });

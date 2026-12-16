@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { jsonError } from "../lib/json-error.ts";
+import { describe, expect, spyOn, test } from "bun:test";
+import { EXIT_CODES } from "../exit-codes.ts";
+import { exitWithJsonError, jsonError } from "../lib/json-error.ts";
 
 describe("jsonError", () => {
   test("wraps an Error as the versioned error payload with only schema and error keys", () => {
@@ -33,5 +34,31 @@ describe("jsonError", () => {
     // Only real Error instances expose their message; anything else becomes "[object Object]".
     // Pinning this keeps the contract explicit for callers that throw structured objects.
     expect(jsonError({ message: "looks like an error" }).error).toBe("[object Object]");
+  });
+});
+
+describe("exitWithJsonError", () => {
+  test("prints one JSON line on stdout and exits with the error code", () => {
+    const writes: string[] = [];
+    const out = spyOn(process.stdout, "write").mockImplementation(((s: string) => {
+      writes.push(String(s));
+      return true;
+    }) as never);
+    const exit = spyOn(process, "exit").mockImplementation((() => {
+      throw new Error("exit-called");
+    }) as never);
+    try {
+      expect(() => exitWithJsonError(new Error("bad"))).toThrow("exit-called");
+      expect(exit).toHaveBeenCalledWith(EXIT_CODES.ERROR);
+    } finally {
+      out.mockRestore();
+      exit.mockRestore();
+    }
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.endsWith("\n")).toBe(true);
+    expect(JSON.parse(writes[0] as string)).toEqual({
+      schema: "ashlr.stack.error/v1",
+      error: "bad",
+    });
   });
 });

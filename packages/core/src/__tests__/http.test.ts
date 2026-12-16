@@ -286,3 +286,75 @@ describe("parseRetryAfter", () => {
     expect(parseRetryAfter("not-a-date-or-number")).toBeUndefined();
   });
 });
+
+describe("fetchWithRetry abort handling", () => {
+  let realFetch: typeof fetch;
+  beforeEach(() => {
+    realFetch = globalThis.fetch;
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  test("a pre-aborted caller signal rejects without calling fetch", async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response("ok");
+    }) as unknown as typeof fetch;
+    const ac = new AbortController();
+    ac.abort();
+    await expect(
+      fetchWithRetry("https://x.test", undefined, { signal: ac.signal }),
+    ).rejects.toThrow();
+    expect(calls).toBe(0);
+  });
+
+  test("aborting during backoff stops the loop", async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response("busy", { status: 503 });
+    }) as unknown as typeof fetch;
+    const ac = new AbortController();
+    const p = fetchWithRetry("https://x.test", undefined, {
+      signal: ac.signal,
+      retries: 5,
+      baseDelayMs: 10_000,
+      maxDelayMs: 10_000,
+    });
+    setTimeout(() => ac.abort(), 20);
+    await expect(p).rejects.toThrow();
+    expect(calls).toBe(1);
+  });
+
+  test("either the init signal or the caller signal cancels the request", async () => {
+    const seen: AbortSignal[] = [];
+    globalThis.fetch = (async (_u: unknown, init?: RequestInit) => {
+      seen.push(init?.signal as AbortSignal);
+      return new Response("ok");
+    }) as unknown as typeof fetch;
+    const initCtl = new AbortController();
+    const callerCtl = new AbortController();
+    await fetchWithRetry(
+      "https://x.test",
+      { signal: initCtl.signal },
+      { signal: callerCtl.signal },
+    );
+    const merged = seen[0] as AbortSignal;
+    expect(merged.aborted).toBe(false);
+    callerCtl.abort();
+    expect(merged.aborted).toBe(true);
+
+    const initCtl2 = new AbortController();
+    const callerCtl2 = new AbortController();
+    await fetchWithRetry(
+      "https://x.test",
+      { signal: initCtl2.signal },
+      { signal: callerCtl2.signal },
+    );
+    const merged2 = seen[1] as AbortSignal;
+    initCtl2.abort();
+    expect(merged2.aborted).toBe(true);
+  });
+});
