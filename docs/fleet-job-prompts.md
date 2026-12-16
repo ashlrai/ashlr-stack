@@ -45,7 +45,7 @@ not as failures or as evidence that a section was absent.
 
 Compare cohorts over the same time window and report their sizes, unknowns and
 unresolved jobs. `fleet-waste` counts empty finish events and unfinished jobs;
-[the outcome trends report](fleet-metrics.md) counts empty publishes and
+[the outcome trends report](fleet-commands.md#outcome-trends-report) counts empty publishes and
 computes merge yield for published PRs. These are different denominators, and
 an empty finish or publish is not by itself proof of a bad prompt: work may
 already be complete or blocked. Merge outcomes can arrive later. Use these
