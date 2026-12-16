@@ -404,6 +404,7 @@ test("duplicate version detection catches repeats across heading styles", () => 
   expect(duplicateVersions("## 0.1.0\n\n### 0.1.0\n")).toEqual([]);
 });
 
+// Ordered release versions (`## 0.3.0 …`, `## [0.2.0] …`) found in a changelog; "Unreleased" is skipped.
 function releaseVersions(markdown: string): string[] {
   return marked
     .lexer(markdown)
@@ -856,16 +857,6 @@ test("published 0.1.0 apply entry keeps its Phantom link text and destination", 
   const html = await marked.parse(applyEntry?.raw ?? "");
   expect(html).toContain('<a href="https://phm.dev">Phantom</a>');
 });
-
-// Ordered release versions (`## 0.3.0 …`, `## [0.2.0] …`) found in a changelog; "Unreleased" is skipped.
-function releaseVersions(markdown: string): string[] {
-  return marked
-    .lexer(markdown)
-    .flatMap((token) =>
-      token.type === "heading" && token.depth === 2 ? [token.text.match(/^\[?(\d+\.\d+\.\d+)\]?(?:\s|$)/)?.[1] ?? null] : [],
-    )
-    .filter((version): version is string => version !== null);
-}
 
 test("site changelog lists the same release versions, in the same order, as the root changelog", () => {
   const source = readFileSync(join(root, "CHANGELOG.md"), "utf8");
