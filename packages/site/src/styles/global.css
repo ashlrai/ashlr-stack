@@ -348,12 +348,9 @@
   .ansi-white   { color: var(--color-ink-50); }
   .ansi-steel   { color: var(--color-steel-100); }
 
-  /* legacy aliases — keep so existing DemoReel/Terminal palette still resolves */
+  /* legacy aliases still used by OneCommand, ClaudeCodeDemo, Footer and docs pages */
   .ansi-green   { color: var(--color-signal-ok); }
   .ansi-yellow  { color: var(--color-signal-warn); }
-  .ansi-red     { color: var(--color-signal-err); }
-  .ansi-cyan    { color: var(--color-steel-100); }
-  .ansi-blue    { color: var(--color-steel-300); }
   .ansi-magenta { color: var(--color-blade-500); } /* redirects to blade */
 
   .caret::after {

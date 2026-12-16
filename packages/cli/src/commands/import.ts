@@ -112,7 +112,6 @@ export const importCommand = defineCommand({
     const grouped = groupByProvider(entries.map((e) => e.key));
     const registered = new Set(listProviderNames());
     const detectedProviders = Object.keys(grouped).filter((p) => registered.has(p));
-    const detectedSecretCount = detectedProviders.reduce((acc, p) => acc + grouped[p].length, 0);
     const orphanSecrets = entries
       .map((e) => e.key)
       .filter((name) => !detectedProviders.some((p) => grouped[p].includes(name)));

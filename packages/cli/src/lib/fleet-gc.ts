@@ -812,7 +812,6 @@ async function classifyEntry(
 
   // --- tier 2: done status -> evidence basis ---
   let basis: GcBasis;
-  let resultCls: Exclude<ResultClass, "none"> | null = null;
   let resultPr: { repo: string; pr: string } | null = null;
   const lineText =
     lineF?.isFile() && !lineF.isSymbolicLink()
@@ -824,7 +823,6 @@ async function classifyEntry(
     if (pub.status !== "ok") return preserve("publish-unreadable");
     const { cls, line } = lastResultClass(pub.text);
     if (!cls) return preserve("publish-unresulted");
-    resultCls = cls;
     entry.resultClass = cls;
     if (cls !== "pr" && cls !== "empty") {
       reasons.push(`kept-supervisor:${cls}`);

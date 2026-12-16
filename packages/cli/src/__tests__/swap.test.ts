@@ -223,11 +223,6 @@ esac
 
   it("dry-run: does not provision or remove in real mode", () => {
     seedConfig(tmpDir, "clerk");
-    const before = spawnSync("bun", [CLI_ENTRY, "list"], {
-      encoding: "utf8",
-      cwd: tmpDir,
-      env: { ...process.env, NO_COLOR: "1", CI: "1" },
-    });
 
     const { stdout, stderr, code } = runCli(["swap", "clerk", "auth0", "--dryRun"], tmpDir);
     const out = stdout + stderr;

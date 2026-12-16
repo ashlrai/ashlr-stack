@@ -18,7 +18,6 @@ import {
   readProviderSecret,
   storeProviderSecret,
 } from "../providers/_credential-stage.ts";
-import aws from "../providers/aws.ts";
 import { providers } from "../providers/index.ts";
 import supabase from "../providers/supabase.ts";
 import { type Harness, readVault, setupFakePhantom } from "./_harness.ts";

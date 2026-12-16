@@ -10,7 +10,6 @@
 export {
   PROVIDER_CATEGORIES,
   PROVIDERS_REF,
-  findProviderRef,
   groupByCategory,
 } from "../../../core/src/catalog";
 

@@ -134,7 +134,7 @@ describe("stack env export --example (file write)", () => {
     writeStackToml(dir);
     writeFileSync(join(dir, ".env.example"), "# existing\n");
 
-    const { code, stdout, stderr } = runCli(["env", "export"], dir);
+    const { stdout, stderr } = runCli(["env", "export"], dir);
     // Should exit non-zero or print error
     const output = stdout + stderr;
     expect(output).toContain("--force");
