@@ -31,7 +31,7 @@ test("a missing relative path fails without creating it and succeeds after corre
   const result = scan(cwd, "--path", "missing");
   expect(result.status).toBe(1);
   expect(result.stdout).toBe("");
-  expect(result.stderr.trim()).toBe('Path "missing" does not exist or is not a directory.');
+  expect(result.stderr.trim()).toBe('Path "missing" does not exist. Check the spelling, or run `stack scan` from your project root.');
   expect(existsSync(join(cwd, "missing"))).toBe(false);
   const retry = scan(cwd, "--path", ".");
   expect(retry.status).toBe(0);
@@ -75,7 +75,7 @@ test("invalid confidence is reported before a missing path and accepts a correct
   const result = scan(cwd, "--path", "missing", "--confidence", "hgih");
   expect(result.status).toBe(1);
   expect(result.stdout).toBe("");
-  expect(result.stderr.trim()).toBe('Unknown confidence "hgih". Use one of: low, medium, high');
+  expect(result.stderr.trim()).toBe('Unknown confidence "hgih". Use one of: low, medium, high, for example `stack scan --confidence medium`.');
   const retry = scan(cwd, "--path", ".", "--confidence", "HIGH");
   expect(retry.status).toBe(0);
   expect(retry.stderr).toBe("");
