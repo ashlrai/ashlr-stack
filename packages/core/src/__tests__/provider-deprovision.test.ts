@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyConfig, readConfig, writeConfig } from "../config.ts";
-import { StackError } from "../errors.ts";
+import { StackError, fixHintFor } from "../errors.ts";
 import { addService } from "../pipeline.ts";
 import type { LogEvent, ProviderContext } from "../providers/_base.ts";
 import { providers } from "../providers/index.ts";
@@ -109,7 +109,7 @@ describe("provider deletion completion (inert fetch only)", () => {
         expect(error).toBeInstanceOf(StackError);
         expect(error).toMatchObject({ code: `${provider.name.toUpperCase()}_DELETE_FAILED` });
         expect((error as Error).message).toBe(
-          `${provider.displayName} resource deletion failed (HTTP ${status}).`,
+          `${provider.displayName} resource deletion failed (HTTP ${status}). ${fixHintFor(`${provider.name.toUpperCase()}_DELETE_FAILED`)}`,
         );
         expect((error as Error).cause).toBeUndefined();
         expect(contacts).toBe(1);
@@ -143,7 +143,7 @@ describe("provider deletion completion (inert fetch only)", () => {
         expect(error).toBeInstanceOf(StackError);
         expect(error).toMatchObject({ code: `${provider.name.toUpperCase()}_DELETE_UNCONFIRMED` });
         expect((error as Error).message).toBe(
-          `${provider.displayName} resource deletion could not be confirmed.`,
+          `${provider.displayName} resource deletion could not be confirmed. ${fixHintFor(`${provider.name.toUpperCase()}_DELETE_UNCONFIRMED`)}`,
         );
         expect((error as Error).cause).toBeUndefined();
         expect(contacts).toBe(1);
