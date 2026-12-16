@@ -115,6 +115,7 @@ separately so they are not mistaken for apply releases.
 These bullets spell `stack apply`, or something close to it, but record a
 change to another surface:
 
+- **Unreleased → Changed:** "A mistyped command (`stack statu`) now s" records a suggestion for a mistyped command and a fix to the `stack apply <missing-recipe>` message; apply wiring is unchanged.
 - **Unreleased → Included in v0.3.11 (detailed notes) → Fixed:** "The Phantom wire assumptions doc links `" records source line links in documentation and a test that checks them; command behavior is unchanged.
 - **Unreleased → Included in v0.3.11 (detailed notes) → Fixed:** "Wiring guides now use the supported `stack apply --noWire`" records a documentation correction; command behavior is unchanged.
 - **0.3.8 → Testing:** "Expanded coverage for `stack apply` when" describes
@@ -146,9 +147,9 @@ grep -n -E '^- .*`stack apply' CHANGELOG.md packages/site/src/data/CHANGELOG.md
 ```
 
 Expect the same line numbers for each file: one hit per mapped entry that
-spells `stack apply` verbatim, plus the five mention bullets that also spell it
-verbatim (the next release's wire assumptions doc links, its wiring guide
-correction, the 0.3.8 tests, Bun 1.2 pipe fix and "`stack recommend [query]`"
+spells `stack apply` verbatim, plus the six mention bullets that also spell it
+verbatim (the next release's mistyped-command suggestion, its wire assumptions
+doc links, its wiring guide correction, the 0.3.8 tests, Bun 1.2 pipe fix and "`stack recommend [query]`"
 follow-up). Then run the whole-file comparison above and the pinned
 `changelog.test.ts` from the checklist. These check repository files, not a
 deployed site.
