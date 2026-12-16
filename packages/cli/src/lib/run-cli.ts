@@ -1,6 +1,7 @@
 import { type ArgsDef, type CommandDef, runCommand, runMain } from "citty";
 import pc from "picocolors";
 import { EXIT_CODES } from "../exit-codes.ts";
+import { errorMessage } from "./json-error.ts";
 import {
   bindParentOptionValues,
   commandPath,
@@ -99,7 +100,7 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
       await runMain(cmd, { rawArgs });
       return EXIT_CODES.ERROR;
     }
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     io.stderr(`  ${pc.red("✗")} ${message}`);
     if (debug && error instanceof Error && error.stack) io.stderr(error.stack);
     process.exitCode = EXIT_CODES.ERROR;

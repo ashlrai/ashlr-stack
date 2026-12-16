@@ -1,6 +1,7 @@
 import { type StackConfig, getProvider, readConfig } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
+import { errorMessage } from "../lib/json-error.ts";
 import { colors, intro, outro } from "../ui.ts";
 
 /**
@@ -86,9 +87,7 @@ export const depsCommand = defineCommand({
       try {
         config = await readConfig();
       } catch (err) {
-        process.stdout.write(
-          `${JSON.stringify({ error: err instanceof Error ? err.message : String(err) })}\n`,
-        );
+        process.stdout.write(`${JSON.stringify({ error: errorMessage(err) })}\n`);
         process.exit(EXIT_CODES.ERROR);
       }
       process.stdout.write(`${JSON.stringify(await buildDepsReport(config), null, 2)}\n`);

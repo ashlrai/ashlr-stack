@@ -1,7 +1,7 @@
 import type { ServiceEntry } from "../config.ts";
 import { resolveOAuthClientId } from "../env.ts";
 import { StackError } from "../errors.ts";
-import { fetchWithRetry } from "../http.ts";
+import { fetchWithRetry, sleep } from "../http.ts";
 import type {
   AuthHandle,
   HealthStatus,
@@ -158,7 +158,7 @@ async function runDeviceFlow(ctx: ProviderContext, clientId: string): Promise<st
   const deadline = Date.now() + expires_in * 1000;
   let pollInterval = (interval ?? 5) * 1000;
   while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, pollInterval));
+    await sleep(pollInterval);
     const res = await fetch("https://github.com/login/oauth/access_token", {
       method: "POST",
       headers: { Accept: "application/json", "content-type": "application/json" },

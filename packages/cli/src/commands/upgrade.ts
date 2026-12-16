@@ -1,6 +1,7 @@
 import { defineCommand } from "citty";
 import pkg from "../../package.json" with { type: "json" };
 import { EXIT_CODES } from "../exit-codes.ts";
+import { errorMessage } from "../lib/json-error.ts";
 import { isNewer } from "../lib/update-check.ts";
 import { installUpgrade, isReleaseVersion } from "../lib/upgrade-install.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
@@ -72,9 +73,7 @@ export async function runUpgrade(
     const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(PKG)}/latest`, {
       signal: AbortSignal.timeout(15_000),
     }).catch((err: unknown) => {
-      throw new Error(
-        `Could not reach the npm registry (${err instanceof Error ? err.message : String(err)}). ${REGISTRY_RETRY}`,
-      );
+      throw new Error(`Could not reach the npm registry (${errorMessage(err)}). ${REGISTRY_RETRY}`);
     });
     if (!res.ok) throw new Error(`npm registry returned ${res.status}. ${REGISTRY_RETRY}`);
     const latest = ((await res.json().catch(() => undefined)) as { version?: unknown } | undefined)

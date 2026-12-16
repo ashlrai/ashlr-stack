@@ -9,10 +9,15 @@ export interface JsonError {
   error: string;
 }
 
+/** `err.message` for an Error, otherwise `String(err)`. */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 export function jsonError(err: unknown): JsonError {
   return {
     schema: "ashlr.stack.error/v1",
-    error: err instanceof Error ? err.message : String(err),
+    error: errorMessage(err),
   };
 }
 

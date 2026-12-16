@@ -1,3 +1,4 @@
+import { sleep as realSleep } from "../http.ts";
 import type { JobStage } from "./job-run.ts";
 
 /**
@@ -49,7 +50,6 @@ export interface StageRetryOptions {
 }
 
 const MAX_ATTEMPTS = 8;
-const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const positiveInt = (value: number | undefined, fallback: number, max: number): number => {
   if (value === undefined) return fallback;
