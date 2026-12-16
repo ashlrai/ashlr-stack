@@ -1,6 +1,6 @@
 # Copy-paste examples
 
-These `stack` commands exit 0 with no account on the published CLI: `stack providers --json`, `stack recommend "B2B SaaS with auth, AI, and payments" --json`, `stack scan --json`, `stack templates list --json`, `stack onboard --json`, and `stack doctor --ecosystem --json`. The published 0.3.16 CLI and MCP manifests declare Node.js 20 or newer. Check `stack <command> --help` on your install before you rely on a flag.
+These `stack` commands exit 0 with no account on the published CLI: `stack providers --json`, `stack recommend "B2B SaaS with auth, AI, and payments" --json`, `stack scan --json`, `stack onboard --json`, and `stack doctor --ecosystem --json`. The published 0.3.16 CLI and MCP manifests declare Node.js 20 or newer. On 0.3.16, `stack templates list --json` also exits 0 but reports `"total": 0`, because that release ships without its starter templates. Check `stack <command> --help` on your install before you rely on a flag.
 
 Agent indexes: [llms.txt](https://stack.ashlr.ai/llms.txt) and [llms-full.txt](https://stack.ashlr.ai/llms-full.txt).
 
@@ -12,7 +12,6 @@ No account. Writes nothing.
 npx -y -p @ashlr/stack stack providers --json
 npx -y -p @ashlr/stack stack recommend "B2B SaaS with auth, AI, and payments" --json
 npx -y -p @ashlr/stack stack scan --json
-npx -y -p @ashlr/stack stack templates list --json
 ```
 
 `stack scan --json` in an empty directory prints `{ "hits": [] }` and leaves the directory empty.

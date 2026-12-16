@@ -782,7 +782,7 @@ test("the verify section names the grep check and its expected hits", () => {
   }
 });
 
-// Folded in from the former docs/apply-changelog-maintenance.md.
+// Maintenance steps for these notes (formerly a separate stub doc).
 describe("maintaining these notes", () => {
   const guide = docSection("Maintaining these notes");
   const paths = sources;

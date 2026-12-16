@@ -28,7 +28,6 @@ No account. These print JSON and write nothing. Node.js 20 or newer matches the 
 npx -y -p @ashlr/stack stack providers --json
 npx -y -p @ashlr/stack stack recommend "B2B SaaS with auth, AI, and payments" --json
 npx -y -p @ashlr/stack stack scan --json
-npx -y -p @ashlr/stack stack templates list --json
 ```
 
 ## Install

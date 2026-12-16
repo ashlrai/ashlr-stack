@@ -25,7 +25,6 @@ These commands are read-only. They need no account. They print JSON and write no
 npx -y -p @ashlr/stack stack providers --json
 npx -y -p @ashlr/stack stack recommend "B2B SaaS with auth, AI, and payments" --json
 npx -y -p @ashlr/stack stack scan --json
-npx -y -p @ashlr/stack stack templates list --json
 ```
 
 Install on macOS or Linux (also installs Phantom Secrets if that CLI is missing):
