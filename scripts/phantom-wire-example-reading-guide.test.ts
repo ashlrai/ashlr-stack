@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setupFakePhantom } from "../packages/core/src/__tests__/_harness.ts";
 import {
+  WEBHOOK_PROVIDERS,
   verificationHintFor,
   webhookStubFor,
   wirePhantomForRecipe,
@@ -121,6 +122,56 @@ function reminderExcerpt(): string {
   if (!excerpt) throw new Error("Missing reminder excerpt");
   expect(sourceMap).toContain(excerpt);
   return excerpt;
+}
+
+function referencedWebhookExamples(markdown: string): Array<{ provider: string; secret: string }> {
+  const section = markdown.split("\nThe interpolated names differ by provider:\n")[1]?.split("\n## ")[0];
+  if (!section) throw new Error("Missing referenced webhook example table");
+  const examples = [...section.matchAll(/^\|\s*([A-Za-z][A-Za-z-]*)\s*\|\s*`[^`]+`\s*\|\s*`([^`]+)`\s*\|/gm)].map(
+    (match) => ({ provider: match[1].toLowerCase(), secret: match[2] }),
+  );
+  if (examples.length === 0) throw new Error("No referenced webhook examples found");
+  return examples;
+}
+
+function emittedReminderOf(example: string, label: string): string[] {
+  // The reminder is the contiguous run of comment lines from the TODO to the closing sentence.
+  const lines = example.split("\n");
+  const start = lines.findIndex((line) => line.includes("TODO(security)"));
+  if (start === -1) throw new Error(`${label} is missing the security reminder`);
+  const end = lines.findIndex(
+    (line, index) => index > start && line.includes("parse, trust, or act on the body."),
+  );
+  if (end === -1) throw new Error(`${label} is missing the end of the security reminder`);
+  return lines.slice(start, end + 1);
+}
+
+function documentedReminderFor(
+  provider: string,
+  secret: string,
+  documented: string[],
+): string[] {
+  return documented.map((line) =>
+    line
+      .replace(verificationHintFor("stripe"), verificationHintFor(provider))
+      .replace("STRIPE_WEBHOOK_SECRET", secret)
+      .replace("forge a stripe webhook", `forge a ${provider} webhook`),
+  );
+}
+
+function assertReminderMatches(provider: string, documented: string[], emitted: string[]): void {
+  if (emitted.length !== documented.length) {
+    throw new Error(
+      `${provider} security reminder has ${emitted.length} lines; the documented reminder has ${documented.length}`,
+    );
+  }
+  for (const [index, documentedLine] of documented.entries()) {
+    if (emitted[index] !== documentedLine) {
+      throw new Error(
+        `${provider} security reminder differs at line ${index + 1}: documented ${JSON.stringify(documentedLine)}, example ${JSON.stringify(emitted[index])}`,
+      );
+    }
+  }
 }
 
 function resolveSourceMapFile(markdown: string, base: URL): URL {
@@ -272,38 +323,53 @@ describe("Phantom wire example source map", () => {
     }
   });
 
-  it("documents exactly the reminder block the generator emits, for every provider", () => {
+  it("documents exactly the reminder block the generator emits, for every provider", async () => {
     const documented = reminderExcerpt().split("\n");
-
-    // The reminder is the contiguous run of comment lines from the TODO to the closing sentence.
-    const reminderOf = (stub: string): string[] => {
-      const lines = stub.split("\n");
-      const start = lines.findIndex((l) => l.includes("TODO(security)"));
-      const end = lines.findIndex((l) => l.includes("parse, trust, or act on the body."));
-      expect(start).toBeGreaterThan(-1);
-      expect(end).toBeGreaterThan(start);
-      return lines.slice(start, end + 1);
-    };
+    const referenced = referencedWebhookExamples(doc);
+    expect(referenced.map(({ provider }) => provider).sort()).toEqual([...WEBHOOK_PROVIDERS].sort());
 
     // Stripe: the generated block is line-for-line the documented block.
-    expect(reminderOf(webhookStubFor("stripe"))).toEqual(documented);
-
     // Other providers: identical except for the provider name, hint and secret key.
-    const secrets: Record<string, string> = {
-      stripe: "STRIPE_WEBHOOK_SECRET",
-      clerk: "CLERK_WEBHOOK_SECRET",
-      supabase: "SUPABASE_WEBHOOK_SECRET",
-      github: "GITHUB_WEBHOOK_SECRET",
-    };
-    for (const provider of Object.keys(secrets)) {
-      const expected = documented.map((line) =>
-        line
-          .replace(verificationHintFor("stripe"), verificationHintFor(provider))
-          .replace("STRIPE_WEBHOOK_SECRET", secrets[provider])
-          .replace("forge a stripe webhook", `forge a ${provider} webhook`),
+    const harness = setupFakePhantom();
+    try {
+      const result = await wirePhantomForRecipe(
+        {
+          id: "referenced-reminders",
+          query: "",
+          createdAt: "",
+          providers: referenced.map(({ provider }) => ({ name: provider })),
+        },
+        { cwd: harness.dir },
       );
-      expect(reminderOf(webhookStubFor(provider))).toEqual(expected);
+      expect(result.webhooks).toHaveLength(referenced.length);
+      for (const { provider, secret } of referenced) {
+        const path = result.webhooks.find(
+          (webhook) => webhook === join(harness.dir, ".stack", "webhooks", `${provider}.ts`),
+        );
+        if (!path) throw new Error(`Missing generated example for ${provider}`);
+        const stub = readFileSync(path, "utf8");
+        assertReminderMatches(
+          provider,
+          documentedReminderFor(provider, secret, documented),
+          emittedReminderOf(stub, `${provider} generated example`),
+        );
+      }
+      expect(harness.callsTo("reveal")).toEqual([]);
+    } finally {
+      harness.cleanup();
     }
+  });
+
+  it("fails when a referenced example reminder differs from the documented reminder", () => {
+    const documented = reminderExcerpt().split("\n");
+    const emitted = emittedReminderOf(webhookStubFor("stripe"), "stripe generated example");
+    const altered = emitted.map((line, index) =>
+      index === 0 ? line.replace("NOT implemented", "implemented") : line,
+    );
+    expect(altered[0]).not.toBe(emitted[0]);
+    expect(() => assertReminderMatches("stripe", documented, altered)).toThrow(
+      "stripe security reminder differs at line 1",
+    );
   });
 });
 
