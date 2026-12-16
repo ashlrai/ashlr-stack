@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { type Server, createServer } from "node:http";
+import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { openBrowser } from "./browser.ts";
 import { StackError } from "./errors.ts";
@@ -143,6 +143,10 @@ export function listenWithFallback(
 }
 
 async function captureCallback(args: CaptureArgs): Promise<{ code: string; redirectUri: string }> {
+  // Loaded on demand: a static import of node:http pulls Node's whole HTTP
+  // client stack (undici) into every CLI start, ~15ms, for a module only the
+  // Supabase sign-in flow uses.
+  const { createServer } = await import("node:http");
   return new Promise((resolve, reject) => {
     // Bind the port BEFORE registering the request handler. This guarantees
     // `redirectUri` is a completed string by the time any callback request
