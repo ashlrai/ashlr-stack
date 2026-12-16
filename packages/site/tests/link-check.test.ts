@@ -143,8 +143,7 @@ test("relative file links and anchors resolve in docs/apply-history-location.md"
   expect(broken).toEqual([]);
 });
 
-test("relative file links in docs/phantom-wire-comment-context.md resolve inside the repository", () => {
-  const doc = join(ROOT, "docs/phantom-wire-comment-context.md");
+function expectRelativeFileLinksInsideRepo(doc: string): void {
   const repo = realpathSync(ROOT);
   const targets: string[] = [];
   marked.walkTokens(marked.lexer(readFileSync(doc, "utf8")), (token) => {
@@ -162,4 +161,12 @@ test("relative file links in docs/phantom-wire-comment-context.md resolve inside
     const outsideRepo = isAbsolute(location) || location === ".." || location.startsWith(`..${sep}`);
     expect(outsideRepo, target).toBe(false);
   }
+}
+
+test("relative file links in docs/phantom-wire-comment-context.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-comment-context.md"));
+});
+
+test("relative file links in docs/apply-wiring-history.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
 });
