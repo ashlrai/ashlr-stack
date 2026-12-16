@@ -27,12 +27,12 @@ import { readServerVersion } from "./stack-bin.ts";
 const HOST = "127.0.0.1";
 const SEP = "__";
 
-export interface UpstreamSpec {
+interface UpstreamSpec {
   id: string;
   command: string;
   args: string[];
 }
-export interface UpstreamStatus {
+interface UpstreamStatus {
   ok: boolean;
   tools: number;
   error?: string;
@@ -40,7 +40,7 @@ export interface UpstreamStatus {
 type Route = { client: Client; tool: string };
 
 /** locus-mcp and lexicon come from PATH; stack is this package's own stdio server. */
-export function defaultUpstreams(): UpstreamSpec[] {
+function defaultUpstreams(): UpstreamSpec[] {
   const here = dirname(fileURLToPath(import.meta.url));
   return [
     { id: "locus", command: "locus-mcp", args: [] },
