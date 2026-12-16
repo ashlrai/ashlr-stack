@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import { type GhRunner, checkRepos } from "../lib/doctor-repos.ts";
+import { type GhRunner, checkRepos, locusGh } from "../lib/doctor-repos.ts";
 import { fleetRunsPath, readFleetText } from "../lib/fleet-jsonl.ts";
 import { fleetCollisionsSubcommand } from "./fleet-collisions.ts";
 import { fleetSheetStatusSubcommand } from "./fleet-sheet-status.ts";
@@ -53,19 +52,12 @@ export function fleetLanes(slotsText: string, log: string) {
   };
 }
 
-const locusGh: GhRunner = (args, signal) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      "locus",
-      ["exec", "--", "gh", ...args],
-      { signal, timeout: 5000, maxBuffer: 1024 * 1024 },
-      (error, stdout) => (error ? reject(error) : resolve(stdout)),
-    );
-  });
+/** The fast budget `checkRepos` runs under; its 5 s AbortSignal is the real deadline. */
+const fleetGh = locusGh({ timeoutMs: 5_000, maxBuffer: 1024 * 1024 });
 
 export async function collectFleet(
   queue: string,
-  runner: GhRunner = locusGh,
+  runner: GhRunner = fleetGh,
   logPath = join(queue, "dispatchd.log"),
 ) {
   const [slots, log, health] = await Promise.all([
@@ -116,7 +108,7 @@ export const fleetCommand = defineCommand({
     if (rawArgs.some((a) => !a.startsWith("-"))) return;
     const report = await collectFleet(
       args.queue ?? fleetRunsPath("queue"),
-      locusGh,
+      fleetGh,
       args.log ?? fleetRunsPath("dispatchd.log"),
     );
     if (args.json) console.log(JSON.stringify(report));

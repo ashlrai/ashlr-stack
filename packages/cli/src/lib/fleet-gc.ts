@@ -1,20 +1,12 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  type Dirent,
-  closeSync,
-  existsSync,
-  mkdtempSync,
-  openSync,
-  readSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { type Dirent, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
 import { isRecord } from "@ashlr/stack-core";
+import { fileStartsWithShebang } from "../../../core/src/phantom-process.ts";
 import {
   type FleetSourceStatus,
   openFleetFile,
@@ -165,20 +157,6 @@ function cleanEnv(gitConfig: string, extra: Record<string, string> = {}): NodeJS
   return { ...env, ...extra };
 }
 
-function isShebang(file: string): boolean {
-  let fd: number | undefined;
-  try {
-    fd = openSync(file, "r");
-    const buf = Buffer.alloc(2);
-    const n = readSync(fd, buf, 0, 2, 0);
-    return n === 2 && buf.toString() === "#!";
-  } catch {
-    return false;
-  } finally {
-    if (fd !== undefined) closeSync(fd);
-  }
-}
-
 async function runProc(
   bin: string,
   args: string[],
@@ -197,7 +175,7 @@ async function runProc(
       argv = [bin, ...args];
     } else if (
       process.platform === "win32" &&
-      isShebang(bin) &&
+      fileStartsWithShebang(bin) &&
       existsSync("C:\\Program Files\\Git\\bin\\bash.exe")
     ) {
       file = "C:\\Program Files\\Git\\bin\\bash.exe";

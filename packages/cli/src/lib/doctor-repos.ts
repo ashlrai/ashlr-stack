@@ -32,6 +32,24 @@ function findGh(env: NodeJS.ProcessEnv = process.env): string | undefined {
   return undefined;
 }
 
+/**
+ * `gh` routed through `locus exec` — the fleet collectors' runner, which
+ * reaches GitHub with the fleet's gh identity. The caller's AbortSignal is the
+ * real deadline; `timeoutMs` and `maxBuffer` are execFile's backstops.
+ */
+export function locusGh(options: { timeoutMs?: number; maxBuffer?: number } = {}): GhRunner {
+  const { timeoutMs = 10_000, maxBuffer = 4 * 1024 * 1024 } = options;
+  return (args, signal) =>
+    new Promise((resolve, reject) => {
+      execFile(
+        "locus",
+        ["exec", "--", "gh", ...args],
+        { signal, timeout: timeoutMs, maxBuffer },
+        (error, stdout) => (error ? reject(error) : resolve(stdout)),
+      );
+    });
+}
+
 export const runGh: GhRunner = (args, signal) =>
   new Promise((resolvePromise, reject) => {
     const binary = findGh();
