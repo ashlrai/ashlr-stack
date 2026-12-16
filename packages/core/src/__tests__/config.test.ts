@@ -219,4 +219,144 @@ describe("config", () => {
       expect(await readConfig(cwd)).toEqual(config);
     },
   );
+
+  test("split reader ignores non-table sections and wrong-typed TOML fields", async () => {
+    const cwd = freshCwd();
+    writeFileSync(
+      join(cwd, CONFIG_FILENAME),
+      ['stack = "not-a-table"', 'services = "not-a-table"', 'environments = "not-an-array"'].join(
+        "\n",
+      ),
+    );
+    writeFileSync(
+      join(cwd, LOCAL_FILENAME),
+      ['stack = "not-a-table"', 'services = "not-a-table"'].join("\n"),
+    );
+
+    const config = await readConfig(cwd);
+    expect(config.stack.version).toBe("1");
+    expect(config.stack.project_id).toMatch(/^stk_[a-f0-9]{12}$/);
+    expect(config.stack.template).toBeUndefined();
+    expect(config.services).toEqual({});
+    expect(config.environments).toEqual([{ name: "dev", default: true }]);
+  });
+
+  test("split reader validates service, local instance, and environment boundaries", async () => {
+    const cwd = freshCwd();
+    writeFileSync(
+      join(cwd, CONFIG_FILENAME),
+      [
+        "environments = [",
+        '  "not-a-table",',
+        "  { default = true },",
+        '  { name = "staging", default = false, overrides = { GOOD = "VAL", BAD = 7, "__proto__" = "SAFE" } },',
+        '  { name = "prod", default = "yes", overrides = "not-a-table" },',
+        "]",
+        "",
+        "[stack]",
+        "version = 2",
+        "template = 123",
+        "",
+        "[services]",
+        'scalar = "ignored"',
+        "",
+        "[services.neon]",
+        "provider = 42",
+        'secrets = ["DATABASE_URL", 99, true]',
+        "mcp = 7",
+        "",
+        "[services.fallback]",
+        'secrets = "not-an-array"',
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(cwd, LOCAL_FILENAME),
+      [
+        "[stack]",
+        "project_id = 999",
+        "",
+        "[services]",
+        'scalar = "ignored"',
+        "",
+        "[services.neon]",
+        "resource_id = 123",
+        "region = false",
+        "created_at = 2026-04-17T05:00:00Z",
+        "created_by = true",
+        "meta = 2026-04-17T05:00:00Z",
+      ].join("\n"),
+    );
+
+    const config = await readConfig(cwd);
+    expect(config.stack.version).toBe("1");
+    expect(config.stack.project_id).toMatch(/^stk_[a-f0-9]{12}$/);
+    expect(config.stack.template).toBeUndefined();
+    expect(Object.keys(config.services)).toEqual(["neon", "fallback"]);
+    expect(config.services.neon).toEqual({
+      provider: "neon",
+      secrets: ["DATABASE_URL"],
+      created_at: "1970-01-01T00:00:00Z",
+    });
+    expect(config.services.fallback).toEqual({
+      provider: "fallback",
+      secrets: [],
+      created_at: "1970-01-01T00:00:00Z",
+    });
+    expect(config.environments).toHaveLength(2);
+    expect(config.environments[0]).toEqual({
+      name: "staging",
+      default: false,
+      overrides: Object.fromEntries([
+        ["GOOD", "VAL"],
+        ["__proto__", "SAFE"],
+      ]),
+    });
+    expect(Object.getPrototypeOf(config.environments[0]!.overrides)).toBe(Object.prototype);
+    expect(Object.hasOwn(config.environments[0]!.overrides!, "__proto__")).toBe(true);
+    expect(config.environments[1]).toEqual({ name: "prod" });
+  });
+
+  test("legacy reader validates wrong-typed fields without leaking invalid types", async () => {
+    const cwd = freshCwd();
+    writeFileSync(
+      join(cwd, CONFIG_FILENAME),
+      [
+        "[stack]",
+        "version = 2",
+        "project_id = 123",
+        "template = false",
+        "",
+        "[services]",
+        "scalar = 1",
+        "",
+        "[services.app]",
+        "provider = 7",
+        'secrets = ["APP_KEY", 2]',
+        'resource_id = "res-1"',
+        "region = 9",
+        "mcp = true",
+        "meta = 2026-04-17T05:00:00Z",
+        "created_at = 12345",
+        "created_by = true",
+      ].join("\n"),
+    );
+
+    const config = await readConfig(cwd);
+    expect(config.stack.version).toBe("1");
+    expect(config.stack.project_id).toMatch(/^stk_[a-f0-9]{12}$/);
+    expect(config.stack.template).toBeUndefined();
+    expect(Object.keys(config.services)).toEqual(["app"]);
+    expect(config.services.app).toMatchObject({
+      provider: "app",
+      secrets: ["APP_KEY"],
+      resource_id: "res-1",
+    });
+    expect(config.services.app!.region).toBeUndefined();
+    expect(config.services.app!.mcp).toBeUndefined();
+    expect(config.services.app!.meta).toBeUndefined();
+    expect(config.services.app!.created_by).toBeUndefined();
+    expect(typeof config.services.app!.created_at).toBe("string");
+    expect(Number.isNaN(Date.parse(config.services.app!.created_at))).toBe(false);
+    expect(config.environments).toEqual([{ name: "dev", default: true }]);
+  });
 });
