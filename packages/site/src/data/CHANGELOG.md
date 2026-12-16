@@ -44,6 +44,7 @@
 - `stack add vercel --use` and the Vercel healthcheck report a revoked token as its HTTP status instead of "project not found", and the project id is URL-encoded.
 - `stack upgrade` skips a non-executable `npm` or `node` earlier on `PATH` and runs the real one, as a shell does, instead of failing with a permission error.
 - Opt-in telemetry events report the running CLI version instead of a fixed `0.2.0`.
+- The inference cost summary no longer drops a backend named `__proto__` or `constructor`; recording usage for one wrote `NaN` fields onto `Object.prototype` instead of aggregating them.
 
 **Testing**
 
@@ -51,6 +52,7 @@
 - Docs freshness tests that spawn the CLI have longer timeouts for Windows runners (#1674).
 - Added checks for the Phantom wire stub reminder staying commented (#1675), nonempty apply changelog glossary explanations (#1676) and the order of the superseded 0.1.0 entry (#1677).
 - Behaviour tests for the OAuth PKCE flow and the Sentry and Vercel providers.
+- Behaviour contracts for the telemetry ingest worker (`POST /v1/events` shape, CORS and the size cap), the inference `CostTracker` summary, and the `stack recommend --json` output builders shared by the CLI, MCP and the site.
 
 ### Included in v0.3.14 (detailed notes)
 

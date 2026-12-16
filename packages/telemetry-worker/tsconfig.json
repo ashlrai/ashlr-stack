@@ -9,5 +9,8 @@
     "esModuleInterop": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  // Tests use bun:test and are typechecked by the root tsconfig, not the
+  // Workers-types-only config that mirrors the deploy target.
+  "exclude": ["src/**/*.test.ts"]
 }
