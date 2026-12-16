@@ -22,6 +22,7 @@ import { windowsGitBash } from "../../core/src/phantom-process.ts";
 import { planToolCall } from "./cwd.ts";
 import { runCatalogTool } from "./local-tools.ts";
 import { compactJsonOutput } from "./output.ts";
+import { resolveResource } from "./resources.ts";
 import { planStackLaunch, readServerVersion, resolveStackCommand } from "./stack-bin.ts";
 import { TOOLS } from "./tools.ts";
 
@@ -155,16 +156,7 @@ server.setRequestHandler(ListResourcesRequestSchema, async () => {
 
 server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
   const uri = request.params.uri;
-  const match = uri.match(/^stack:\/\/current\/(.+)$/);
-  if (!match) {
-    throw new Error(`Unknown resource uri: ${uri}`);
-  }
-  const rel = match[1];
-  if (![".stack.toml", ".stack.local.toml", ".mcp.json"].includes(rel)) {
-    throw new Error(`Refusing to read: ${rel}`);
-  }
-  const path = join(process.cwd(), rel);
-  if (!existsSync(path)) throw new Error(`${rel} does not exist in cwd.`);
+  const { rel, path } = resolveResource(uri, process.cwd());
   const text = readFileSync(path, "utf-8");
   return {
     contents: [
