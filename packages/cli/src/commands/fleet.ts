@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { type GhRunner, checkRepos } from "../lib/doctor-repos.ts";
 import { readFleetText } from "../lib/fleet-jsonl.ts";
@@ -10,8 +11,7 @@ import { fleetSloSubcommand } from "./fleet-slo.ts";
 import { fleetWasteSubcommand } from "./fleet-waste.ts";
 
 const unknown = "unknown" as const;
-const count = (value: unknown): number | "unknown" =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : unknown;
+const count = (value: unknown): number | "unknown" => nonNegInt(value) ?? unknown;
 
 /** Project only public status fields; never echo raw files or subprocess errors. */
 export function fleetLanes(slotsText: string, log: string) {

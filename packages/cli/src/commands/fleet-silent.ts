@@ -1,12 +1,13 @@
 import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { type FleetRow, isFleetRow, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 
 const name = (v: unknown): v is string =>
   typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(v);
-const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+const count = (v: unknown) => nonNegInt(v) !== null;
 const time = (r: FleetRow) => {
   const value = r.timestamp ?? r.ts;
   return typeof value === "string" ? Date.parse(value) : Number.NaN;
