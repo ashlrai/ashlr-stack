@@ -76,7 +76,7 @@ function readyRow(text: string, job: string): { lane: string | null; tier: strin
   return null;
 }
 
-export interface FleetMatchFlags {
+interface FleetMatchFlags {
   role?: string;
   capabilities?: string[];
   tier?: string;
@@ -90,7 +90,7 @@ export interface FleetMatchJobInfo {
   proposedResource: string | null;
 }
 
-export interface FleetMatchDerivation {
+interface FleetMatchDerivation {
   requirement: JobRequirement | null;
   error: string | null;
   job: FleetMatchJobInfo | null;
@@ -156,7 +156,7 @@ export function deriveFleetRequirement(
   };
 }
 
-export interface FleetMatchOptions extends FleetMatchFlags {
+interface FleetMatchOptions extends FleetMatchFlags {
   job?: string;
   capabilitiesPath?: string;
   modelsPath?: string;

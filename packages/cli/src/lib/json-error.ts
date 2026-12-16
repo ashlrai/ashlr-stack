@@ -4,7 +4,7 @@ import { EXIT_CODES } from "../exit-codes.ts";
  * Typed failure payload for `--json` commands, so an agent can tell a failure
  * from a report by `schema` alone. `error` keeps its old meaning.
  */
-export interface JsonError {
+interface JsonError {
   schema: "ashlr.stack.error/v1";
   error: string;
 }

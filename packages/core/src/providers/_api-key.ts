@@ -20,7 +20,7 @@ import { promptSecret, tryRevealSecret } from "./_helpers.ts";
  * Phantom vault under a canonical secret name.
  */
 
-export interface ApiKeyProviderSpec {
+interface ApiKeyProviderSpec {
   name: string;
   displayName: string;
   category: ProviderCategory;

@@ -12,7 +12,7 @@ import {
   unknownHelpCommand,
 } from "./unknown-flags.ts";
 
-export interface RunCliIo {
+interface RunCliIo {
   stdout?: (line: string) => void;
   stderr: (line: string) => void;
   env: NodeJS.ProcessEnv;
@@ -33,7 +33,7 @@ const defaultIo: RunCliIo = {
  * names, so the two environments genuinely printed different text. Keeping
  * both shapes here preserves the logged contract in each environment.
  */
-export function formatUsageError(message: string, env: NodeJS.ProcessEnv): string {
+function formatUsageError(message: string, env: NodeJS.ProcessEnv): string {
   const ciReporter =
     Boolean(env.CI && env.CI !== "false") || Boolean(env.TEST) || env.NODE_ENV === "test";
   return ciReporter ? `[error] ${message}` : ` ERROR  ${message.replaceAll("`", "")}`;

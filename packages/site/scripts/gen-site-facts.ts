@@ -59,7 +59,7 @@ const sitePath = (rel: string) => resolve(SITE_DIR, rel);
 // Types
 // ---------------------------------------------------------------------------
 
-export interface SiteFacts {
+interface SiteFacts {
   /** Reviewed source version (all release surfaces must agree on it). */
   sourceVersion: string;
   /** Shared CLI/MCP npm version independently recorded in the version-lag table. */

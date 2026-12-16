@@ -14,7 +14,7 @@ export type FleetRow = Record<string, unknown>;
 /** "missing" is ENOENT only; every other read failure is unreadable input. */
 export type FleetSourceStatus = "ok" | "missing" | "invalid" | "unavailable";
 
-export interface FleetReadOptions {
+interface FleetReadOptions {
   /** Maximum accepted bytes (default 16 MiB); a non-tail read may probe one extra byte. */
   maxBytes?: number;
   /** Keep only the final maxBytes of a larger file and drop the split first line. */
@@ -42,7 +42,7 @@ export async function openFleetFile(path: string): Promise<FileHandle> {
   }
 }
 
-export type FleetTextSource = { status: FleetSourceStatus; text: string };
+type FleetTextSource = { status: FleetSourceStatus; text: string };
 
 /** Read a bounded snapshot; a tail read keeps the newest maxBytes and drops the torn first line. */
 export async function readFleetText(
@@ -100,7 +100,7 @@ export async function readFleetText(
   }
 }
 
-export type FleetJsonSource = { status: FleetSourceStatus; data: unknown };
+type FleetJsonSource = { status: FleetSourceStatus; data: unknown };
 
 /** Whole-document JSON state (slots files, fixtures); `object` rejects arrays and scalars. */
 export async function readFleetJson(
@@ -118,9 +118,9 @@ export async function readFleetJson(
   }
 }
 
-export type FleetRowsSource = { status: FleetSourceStatus; rows: FleetRow[] };
+type FleetRowsSource = { status: FleetSourceStatus; rows: FleetRow[] };
 
-export interface FleetJsonlOptions extends FleetReadOptions {
+interface FleetJsonlOptions extends FleetReadOptions {
   /** Accept a whole-file JSON array (queue snapshots), not just JSONL. Default false. */
   allowArray?: boolean;
   /** Bad lines: "fail" discards the source, "flag" keeps good rows but marks the source

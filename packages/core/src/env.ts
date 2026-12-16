@@ -24,7 +24,7 @@ export const OAUTH_DEFAULTS = {
   github: "",
 } as const;
 
-export type OAuthProviderName = keyof typeof OAUTH_DEFAULTS;
+type OAuthProviderName = keyof typeof OAUTH_DEFAULTS;
 
 export function resolveOAuthClientId(
   provider: OAuthProviderName,

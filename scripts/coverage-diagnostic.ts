@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const DEFAULT_TIMEOUT_MS = 600_000;
 
-export interface CoverageDiagnostic {
+interface CoverageDiagnostic {
   schema: "ashlr.stack.coverage-diagnostic/v1";
   status: "passed" | "test-command-failed" | "missing-artifact" | "runner-error" | "timed-out";
   test_exit_code: number | null;

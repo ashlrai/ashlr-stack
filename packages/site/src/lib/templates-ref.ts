@@ -16,7 +16,7 @@ interface TemplateServiceRef {
   mcp?: string;
 }
 
-export interface TemplateRef {
+interface TemplateRef {
   name: string;
   displayName: string;
   tagline: string;

@@ -54,7 +54,7 @@ export function probeEnv(source: NodeJS.ProcessEnv): Record<string, string> {
   return env;
 }
 
-export type PinnedAlias =
+type PinnedAlias =
   | { kind: "pinned"; alias: string }
   | { kind: "frozen"; alias: string }
   | { kind: "no_pin" }

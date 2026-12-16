@@ -11,7 +11,7 @@
  * the CLI unchanged, and non-JSON invocations spawn too so human-formatted
  * output stays the CLI's alone.
  */
-export interface StackResult {
+interface StackResult {
   stdout: string;
   stderr: string;
   code: number;
