@@ -10,13 +10,12 @@
 export {
   PROVIDER_CATEGORIES,
   PROVIDERS_REF,
-  findProviderRef,
   groupByCategory,
 } from "../../../core/src/catalog";
 
 import type { ProviderRef } from "../../../core/src/catalog";
 
-export type { AuthKind, ProviderRef } from "../../../core/src/catalog";
+export type { ProviderRef } from "../../../core/src/catalog";
 
 /** Human label for a provider's catalog auth kind (StackBuilder, TemplateExplorer). */
 export function formatAuthKind(kind: ProviderRef["authKind"]): string {

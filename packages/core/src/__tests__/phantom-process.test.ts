@@ -14,7 +14,6 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve, win32 } from "node:path";
 import { PhantomNotInstalledError, StackError } from "../errors.ts";
 import {
-  commandNeedsWindowsShell,
   phantomEnv,
   phantomLookupPaths,
   phantomSpawnTarget,
@@ -123,9 +122,6 @@ describe("Phantom process boundary", () => {
       win32.join("D:\\Other", "phantom.CMD"),
     ]);
     expect(paths[0]).toBe("C:\\Tools\\phantom");
-    expect(commandNeedsWindowsShell("C:\\Tools\\phantom.CMD", "win32")).toBe(true);
-    expect(commandNeedsWindowsShell("C:\\Tools\\phantom.EXE", "win32")).toBe(false);
-    expect(commandNeedsWindowsShell("/usr/local/bin/phantom", "linux")).toBe(false);
   });
 
   test("a cmd shim is a Windows phantom and is ignored on other systems", () => {

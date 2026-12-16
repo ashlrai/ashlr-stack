@@ -113,14 +113,6 @@ export function phantomBinaryNames(
   return names;
 }
 
-/** `.cmd` and `.bat` shims do not start with CreateProcess. They need a shell. */
-export function commandNeedsWindowsShell(
-  file: string,
-  platform: NodeJS.Platform = process.platform,
-): boolean {
-  return platform === "win32" && /\.(cmd|bat)$/i.test(file);
-}
-
 /**
  * Absolute paths PATHEXT lookup would try. Windows uses `path.win32` (backslash
  * and `;`) even when this function is evaluated on another operating system.
