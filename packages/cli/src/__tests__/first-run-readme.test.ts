@@ -111,6 +111,15 @@ describe("built entry", () => {
     expect(firstLine).toBe("#!/usr/bin/env node");
     expect(readdirSync(join(PKG_DIR, "dist"))).toContain("index.js");
   });
+
+  // Every static import of a Node builtin is hoisted to the top of the bundle
+  // and loaded on every start. node:http drags in Node's whole HTTP client
+  // (undici, ~15ms); only the OAuth callback server needs it, so it must stay
+  // a dynamic import.
+  test("dist/index.js does not load node:http at startup", () => {
+    const bundle = readFileSync(DIST_ENTRY, "utf8");
+    expect(bundle).not.toMatch(/^import [^;]*from "(node:)?http";?$/m);
+  });
 });
 
 describe("README quickstart commands", () => {
