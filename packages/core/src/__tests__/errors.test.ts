@@ -7,6 +7,7 @@ import {
   SourceDirectoryNotFoundError,
   StackError,
   closestName,
+  explainUnexpected,
   isEnoent,
 } from "../errors.ts";
 
@@ -170,5 +171,49 @@ describe("isEnoent", () => {
     expect(isEnoent(new Error("ENOENT"))).toBe(false);
     expect(isEnoent(null)).toBe(false);
     expect(isEnoent("ENOENT")).toBe(false);
+  });
+});
+
+describe("explainUnexpected", () => {
+  const errno = (code: string, extra: Record<string, unknown> = {}) =>
+    Object.assign(new Error(`${code}: raw node text`), { code, ...extra });
+
+  test("a raw fs error names the file, the reason and the fix, without the node text", () => {
+    const msg = explainUnexpected(errno("EACCES", { path: "/p/.stack.toml", syscall: "open" }));
+    expect(msg).toContain("Cannot write /p/.stack.toml: permission denied.");
+    expect(msg).toContain("chmod u+w /p");
+    expect(msg).not.toContain("raw node text");
+  });
+
+  test("a read syscall gets the read fix", () => {
+    const msg = explainUnexpected(errno("ENOENT", { path: "/p/x", syscall: "stat" }));
+    expect(msg).toContain("Cannot read /p/x: it does not exist.");
+  });
+
+  test("network failures, including a fetch cause, say what to check", () => {
+    for (const err of [
+      errno("ENOTFOUND"),
+      errno("ECONNREFUSED"),
+      Object.assign(new Error("fetch failed"), { cause: { code: "ETIMEDOUT" } }),
+      new Error("Unable to connect. Is the computer able to access the url?"),
+    ])
+      expect(explainUnexpected(err)).toMatch(/network request failed.*internet connection/);
+  });
+
+  test("a port clash says how to free it", () => {
+    expect(explainUnexpected(errno("EADDRINUSE"))).toContain("--port");
+  });
+
+  test("bad JSON says it is a file problem and the fix", () => {
+    const msg = explainUnexpected(new SyntaxError("JSON Parse error: Unexpected EOF"));
+    expect(msg).toContain("not valid JSON");
+    expect(msg).toContain("--debug");
+  });
+
+  test("Stack's own errors, plain messages and non-errors pass through", () => {
+    const own = new StackError("X", "already actionable.");
+    expect(explainUnexpected(own)).toBe(own.message);
+    expect(explainUnexpected(new Error("Invalid timestamp"))).toBe("Invalid timestamp");
+    expect(explainUnexpected("boom")).toBe("boom");
   });
 });

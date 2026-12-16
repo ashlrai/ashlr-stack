@@ -307,3 +307,45 @@ export function fsError(
     { cause, hint: false },
   );
 }
+
+const NETWORK_CODES = new Set([
+  "ENOTFOUND",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EAI_AGAIN",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+  "ConnectionRefused",
+  "ConnectionClosed",
+  "FailedToOpenSocket",
+]);
+
+/**
+ * One line for an error no command anticipated (a raw Node fs/network error, a
+ * bad JSON file), in the same `what happened, why, what to run` shape as the
+ * rest of Stack. Stack's own errors and plain messages pass through unchanged;
+ * the stack trace stays behind `--debug` in the caller.
+ */
+export function explainUnexpected(err: unknown): string {
+  const message = errorMessage(err);
+  if (err instanceof StackError || typeof err !== "object" || err === null) return message;
+  const e = err as NodeJS.ErrnoException & { cause?: { code?: unknown } };
+  const causeCode = typeof e.cause?.code === "string" ? e.cause.code : undefined;
+  const code = e.code ?? causeCode;
+  if (typeof code === "string" && NETWORK_CODES.has(code))
+    return `A network request failed (${code}). Check your internet connection, proxy or VPN, then retry.`;
+  if (e.code === "EADDRINUSE")
+    return "That port is already in use. Stop the process using it or pass a different --port, then retry.";
+  if (typeof e.path === "string" && describeFsFailure(e)) {
+    const action = /^(open|write|mkdir|rename|unlink|rm|copyfile|mkdtemp)/.test(e.syscall ?? "")
+      ? "write"
+      : "read";
+    return `Cannot ${action} ${e.path}: ${describeFsFailure(e)}. ${fsFixFor(e.code, action, e.path)}`;
+  }
+  if (err instanceof SyntaxError && /JSON/.test(message))
+    return `A file or response Stack read is not valid JSON (${message}). Fix or delete that file, then retry; add --debug to see where.`;
+  if (/fetch failed|Unable to connect/i.test(message))
+    return "A network request failed. Check your internet connection, proxy or VPN, then retry.";
+  return message;
+}

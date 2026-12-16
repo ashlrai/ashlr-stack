@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { defineCommand } from "citty";
 import packageManifest from "../../package.json";
+import { runCli } from "../lib/run-cli.ts";
 import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
 const newTmp = tmpDirs();
@@ -179,5 +181,44 @@ plugin({
     expect(r.code).toBe(0);
     expect(r.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
     expect(durationMs).toBeLessThan(5_000);
+  });
+});
+
+describe("unexpected raw errors", () => {
+  const failing = (err: Error) =>
+    defineCommand({
+      meta: { name: "stack" },
+      subCommands: {
+        boom: defineCommand({
+          meta: { name: "boom" },
+          run() {
+            throw err;
+          },
+        }),
+      },
+    });
+  const run = async (err: Error, argv = ["boom"]) => {
+    const lines: string[] = [];
+    const code = await runCli(failing(err), argv, { stderr: (l) => lines.push(l), env: {} });
+    return { code, text: lines.join("\n") };
+  };
+
+  test("a raw fs error becomes what/why/fix, with no node text or trace", async () => {
+    const err = Object.assign(new Error("EACCES: permission denied, open '/p/f'"), {
+      code: "EACCES",
+      path: "/p/f",
+      syscall: "open",
+    });
+    const { code, text } = await run(err);
+    expect(code).toBe(1);
+    expect(text).toContain("Cannot write /p/f: permission denied.");
+    expect(text).toContain("chmod");
+    expect(text).not.toMatch(/^\s+at /m);
+  });
+
+  test("--debug keeps the stack trace", async () => {
+    const { text } = await run(new Error("kaboom"), ["boom", "--debug"]);
+    expect(text).toContain("kaboom");
+    expect(text).toMatch(/^\s+at /m);
   });
 });

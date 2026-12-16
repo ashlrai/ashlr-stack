@@ -1,4 +1,4 @@
-import { errorMessage } from "@ashlr/stack-core/errors";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { type ArgsDef, type CommandDef, runCommand, runMain, showUsage } from "citty";
 import pc from "picocolors";
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -154,8 +154,7 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
         // one-line error so nothing escapes as an unhandled rejection.
       }
     }
-    const message = errorMessage(error);
-    io.stderr(`  ${pc.red("✗")} ${message}`);
+    io.stderr(`  ${pc.red("✗")} ${explainUnexpected(error)}`);
     if (debug && error instanceof Error && error.stack) io.stderr(error.stack);
     process.exitCode = EXIT_CODES.ERROR;
     return EXIT_CODES.ERROR;
