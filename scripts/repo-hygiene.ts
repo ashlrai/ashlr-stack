@@ -351,7 +351,7 @@ export function findUnusedImports(source: string): UnusedImport[] {
   return hits;
 }
 
-export type BrokenLink = { doc: string; target: string };
+type BrokenLink = { doc: string; target: string };
 
 /** Remove fenced code blocks and inline code spans so examples aren't link-checked. */
 export function stripMarkdownCode(markdown: string): string {
@@ -1091,7 +1091,7 @@ function fmt(n: unknown): string {
   return typeof n === "number" ? n.toLocaleString("en-US") : "—";
 }
 
-export function renderMarkdown(data: {
+function renderMarkdown(data: {
   generatedAt: string;
   root: string;
   repos: Record<string, unknown>[];

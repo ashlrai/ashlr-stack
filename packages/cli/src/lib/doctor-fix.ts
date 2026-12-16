@@ -235,7 +235,7 @@ export const defaultFixRunner: FixRunner = (command, argv, env, timeoutMs) =>
     });
   });
 
-export type ToolOutcome =
+type ToolOutcome =
   | "available"
   | "previewed"
   | "preview_failed"
@@ -247,7 +247,7 @@ export type ToolOutcome =
   | "missing"
   | "manual";
 
-export interface ToolReport {
+interface ToolReport {
   tool: string;
   capability: string | null;
   /** The command a person can run (preview, or apply in apply mode). */
