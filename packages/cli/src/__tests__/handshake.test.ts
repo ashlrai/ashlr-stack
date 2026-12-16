@@ -71,7 +71,14 @@ describe("ashlr handshake v1", () => {
 
   test("`stack --ashlr-handshake --help` prints help instead of bypassing it", () => {
     const entry = join(import.meta.dir, "..", "index.ts");
-    const { NODE_ENV: _nodeEnv, TEST: _test, ...baseEnv } = process.env;
+    const {
+      NODE_ENV: _nodeEnv,
+      TEST: _test,
+      CI: _ci,
+      GITHUB_ACTIONS: _gha,
+      FORCE_COLOR: _fc,
+      ...baseEnv
+    } = process.env;
     const r = spawnSync(process.execPath, [entry, "--ashlr-handshake", "--help"], {
       encoding: "utf8",
       env: {
@@ -83,6 +90,9 @@ describe("ashlr handshake v1", () => {
       },
     });
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain("USAGE stack");
+    // citty/consola renders the usage line as "USAGE stack" locally but as
+    // "USAGE `stack" when CI is set (CI Gate and Coverage runners), so accept
+    // both and do not depend on the runner's env.
+    expect(r.stdout).toMatch(/USAGE `?stack/);
   });
 });
