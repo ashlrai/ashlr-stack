@@ -90,8 +90,32 @@ describe("command errors", () => {
     expect(r.stdout).not.toContain("USAGE");
     const parsed = JSON.parse(r.stdout) as { error: string };
     expect(parsed.error).toContain("Missing required positional argument: SERVICE");
-    expect(parsed.error).toContain("Run `stack info --help` for usage.");
+    expect(parsed.error).toContain(
+      "Usage: `stack info <SERVICE>`. Run `stack info --help` for details.",
+    );
   });
+
+  test("a missing positional shows the exact usage line, optional slots in brackets", () => {
+    const r = stack(["clone"]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("Missing required positional argument: URL");
+    expect(r.stderr).toContain("Usage: stack clone <URL> [DIR]."); // backticks are stripped outside CI
+  }, 25_000);
+
+  test.each([
+    ["logout", "stack remove <provider>"],
+    ["rotate", "stack login <provider>"],
+    ["install", "stack add <provider>"],
+  ])(
+    "`stack %s` points at the Stack equivalent",
+    (verb, fix) => {
+      const r = stack([verb, "--json"]);
+      expect(r.code).toBe(1);
+      const parsed = JSON.parse(r.stdout) as { error: string };
+      expect(parsed.error).toContain(`Unknown command \`${verb}\`. Did you mean \`${fix}\`?`);
+    },
+    25_000,
+  );
 
   test("--version still prints the version", () => {
     const r = stack(["--version"]);

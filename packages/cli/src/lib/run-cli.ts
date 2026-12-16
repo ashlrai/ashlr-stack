@@ -6,6 +6,7 @@ import {
   bindParentOptionValues,
   commandPath,
   describeUnknownFlag,
+  describeUsageError,
   findUnknownFlag,
   resolveSubCommandChain,
   unknownCommandHint,
@@ -133,7 +134,8 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
         // (`stack info --json` printed the info usage and no JSON at all).
         if (withoutDebug.includes("--json")) {
           const path = await commandPath(cmd, withoutDebug);
-          const message = `${error.message}. Run \`${path} --help\` for usage.`;
+          const { target } = await resolveSubCommandChain(cmd, withoutDebug);
+          const message = await describeUsageError(error.message, target, path);
           io.stdout?.(JSON.stringify({ error: message }));
           io.stderr(`  ${pc.red("✗")} ${message}`);
           process.exitCode = EXIT_CODES.ERROR;
@@ -141,7 +143,10 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
         }
         const resolved = await resolveSubCommandChain(cmd, withoutDebug);
         await showUsage(resolved.target, resolved.parent);
-        io.stderr(formatUsageError(error.message, io.env));
+        const path = await commandPath(cmd, withoutDebug);
+        io.stderr(
+          formatUsageError(await describeUsageError(error.message, resolved.target, path), io.env),
+        );
         process.exitCode = EXIT_CODES.ERROR;
         return EXIT_CODES.ERROR;
       } catch {

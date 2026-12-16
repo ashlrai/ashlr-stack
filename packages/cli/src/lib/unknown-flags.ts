@@ -244,9 +244,29 @@ export async function commandPath<T extends ArgsDef = ArgsDef>(
 }
 
 /**
+ * Verbs people try from other CLIs, mapped to what Stack calls them. Only
+ * consulted for top-level commands, after the typo check finds no near match.
+ */
+const COMMAND_ALIASES: Record<string, string> = {
+  install: "stack add <provider>",
+  provision: "stack add <provider>",
+  uninstall: "stack remove <provider>",
+  delete: "stack remove <provider>",
+  rm: "stack remove <provider>",
+  logout: "stack remove <provider>",
+  rotate: "stack login <provider>",
+  ls: "stack list",
+  new: "stack init",
+  secrets: "stack env",
+  keys: "stack env",
+  check: "stack doctor",
+  update: "stack upgrade",
+};
+
+/**
  * What to say after "Unknown command `x`": the nearest real command when the
- * name is a typo, else where to list them. `path` is the command typed so far
- * (`stack`, `stack env`).
+ * name is a typo, the Stack equivalent of a verb from another CLI, else where
+ * to list them. `path` is the command typed so far (`stack`, `stack env`).
  */
 export async function unknownCommandHint(
   parent: AnyCommand,
@@ -257,9 +277,32 @@ export async function unknownCommandHint(
     parent.subCommands as Resolvable<Record<string, Resolvable<CommandDef>>> | undefined,
   );
   const near = closestName(name, Object.keys(subCommands ?? {}));
-  return near
-    ? `Did you mean \`${path} ${near}\`? Run \`${path} --help\` to list commands.`
+  if (near) return `Did you mean \`${path} ${near}\`? Run \`${path} --help\` to list commands.`;
+  const alias = path === "stack" ? COMMAND_ALIASES[name] : undefined;
+  return alias
+    ? `Did you mean \`${alias}\`? Run \`${path} --help\` to list commands.`
     : `Run \`${path} --help\` to list commands.`;
+}
+
+/**
+ * citty's "Missing required positional argument: URL" with the command's
+ * usage line appended, so the one-line error shows the exact command to run
+ * (the full usage block above it is easy to miss, and is dropped under --json).
+ */
+export async function describeUsageError(
+  message: string,
+  target: AnyCommand,
+  path: string,
+): Promise<string> {
+  const args = ((await resolveValue(target.args as Resolvable<ArgsDef>)) ?? {}) as ArgsDef;
+  const slots = Object.entries(args)
+    .filter(([, def]) => def.type === "positional")
+    .map(([key, def]) => {
+      const name = key.toUpperCase();
+      return (def as { required?: boolean }).required === false ? `[${name}]` : `<${name}>`;
+    });
+  const usage = slots.length > 0 ? ` Usage: \`${path} ${slots.join(" ")}\`.` : "";
+  return `${message}.${usage} Run \`${path} --help\` for details.`;
 }
 
 /** Find an unknown command on the way to a help target, without running it. */
