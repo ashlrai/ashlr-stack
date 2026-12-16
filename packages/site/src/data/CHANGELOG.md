@@ -18,9 +18,11 @@
 - Docs point published claims at 0.3.16 (#1661).
 - Agent instruction files no longer ask for the removed "Agent used" pull request line.
 - Corrected the supported versions in `SECURITY.md`, the release workflow description in `docs/RELEASE.md`, the demo script and stale version references.
+- README FAQ answers match the three-command quickstart, `docs/getting-started-ecosystem.md` no longer records stale Phantom and Locus versions, and the `AGENTS.md` link in `.github/copilot-instructions.md` resolves.
 
 **Fixed**
 
+- Starter templates ship inside the CLI. The npm package and the standalone binaries had no `templates/` directory, so on 0.3.16 `stack templates list --json` reports `"total": 0` and `stack init --template <name>` rejects every name. The templates are now embedded at build time (`packages/core/src/templates.generated.ts`, from `node scripts/gen-bundled-templates.mjs`). Stack also no longer treats a `templates/` folder in the working directory as its template source; `STACK_TEMPLATES_DIR` still overrides the embedded set.
 - `stack init --template <name>` provisions the template's services. It listed them in `.stack.toml` before running `stack add`, so every one was rejected as already in the stack. `--noProvision` and `--dryRun` still write the template shape.
 - OAuth sign-in (Supabase) fails with `OAUTH_TOKEN_EXCHANGE_FAILED` when the token endpoint returns 2xx without an `access_token`, instead of reporting a rejected token.
 - `stack add sentry`: a refused organization or project listing reports `SENTRY_API_ERROR` with the HTTP status instead of "no organizations" or "no projects", and `--use` must be exactly `org-slug/project-slug`.

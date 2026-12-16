@@ -323,7 +323,7 @@ Release steps for maintainers are in [docs/RELEASE.md](docs/RELEASE.md).
 
 **Does getting started need an account?**
 
-No. The first command reads the bundled provider catalog. The four additional `npx` examples rank providers, scan the current directory, or list catalog entries and templates without configuring services.
+No. The three [Get started](#get-started) commands read the bundled provider catalog, rank providers for a description, and scan the current directory. None of them configures a service.
 
 **Where do secrets go?**
 
@@ -331,7 +331,7 @@ Selected persistent values go to Phantom Secrets. `.stack.toml` stores slot name
 
 **Is `--json` on every command?**
 
-No. It is declared per command. The start block and `stack onboard --json` are the quickstart forms. The root option also supports `stack --version --json`; put `--json` after a subcommand for that command's output.
+No. It is declared per command; the [options table](#options-by-command) lists which commands take it. Put `--json` after the subcommand. The one root form is `stack --version --json`.
 
 **What if I stop using Stack?**
 

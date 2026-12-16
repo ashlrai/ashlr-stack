@@ -160,8 +160,9 @@ stack init --template ${t.name} --noProvision`}
     <code>[services.&lt;name&gt;]</code> per service, and optional
     <code>[[environments]]</code>. See{" "}
     <a href="/docs/config/">config reference</a> for the full schema. Drop it
-    into <code>templates/&lt;your-name&gt;/stack.toml</code>, open a PR, and
-    we'll add it to the curated list.
+    into <code>templates/&lt;your-name&gt;/stack.toml</code>, run{" "}
+    <code>node scripts/gen-bundled-templates.mjs</code> so the CLI embeds it, and
+    open a PR.
   </p>
 
   <Code
