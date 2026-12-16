@@ -35,10 +35,14 @@ function occurrenceOffsets(text: string, needle: string): number[] {
   return offsets;
 }
 
+function securityTodoCountsByHandler(stub: string): number[] {
+  return commentedHandlers(stub).map(({ text }) => occurrenceOffsets(text, SECURITY_TODO).length);
+}
+
 function todoInsideEveryCommentedHandler(stub: string): boolean {
   const handlers = commentedHandlers(stub);
   if (handlers.length === 0) return false;
-  if (!handlers.every(({ text }) => text.includes(SECURITY_TODO))) return false;
+  if (!securityTodoCountsByHandler(stub).every((count) => count === 1)) return false;
   return occurrenceOffsets(stub, SECURITY_TODO).every((todo) =>
     handlers.some(({ start, end }) => todo >= start && todo < end),
   );
@@ -69,6 +73,7 @@ describe("Phantom wire verification comment context", () => {
 
         const todos = occurrenceOffsets(stub, SECURITY_TODO);
         expect(todos).toHaveLength(handlers.length);
+        expect(securityTodoCountsByHandler(stub)).toEqual(handlers.map(() => 1));
         for (const handler of handlers) {
           expect(handler.text.split("\n").every((line) => line.startsWith("//"))).toBe(true);
 
@@ -100,5 +105,22 @@ describe("Phantom wire verification comment context", () => {
       );
     expect(occurrenceOffsets(outside, SECURITY_TODO)).toHaveLength(1);
     expect(todoInsideEveryCommentedHandler(outside)).toBe(false);
+  });
+
+  it("counts the exact reminder within each handler separately", () => {
+    const stripe = webhookStubFor("stripe");
+    const github = webhookStubFor("github");
+    const combined = `${stripe}\n${github}`;
+    expect(securityTodoCountsByHandler(combined)).toEqual([1, 1]);
+    expect(todoInsideEveryCommentedHandler(combined)).toBe(true);
+
+    const duplicated = `${stripe.replace(SECURITY_TODO, `${SECURITY_TODO} ${SECURITY_TODO}`)}\n${github}`;
+    expect(securityTodoCountsByHandler(duplicated)).toEqual([2, 1]);
+    expect(todoInsideEveryCommentedHandler(duplicated)).toBe(false);
+
+    const uneven = `${stripe.replace(SECURITY_TODO, `${SECURITY_TODO} ${SECURITY_TODO}`)}\n${github.replace(SECURITY_TODO, "")}`;
+    expect(occurrenceOffsets(uneven, SECURITY_TODO)).toHaveLength(2);
+    expect(securityTodoCountsByHandler(uneven)).toEqual([2, 0]);
+    expect(todoInsideEveryCommentedHandler(uneven)).toBe(false);
   });
 });

@@ -55,6 +55,13 @@ describe("scripts/setup.mjs", () => {
     }
   });
 
+  test("the workspace lockfile uses the binary format supported by deps on Bun 1.1.42", () => {
+    const lock = readFileSync(join(root, "bun.lockb"));
+    const header = Buffer.from("#!/usr/bin/env bun\nbun-lockfile-format-v0\n");
+    expect(lock.subarray(0, header.length)).toEqual(header);
+    expect(lock.readUInt32LE(header.length)).toBe(2);
+  });
+
   test("shell entry and node entry are idempotent and smoke-test the catalog", () => {
     for (const entry of ["node", "bash"] as const) {
       const result = runSetup(entry);
