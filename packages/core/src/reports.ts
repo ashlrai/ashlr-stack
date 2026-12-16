@@ -8,8 +8,8 @@
  */
 import { type RetrievalHit, retrieve } from "./ai/catalog-index.ts";
 import { type RecommendOutput, formatRecommendOutput } from "./ai/recommend-output.ts";
-import { PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
-import { getProvider, listProviderNames } from "./providers/index.ts";
+import { PROVIDERS_REF, PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
+import { listProviderNames } from "./providers/index.ts";
 
 // ── providers ────────────────────────────────────────────────────────────────
 
@@ -24,10 +24,10 @@ export interface ProviderRow {
 /**
  * Stable machine shape for `stack providers --json`. Fields may be added but
  * existing ones must not change meaning. `total` counts registry names, so a
- * provider that failed to load is listed in `unavailable` instead of `providers`.
- * With `--category`, `category` names it and `total` counts the providers in
- * that category; `unavailable` still lists every load failure, since a
- * provider that failed to load has no known category.
+ * registry provider with no catalog metadata is listed in `unavailable`
+ * instead of `providers`. With `--category`, `category` names it and `total`
+ * counts the providers in that category; `unavailable` still lists every
+ * unlistable name, since one without catalog data has no known category.
  */
 export interface ProvidersReport {
   schema: "ashlr.stack.providers/v1";
@@ -52,25 +52,29 @@ export function unknownCategoryMessage(input: string): string {
 
 export async function buildProvidersReport(category?: string): Promise<ProvidersReport> {
   const names = listProviderNames();
+  const catalog = new Map(PROVIDERS_REF.map((p) => [p.name, p]));
   const providers: ProviderRow[] = [];
   const unavailable: string[] = [];
-  // Load every provider module concurrently; results keep registry order.
-  const loaded = await Promise.allSettled(names.map((name) => getProvider(name)));
-  loaded.forEach((result, i) => {
-    if (result.status === "rejected") {
-      unavailable.push(names[i] as string);
-      return;
+  // Rows need only metadata the static catalog declares, so no provider
+  // adapter module is loaded: importing one pulls in its network/auth stack
+  // on a read-only path. A registry name with no catalog entry cannot produce
+  // a row — that is what `unavailable` reports.
+  for (const name of names) {
+    const p = catalog.get(name);
+    if (!p) {
+      unavailable.push(name);
+      continue;
     }
-    const p = result.value;
-    if (category && p.category !== category) return;
+    const rowCategory = p.category.toLowerCase();
+    if (category && rowCategory !== category) continue;
     providers.push({
       name: p.name,
       displayName: p.displayName,
-      category: p.category,
+      category: rowCategory,
       authKind: p.authKind,
-      docs: p.docs ?? null,
+      docs: p.docs,
     });
-  });
+  }
   return {
     schema: "ashlr.stack.providers/v1",
     category: category ?? null,

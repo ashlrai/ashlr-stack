@@ -6,9 +6,7 @@ import { defineCommand } from "citty";
 import { EXIT_CODES } from "./exit-codes.ts";
 import { buildHandshake } from "./lib/handshake.ts";
 import { normalizeKebabFlags } from "./lib/normalize-args.ts";
-import { runCli } from "./lib/run-cli.ts";
 import { installSynchronousStdio } from "./lib/sync-stdout.ts";
-import { UPDATE_GRACE_MS, checkForUpdate } from "./lib/update-check.ts";
 
 // Single source of truth for the CLI version. citty wires this into `--help`
 // and we also use it for `stack --version` (citty ships a standalone flag when
@@ -134,6 +132,19 @@ const main = defineCommand({
 // The companion handshake answers before the update check and telemetry:
 // it must stay local and fast (docs/ashlr-handshake.md).
 const rawArgs = process.argv.slice(2);
+
+// Before any output: outroError exits the process, and Bun 1.2 drops queued
+// stdout writes on exit unless they were written synchronously.
+installSynchronousStdio();
+
+// `stack --version` is the most common bare invocation — scripts, MCP
+// clients and doctor probes parse it. Answer before the dispatcher,
+// update check and handshake machinery run; the root `run` contract is
+// the bare version string on exactly this argv.
+if (rawArgs.length === 1 && rawArgs[0] === "--version") {
+  process.stdout.write(`${VERSION}\n`);
+  process.exit(EXIT_CODES.OK);
+}
 const dashDash = rawArgs.indexOf("--");
 const prePassthrough = dashDash === -1 ? rawArgs : rawArgs.slice(0, dashDash);
 if (
@@ -145,39 +156,45 @@ if (
   process.exit(EXIT_CODES.OK);
 }
 
-// Before any output: outroError exits the process, and Bun 1.2 drops queued
-// stdout writes on exit unless they were written synchronously.
-installSynchronousStdio();
 const _startMs = Date.now();
 const updateCheck = new AbortController();
-void checkForUpdate(VERSION, undefined, updateCheck.signal);
+// The notice only ever prints on an interactive stderr; off a TTY the
+// module (fs cache read, registry fetch) is never loaded.
+const updateCheckModule = process.stderr.isTTY ? import("./lib/update-check.ts") : null;
+void updateCheckModule?.then((m) => {
+  if (!updateCheck.signal.aborted) void m.checkForUpdate(VERSION, undefined, updateCheck.signal);
+});
 // Normalize kebab-case flags (`--dry-run`) to the camelCase keys our commands
 // declare (`dryRun`) before citty parses them — see lib/normalize-args.ts.
-runCli(main, normalizeKebabFlags(process.argv.slice(2))).finally(() => {
-  // The check overlaps the command; a registry that is still silent once the
-  // command is done must not keep the process (and the shell prompt) waiting.
-  // unref: a check that already finished must not hold the exit for the grace.
-  setTimeout(() => updateCheck.abort(), UPDATE_GRACE_MS).unref();
-  // Telemetry is opt-in and best-effort; keep its module (crypto, config I/O)
-  // out of the startup path — it is only needed here at teardown. Without a
-  // config file the user cannot have opted in, so emit() is a guaranteed
-  // no-op and the import is skipped entirely.
-  if (
-    process.env.STACK_TELEMETRY !== "0" &&
-    existsSync(join(homedir(), ".ashlr", "stack", "config.json"))
-  ) {
-    void import("@ashlr/stack-core/telemetry")
-      .then((m) =>
-        m.emit({
-          type: "command",
-          command: process.argv[2] ?? "unknown",
-          exitCode: typeof process.exitCode === "number" ? process.exitCode : EXIT_CODES.OK,
-          durationMs: Date.now() - _startMs,
-          stackVersion: VERSION,
-        }),
-      )
-      // Telemetry is best-effort: a failed import or emit must not turn the
-      // teardown into an unhandled rejection (a stack trace) on stderr.
-      .catch(() => {});
-  }
-});
+void import("./lib/run-cli.ts")
+  .then((m) => m.runCli(main, normalizeKebabFlags(process.argv.slice(2))))
+  .finally(() => {
+    // The check overlaps the command; a registry that is still silent once
+    // the command is done must not keep the process (and the shell prompt)
+    // waiting. unref: a finished check must not hold the exit for the grace.
+    void updateCheckModule?.then((m) =>
+      setTimeout(() => updateCheck.abort(), m.UPDATE_GRACE_MS).unref(),
+    );
+    // Telemetry is opt-in and best-effort; keep its module (crypto, config
+    // I/O) out of the startup path — it is only needed here at teardown.
+    // Without a config file the user cannot have opted in, so emit() is a
+    // guaranteed no-op and the import is skipped entirely.
+    if (
+      process.env.STACK_TELEMETRY !== "0" &&
+      existsSync(join(homedir(), ".ashlr", "stack", "config.json"))
+    ) {
+      void import("@ashlr/stack-core/telemetry")
+        .then((m) =>
+          m.emit({
+            type: "command",
+            command: process.argv[2] ?? "unknown",
+            exitCode: typeof process.exitCode === "number" ? process.exitCode : EXIT_CODES.OK,
+            durationMs: Date.now() - _startMs,
+            stackVersion: VERSION,
+          }),
+        )
+        // Telemetry is best-effort: a failed import or emit must not turn the
+        // teardown into an unhandled rejection (a stack trace) on stderr.
+        .catch(() => {});
+    }
+  });
