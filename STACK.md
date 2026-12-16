@@ -63,7 +63,7 @@ HOME=$(mktemp -d) bun test                  # full suite, isolated home
 bunx tsc --noEmit -p tsconfig.json
 bunx biome check .
 bun run packages/cli/src/index.ts --help   # the CLI from source
-bash scripts/fast-check.sh                 # typecheck + test packages changed vs origin/main
+bash scripts/fast-check.sh [base]          # typecheck + isolated-home tests for changed packages (default origin/main)
 ```
 
 `scripts/fast-check.sh` includes uncommitted work but only looks under
@@ -143,7 +143,7 @@ The full checklist is [docs/adding-a-provider.md](docs/adding-a-provider.md).
 
 Pull requests and the merge queue need only the **CI Gate** check: typecheck,
 the Tier-1 security tests, `bun run check:crypto` and two secret scans (the
-table is in [CONTRIBUTING.md](CONTRIBUTING.md#what-ci-requires)). The full set
+summary is in [CONTRIBUTING.md](CONTRIBUTING.md#what-ci-requires)). The full set
 below mirrors the daily run on `main` in `.github/workflows/ci.yml`, and a red
 daily run opens a FIX-MAIN issue, so run it locally before a large change. Every
 line runs from the repo root:

@@ -37,3 +37,7 @@ This worker receives opt-in usage events for Stack, one tool in the [Ashlr ecosy
 ## Contributing
 
 Coding agents maintain this worker through pull requests in [ashlrai/ashlr-stack](https://github.com/ashlrai/ashlr-stack). Humans and agents follow the same [contributor path](https://github.com/ashlrai/ashlr-stack/blob/main/CONTRIBUTING.md#contribute-with-an-agent): fork, install, run the checks, open a PR, and merge through the merge queue once the required CI Gate check passes. Merging does not deploy the worker: no workflow in `.github/workflows/` runs `wrangler deploy`, which needs access to the Cloudflare account. Changes to the event schema also change what [`docs/PRIVACY.md`](../../docs/PRIVACY.md) promises, so update both together.
+
+## License
+
+MIT. See [LICENSE](../../LICENSE).

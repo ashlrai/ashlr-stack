@@ -16,6 +16,10 @@ Open a [bug report](https://github.com/ashlrai/ashlr-stack/issues/new?template=b
 
 Check `stack providers` first; it lists every provider the installed version supports. To ask for a new one, open a [provider request](https://github.com/ashlrai/ashlr-stack/issues/new?template=provider_request.yml) using the template in [.github/ISSUE_TEMPLATE/provider_request.yml](./.github/ISSUE_TEMPLATE/provider_request.yml).
 
+## Request a feature
+
+To propose a new CLI command, MCP tool, flag, starter template, or workflow improvement, open a [feature request](https://github.com/ashlrai/ashlr-stack/issues/new?template=feature_request.yml) using the template in [.github/ISSUE_TEMPLATE/feature_request.yml](./.github/ISSUE_TEMPLATE/feature_request.yml).
+
 ## Report a security issue
 
 **Do not open a public issue for a security vulnerability.** Follow the private process in [SECURITY.md](./SECURITY.md), which uses GitHub Security Advisories. Maintainers acknowledge reports within the timelines stated there.
