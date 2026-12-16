@@ -15,6 +15,7 @@ import { listProviderNames } from "../../core/src/providers/index";
 import { listTemplates } from "../../core/src/templates";
 import { TOOLS } from "../../mcp/src/tools";
 import { MCP_RESOURCES, MCP_TOOLS } from "../src/lib/mcp-ref";
+import { DOCS_NAV } from "../src/lib/docs-nav";
 
 const ROOT = join(import.meta.dir, "..", "..", "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
@@ -232,6 +233,18 @@ describe("doc facts: templates", () => {
       .find((l) => l.includes("stack init --template <slug>` (templates:"));
     const slugs = line?.match(/\(templates: ([^)]+)\)/)?.[1].split(", ") ?? [];
     expect(slugs.sort(), "packages/site/public/llms.txt template slugs").toEqual(templates);
+  });
+
+  test("site docs navigation and quickstart reflect the actual template count", () => {
+    const templatesNav = DOCS_NAV.flatMap((g) => g.items).find((i) => i.href === "/docs/templates/");
+    expect(templatesNav?.blurb).toContain(`${templates.length} starter`);
+    expect(read("packages/site/src/pages/docs/quickstart.astro")).toContain("{TEMPLATE_COUNT} starter");
+  });
+
+  test("site docs do not reference the retired ashlrco/stack repo or bogus exit code 127", () => {
+    expect(read("packages/site/src/pages/docs/recipes.astro")).not.toContain("ashlrco/stack");
+    expect(read("packages/site/src/pages/docs/recipes.astro")).not.toContain("supabase/seeds/recipes.sql");
+    expect(read("packages/site/src/pages/docs/cli.astro")).not.toContain("<code>127</code>");
   });
 });
 

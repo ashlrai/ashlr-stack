@@ -1,6 +1,6 @@
 # Ashlr companion handshake (v1)
 
-`stack --ashlr-handshake` prints one JSON object and exits 0. `phm companions`,
+`stack --ashlr-handshake` (also accepted as `--ashlrHandshake`) prints one JSON object and exits 0. `phm companions`,
 `phm doctor` or an agent can call it instead of parsing `--help`. The same
 contract is implemented by `locus --ashlr-handshake` and
 `ashlr-plugin --ashlr-handshake`.
@@ -11,7 +11,7 @@ contract is implemented by `locus --ashlr-handshake` and
   "schema_version": 1,
   "name": "ashlr-stack",
   "command": "stack",
-  "version": "0.3.10",
+  "version": "0.3.16",
   "protocols": { "ashlr.handshake": 1, "phantom.agent.preflight": 1 },
   "capabilities": ["provision-services", "store-credentials-in-phantom", "mcp-server", "agent-onboard", "agent-preflight", "doctor-json"],
   "health": { "status": "ok", "checks": [{ "id": "phantom-on-path", "status": "ok" }, { "id": "stack-config", "status": "absent" }] },

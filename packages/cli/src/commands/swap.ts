@@ -38,7 +38,8 @@ export const swapCommand = defineCommand({
     noRollback: {
       type: "boolean",
       default: false,
-      description: "On failure, leave partial state in place instead of rolling back.",
+      description:
+        "Accepted for compatibility; unused by swap (destination setup cleans up on failure, and source removal is not rolled back).",
     },
     keepFrom: {
       type: "boolean",

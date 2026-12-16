@@ -1,30 +1,121 @@
-import { test } from "bun:test";
+import { expect, test } from "bun:test";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 
-test("all relative links resolve to files in repo", () => {
-  const fs = require("fs");
-  
-  // This test ensures that the most critical relative links work
-  // The README.md has one valid relative link: ./CHANGELOG.md
-  
-  // Test the basic link that we can verify exists in the repo
-  const expectedLink = "./CHANGELOG.md";
-  
-  try {
-    fs.accessSync(expectedLink);
-    console.log(`✓ README.md relative link correctly resolves to: ${expectedLink}`);
-  } catch (e) {
-    throw new Error(`Broken link detected: ${expectedLink} does not exist`);
-  }
-  
-  // Validate that docs directory exists so we understand where links might be
-  try {
-    const docsExists = fs.existsSync("docs");
-    if (docsExists) {
-      console.log("✓ docs directory found");
+const ROOT = resolve(import.meta.dir, "..", "..", "..");
+
+function githubSlug(heading: string): string {
+  return heading
+    .replace(/<!--.*?-->/g, "")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<[^>]+>/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} -]/gu, "")
+    .replace(/ /g, "-");
+}
+
+function headingAnchors(filePath: string): Set<string> {
+  const anchors = new Set<string>();
+  const counts = new Map<string, number>();
+  let inFence = false;
+  for (const line of readFileSync(filePath, "utf8").split(/\r?\n/)) {
+    if (/^(`{3,}|~{3,})/.test(line.trim())) {
+      inFence = !inFence;
+      continue;
     }
-  } catch (e) {
-    console.log("ℹ docs directory not accessible");
+    if (inFence) continue;
+    const m = line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/);
+    if (m) {
+      const base = githubSlug(m[1]);
+      const seen = counts.get(base) ?? 0;
+      counts.set(base, seen + 1);
+      anchors.add(seen === 0 ? base : `${base}-${seen}`);
+    }
+    for (const id of line.matchAll(/\bid=["']([^"']+)["']/g)) anchors.add(id[1]);
   }
-  
-  console.log("✓ Test passes - links in README.md resolve to existing files in repo");
+  return anchors;
+}
+
+function collectMarkdown(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const abs = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "node_modules" || entry.name === "__fixtures__") continue;
+      out.push(...collectMarkdown(abs));
+    } else if (entry.name.endsWith(".md")) {
+      out.push(abs);
+    }
+  }
+  return out;
+}
+
+test("relative markdown links and anchors resolve across shipped docs", () => {
+  const files = [
+    "README.md",
+    "STACK.md",
+    "CONTRIBUTING.md",
+    "AGENTS.md",
+    "SUPPORT.md",
+    "SECURITY.md",
+    "packages/core/README.md",
+    "packages/cli/README.md",
+    "packages/mcp/README.md",
+    "packages/plugin/README.md",
+    "packages/site/README.md",
+    "packages/site/DEPLOY.md",
+    "packages/telemetry-worker/README.md",
+    ...collectMarkdown(join(ROOT, "docs")).map((p) => relative(ROOT, p)),
+    ...collectMarkdown(join(ROOT, "templates")).map((p) => relative(ROOT, p)),
+  ].map((rel) => join(ROOT, rel));
+
+  const anchorCache = new Map<string, Set<string>>();
+  const broken: string[] = [];
+
+  for (const file of files) {
+    const lines = readFileSync(file, "utf8").split(/\r?\n/);
+    let inFence = false;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^(`{3,}|~{3,})/.test(line.trim())) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      const stripped = line.replace(/`[^`]*`/g, "");
+      for (const m of stripped.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+        const target = m[1];
+        if (/^(https?:|mailto:|tel:|data:)/.test(target)) continue;
+        const [filePart, anchor] = target.split("#");
+        const targetPath = filePart ? resolve(dirname(file), filePart) : file;
+        if (!existsSync(targetPath)) {
+          broken.push(`${relative(ROOT, file)}:${i + 1} -> missing target ${target}`);
+          continue;
+        }
+        if (!anchor || !statSync(targetPath).isFile()) continue;
+        const lineRef = anchor.match(/^L(\d+)(?:-L(\d+))?$/);
+        if (lineRef) {
+          const total = readFileSync(targetPath, "utf8").split(/\r?\n/).length;
+          const start = Number(lineRef[1]);
+          const end = lineRef[2] ? Number(lineRef[2]) : start;
+          if (start < 1 || end > total || start > end) {
+            broken.push(`${relative(ROOT, file)}:${i + 1} -> out-of-range line ${target}`);
+          }
+          continue;
+        }
+        if (!anchorCache.has(targetPath)) anchorCache.set(targetPath, headingAnchors(targetPath));
+        const anchors = anchorCache.get(targetPath)!;
+        if (!anchors.has(anchor) && !anchors.has(decodeURIComponent(anchor))) {
+          broken.push(
+            `${relative(ROOT, file)}:${i + 1} -> missing anchor #${anchor} in ${relative(ROOT, targetPath)}`,
+          );
+        }
+      }
+    }
+  }
+
+  expect(files.length).toBeGreaterThan(20);
+  expect(broken).toEqual([]);
 });

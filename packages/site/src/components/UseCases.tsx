@@ -166,7 +166,7 @@ const CASES: UseCase[] = [
     command: "stack providers",
     ask: "I need a serverless Postgres. Show the Stack catalog and help me compare supported choices.",
     outcome:
-      "`stack providers` lists the catalog; the `stack_providers` MCP tool exposes the same list without a category parameter. Filter the returned database entries for a comparison, then confirm current provider details before adding one.",
+      "`stack providers` lists the catalog, and the `stack_providers` MCP tool exposes the same catalog with an optional `category` filter (e.g. `database`). Review the returned database entries and confirm current provider details before adding one.",
     turns: [
       {
         kind: "user",

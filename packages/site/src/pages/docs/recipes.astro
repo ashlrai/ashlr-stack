@@ -5,7 +5,8 @@ import Docs from "~/layouts/Docs.astro";
 <Docs title="Recipe Marketplace" description="Curated provider stacks you can apply in one command.">
   <p>
     Recipes are curated provider stacks — a named, versioned answer to "what should I use for X?"
-    The marketplace lives in Supabase and is served read-only via an Edge Function.
+    Local recipes under <code>.stack/recipes/&lt;id&gt;.toml</code> always take precedence;
+    opt in to a remote marketplace endpoint by setting <code>STACK_RECIPE_BASE_URL</code>.
   </p>
 
   <h2>Endpoint</h2>
@@ -50,11 +51,10 @@ curated      boolean       -- true = staff-curated`}</code></pre>
   <h2>Submitting a community recipe</h2>
 
   <p>
-    Community recipes are accepted via pull request to the
-    <a href="https://github.com/ashlrco/stack">ashlrco/stack</a> repo.
-    Open a PR that adds a row to <code>supabase/seeds/recipes.sql</code> with
-    <code>author</code> set to your GitHub handle and <code>curated = false</code>.
-    The stack team reviews for provider accuracy and rationale quality before merging.
-    Write access to the Supabase project is service-role only — no public inserts.
+    Propose a community recipe by opening an issue in the
+    <a href="https://github.com/ashlrai/ashlr-stack/issues">ashlrai/ashlr-stack</a>
+    repository with the target use case, provider list, and rationale.
+    Local recipes can also be saved directly in your project with
+    <code>stack recommend "&lt;query&gt;" --save</code>.
   </p>
 </Docs>

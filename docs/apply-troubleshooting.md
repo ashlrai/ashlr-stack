@@ -4,8 +4,9 @@ Run `stack apply <recipe-id>` from the project directory that contains the
 saved `.stack/recipes/<recipe-id>.toml`. Apply can provision billable upstream
 resources and write credentials, MCP configuration and project files. Review
 the recipe and provider accounts before running it. Recipes are unsigned; use
-only recipes you trust. Apply is not a dry run. For a read-only preview of an
-individual provider's steps, use `stack add <provider> --dryRun`.
+only recipes you trust. Use `stack apply <recipe-id> --dryRun` to preview
+provisioning and secret checks without writing files, or
+`stack add <provider> --dryRun` for an individual provider.
 
 ## Recipe cannot be found or selected
 

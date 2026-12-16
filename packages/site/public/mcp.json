@@ -80,7 +80,7 @@
     {
       "name": "stack_scan",
       "description": "Detect providers this repo uses by reading package.json / requirements.txt / config files.",
-      "cli": "stack scan [--path <dir>] [--confidence low|medium|high]",
+      "cli": "stack scan --json [--path <dir>] [--confidence low|medium|high]",
       "inputSchema": {
         "type": "object",
         "properties": {

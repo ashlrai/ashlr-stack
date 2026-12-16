@@ -104,7 +104,7 @@ interface McpResourceDef {
 const TOOL_CLI_EXTRAS: Record<string, string> = {
   stack_init: "stack init --noInteractive [--template <name>] [--force]",
   stack_import: "stack import --json [--from <path>] [--dryRun]",
-  stack_scan: "stack scan [--path <dir>] [--confidence low|medium|high]",
+  stack_scan: "stack scan --json [--path <dir>] [--confidence low|medium|high]",
   stack_add: "stack add <service> [--use <id>]",
   stack_remove: "stack remove <service> --json [--keepRemote]",
   stack_list: "stack list [--json]",
