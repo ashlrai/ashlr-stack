@@ -81,7 +81,9 @@ export const importCommand = defineCommand({
 
     const envPath = join(process.cwd(), String(args.from));
     if (!existsSync(envPath)) {
-      outroError(`${envPath} not found.`);
+      outroError(
+        `${envPath} not found. Point --from at your env file, for example \`stack import --from .env.local\`.`,
+      );
       return;
     }
 

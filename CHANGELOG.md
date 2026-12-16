@@ -6,6 +6,7 @@
 
 **Changed**
 
+- Common failures now say what happened and the exact command to run next: `stack clone` (bad URL, existing directory, git missing or failing), `stack recommend` with no query, `stack remove --all-orphans` outside a project, `stack import` with a missing file, `stack add --use ""`, `stack env export --example` over an existing file, `stack env diff` with missing secrets, a failed `stack templates apply` (names the failed services), a failed `stack swap` provision, and `stack upgrade` registry errors. A global `--debug` flag prints the stack trace for a failed command, like `STACK_DEBUG=1`; arguments after `--` or `exec` pass through.
 - The macOS and Windows jobs (typecheck plus affected tests, install smoke) run only on pushes to `main`, the daily schedule and manual dispatch, so they cannot hold the merge queue. `Gate (windows)` and `Gate (macos)` accept those skips on pull requests (#1662).
 - Auto-revert acts only on a commit whose own push run turned `main` red and whose first parent has a green push CI Gate run. Otherwise it skips, and when a commit in the suspect range has no completed push run it opens one issue per window naming the last green SHA. At most one `revert/` pull request is open at a time (#1663).
 - The secret-shape scan reads binary-flagged diffs with `git diff --text` (#1665).

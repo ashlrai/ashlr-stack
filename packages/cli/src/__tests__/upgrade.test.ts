@@ -141,7 +141,26 @@ describe("stack upgrade --json", () => {
     }) as unknown as typeof fetch;
     try {
       const body = JSON.parse(await capture(() => runUpgrade({ json: true }, "0.2.0")));
-      expect(body.error).toBe("network unavailable");
+      expect(body.error).toStartWith("Could not reach the npm registry (network unavailable).");
+      expect(body.error).toContain("Nothing was installed.");
+      expect(body.error).toContain("run `stack upgrade` again");
+      expect(process.exitCode).toBe(1);
+    } finally {
+      globalThis.fetch = origFetch;
+      process.exitCode = origExit ?? 0;
+    }
+  });
+
+  test("a non-JSON registry body is an actionable error, not a parse trace", async () => {
+    const { runUpgradeJson } = await import("../commands/upgrade.ts");
+    const origFetch = globalThis.fetch;
+    const origExit = process.exitCode;
+    globalThis.fetch = (async () =>
+      new Response("<html>captive portal</html>")) as unknown as typeof fetch;
+    try {
+      const body = JSON.parse(await capture(() => runUpgradeJson("0.2.0")));
+      expect(body.error).toStartWith("npm registry response missing a valid stable version field.");
+      expect(body.error).toContain("run `stack upgrade` again");
       expect(process.exitCode).toBe(1);
     } finally {
       globalThis.fetch = origFetch;
@@ -156,7 +175,9 @@ describe("stack upgrade --json", () => {
     globalThis.fetch = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
     try {
       const body = JSON.parse(await capture(() => runUpgradeJson("0.2.0")));
-      expect(body).toEqual({ error: "npm registry returned 503.", current: "0.2.0" });
+      expect(body.current).toBe("0.2.0");
+      expect(body.error).toStartWith("npm registry returned 503.");
+      expect(body.error).toContain("`npm view @ashlr/stack version`");
       expect(process.exitCode).toBe(1);
     } finally {
       globalThis.fetch = origFetch;

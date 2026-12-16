@@ -67,7 +67,9 @@ async function runRemoveAllOrphans(keepRemote: boolean): Promise<void> {
   intro("stack remove --all-orphans");
   const config = await readConfig().catch(() => undefined);
   if (!config) {
-    outroError("No .stack.toml found in current directory.");
+    outroError(
+      "No .stack.toml in the current directory, so there are no orphans to remove. Run this from your project root, or `stack init` to start one.",
+    );
     return;
   }
 

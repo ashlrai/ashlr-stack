@@ -162,7 +162,10 @@ export const templatesCommand = defineCommand({
         const skip = results.filter((r) => r.status === "skip").length;
         const fail = results.filter((r) => r.status === "fail").length;
         if (fail > 0) {
-          outroError(`${ok} added, ${skip} skipped, ${fail} failed.`);
+          const failed = results.filter((r) => r.status === "fail").map((r) => r.name);
+          outroError(
+            `${ok} added, ${skip} skipped, ${fail} failed (${failed.join(", ")}; reasons above). Fix the cause, then run \`stack templates apply ${name}\` again; services already added are skipped.`,
+          );
         } else {
           outro(colors.green(`${ok} added, ${skip} skipped.`));
         }

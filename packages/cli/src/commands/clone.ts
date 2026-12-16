@@ -25,7 +25,7 @@ export const cloneCommand = defineCommand({
 
     if (!isAllowedGitUrl(url)) {
       outroError(
-        "Only https:// and git@ URLs are allowed (no file://, no --option prefixes, no local paths).",
+        `Refusing to clone "${url}": only https:// and git@ URLs are allowed (no file://, no --option prefixes, no local paths). Example: \`stack clone https://github.com/owner/repo\`.`,
       );
       return;
     }
@@ -37,15 +37,25 @@ export const cloneCommand = defineCommand({
     }
 
     if (existsSync(target)) {
-      outroError(`Target directory "${target}" already exists.`);
+      outroError(
+        `Target directory "${target}" already exists, and Stack never clones over files. Pick another directory: \`stack clone ${url} <dir>\`, or run \`stack scan\` inside "${target}" to detect its services.`,
+      );
       return;
     }
 
     // `--` separates options from positional args so a crafted URL can't be
     // parsed as a git flag (e.g. --upload-pack=<cmd>).
     const result = spawnSync("git", ["clone", "--", url, target], { stdio: "inherit" });
+    if (result.error) {
+      outroError(
+        `Could not run git (${result.error.message}). Install git (https://git-scm.com/downloads), then run \`stack clone ${url}\` again.`,
+      );
+      return;
+    }
     if (result.status !== 0) {
-      outroError("git clone failed.");
+      outroError(
+        `git clone exited ${result.status ?? "with a signal"} (see git's output above). Check the URL and your access with \`git ls-remote ${url}\`, then run \`stack clone ${url}\` again.`,
+      );
       return;
     }
 

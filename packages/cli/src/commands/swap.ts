@@ -186,7 +186,9 @@ export const swapCommand = defineCommand({
       spinner.stop(`${colors.green("●")} ${to} provisioned.`);
     } catch (err) {
       spinner.stop(colors.red("Provisioning failed."));
-      outroError(`Failed to provision ${to}: ${(err as Error).message}`);
+      outroError(
+        `Failed to provision ${to}: ${(err as Error).message.replace(/\.$/, "")}. ${from} is unchanged; fix the cause, then run \`stack swap ${from} ${to}\` again.`,
+      );
       return;
     }
 
