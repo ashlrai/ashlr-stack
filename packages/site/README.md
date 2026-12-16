@@ -92,7 +92,7 @@ edit their sources instead of the generated files.
 
 ## License
 
-MIT.
+MIT. See [LICENSE](../../LICENSE).
 
 ## Agent discoverability checks
 

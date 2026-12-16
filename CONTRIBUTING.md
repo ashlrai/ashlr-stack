@@ -10,7 +10,7 @@ Fork [ashlrai/ashlr-stack](https://github.com/ashlrai/ashlr-stack), clone your f
 node scripts/setup.mjs
 ```
 
-Setup installs Bun if needed, installs dependencies from the frozen lockfile, and smoke-tests the source CLI. Run it again in each new worktree. CI Gate uses Bun 1.4.4. If Bun is already installed, use that version to reproduce the gate.
+Setup reuses an existing Bun binary (including `~/.bun/bin`) or installs Bun if needed, installs dependencies from the frozen lockfile, and smoke-tests the source CLI. Run it again in each new worktree. CI Gate uses Bun 1.4.4. If Bun is already installed, use that version to reproduce the gate. Optionally run `bun run setup-hooks` once per clone to wire the `.githooks/pre-commit` Biome lint hook.
 
 ## Dev loop
 
@@ -25,7 +25,7 @@ HOME="$test_home" USERPROFILE="$test_home" bun test
 rm -rf "$test_home"
 ```
 
-To narrow the run, append the affected test file or directory to `bun test`. The `node:test` script tests (`bun run fresh:test`, `bun run check:crypto`) run under Node rather than `bun test`. For committed changes, [the affected-test selector](scripts/affected-tests.md) lists test targets against the base you pass it. Docs-only changes can still affect tests that read those files: run `bun run fresh:check`, `scripts/docs-freshness.test.ts`, `packages/site/tests/link-check.test.ts`, and any tests that reference the changed docs. For README quickstart changes, also run `packages/cli/src/__tests__/first-run-readme.test.ts`.
+To narrow the run, append the affected test file or directory to `bun test`, or run `bash scripts/fast-check.sh [base]` (`powershell -File scripts/fast-check.ps1 [base]` on Windows; defaults to `origin/main`, pass `upstream/main` in a fork) to typecheck and run isolated-home tests for changed packages including uncommitted edits. The `node:test` script tests (`bun run fresh:test`, `bun run check:crypto`, `node --test scripts/pkg-module-type.node-tests.mjs`) run under Node rather than `bun test`. For committed changes, [the affected-test selector](scripts/affected-tests.md) lists test targets against the base you pass it. Docs-only changes can still affect tests that read those files: run `bun run fresh:check`, `scripts/docs-freshness.test.ts`, `packages/site/tests/link-check.test.ts`, and any tests that reference the changed docs. For README quickstart changes, also run `packages/cli/src/__tests__/first-run-readme.test.ts`.
 
 MCP integration tests use the built CLI and server. After changing either package, rebuild both before running those tests.
 
@@ -36,7 +36,7 @@ bun run --cwd packages/mcp build
 
 ## Contribute with an agent
 
-1. Pick a [good first issue](https://github.com/ashlrai/ashlr-stack/labels/good%20first%20issue) or see [SUPPORT.md](SUPPORT.md) for bug reports, questions, and provider requests.
+1. Pick a [good first issue](https://github.com/ashlrai/ashlr-stack/labels/good%20first%20issue) or see [SUPPORT.md](SUPPORT.md) for bug reports, feature or provider requests, and questions.
 2. Use the [dev loop](#dev-loop) and [local gate commands](#run-the-gate-locally). Include tests for the behavior you change.
 3. Run `bun run fresh:sync` and `bun run fresh:check` after editing a version, manifest, changelog, CLI command, MCP tool, or provider. [The repository guide](STACK.md#typical-tasks) lists the additional files for new commands and tools.
 4. Record user-visible changes under `## Unreleased` in `CHANGELOG.md` and mirror it byte for byte to `packages/site/src/data/CHANGELOG.md` with `bun run --cwd packages/site sync-content`. See [the changelog guide](docs/changelog-format.md).
