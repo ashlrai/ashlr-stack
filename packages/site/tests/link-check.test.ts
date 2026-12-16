@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..", "..", "..");
+const APPLY_HISTORY_LOCATION = join(ROOT, "docs/apply-history-location.md");
 
 function githubSlug(heading: string): string {
   return heading
@@ -73,13 +74,21 @@ test("relative markdown links and anchors resolve across shipped docs", () => {
     ...collectMarkdown(join(ROOT, "packages/plugin/commands")).map((p) => relative(ROOT, p)),
     "packages/site/README.md",
     "packages/telemetry-worker/README.md",
-    ...collectMarkdown(join(ROOT, "docs")).map((p) => relative(ROOT, p)),
+    ...collectMarkdown(join(ROOT, "docs"))
+      .filter((p) => p !== APPLY_HISTORY_LOCATION)
+      .map((p) => relative(ROOT, p)),
     ...collectMarkdown(join(ROOT, "scripts")).map((p) => relative(ROOT, p)),
     ...collectMarkdown(join(ROOT, "templates")).map((p) => relative(ROOT, p)),
   ].map((rel) => join(ROOT, rel));
 
+  expect(files.length).toBeGreaterThan(20);
+  expect(checkLinks(files).broken).toEqual([]);
+});
+
+function checkLinks(files: string[]): { broken: string[]; fileLinks: number } {
   const anchorCache = new Map<string, Set<string>>();
   const broken: string[] = [];
+  let fileLinks = 0;
 
   for (const file of files) {
     const lines = readFileSync(file, "utf8").split(/\r?\n/);
@@ -96,6 +105,7 @@ test("relative markdown links and anchors resolve across shipped docs", () => {
         const target = m[1];
         if (/^(https?:|mailto:|tel:|data:)/.test(target)) continue;
         const [filePart, anchor] = target.split("#");
+        if (filePart) fileLinks++;
         const targetPath = filePart ? resolve(dirname(file), filePart) : file;
         if (!existsSync(targetPath)) {
           broken.push(`${relative(ROOT, file)}:${i + 1} -> missing target ${target}`);
@@ -123,6 +133,11 @@ test("relative markdown links and anchors resolve across shipped docs", () => {
     }
   }
 
-  expect(files.length).toBeGreaterThan(20);
+  return { broken, fileLinks };
+}
+
+test("relative file links and anchors resolve in docs/apply-history-location.md", () => {
+  const { broken, fileLinks } = checkLinks([APPLY_HISTORY_LOCATION]);
+  expect(fileLinks).toBeGreaterThan(0);
   expect(broken).toEqual([]);
 });
