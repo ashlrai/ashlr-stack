@@ -63,7 +63,7 @@ export async function fetchWithRetry(
     isIdempotent(init?.method ?? (input instanceof Request ? input.method : undefined));
   const requestSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
   const mergedInit = mergeSignal({ ...init, signal: requestSignal }, opts.signal);
-  const signal = mergedInit?.signal ?? undefined;
+  const signal = mergedInit.signal ?? undefined;
 
   let attempt = 0;
   while (true) {
@@ -197,14 +197,11 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
  * `AbortSignal.any` where available; falling back to a manual linkage on older
  * runtimes.
  */
-function mergeSignal(
-  init: RequestInit | undefined,
-  external?: AbortSignal,
-): RequestInit | undefined {
+function mergeSignal(init: RequestInit, external?: AbortSignal): RequestInit {
   if (!external) return init;
-  const existing = init?.signal ?? undefined;
+  const existing = init.signal;
   if (!existing) return { ...init, signal: external };
-  const anyFn = (AbortSignal as unknown as { any?: (signals: AbortSignal[]) => AbortSignal }).any;
+  const anyFn = AbortSignal.any;
   if (typeof anyFn === "function") {
     return { ...init, signal: anyFn([existing, external]) };
   }
