@@ -43,7 +43,7 @@ test("failures fail; pending, absent and cancelled workflows warn", async () => 
   for (const runner of [mockGh("", "in_progress"), mockGh("cancelled"), async () => "[]"]) {
     expect((await checkRepos(runner)).status).toBe("warn");
   }
-  const absent = await checkRepos(async (a, s) => (a[0] === "api" ? metadata : "[]"));
+  const absent = await checkRepos(async (a) => (a[0] === "api" ? metadata : "[]"));
   expect(absent.repos[0].detail).toContain("no default-branch");
 });
 
