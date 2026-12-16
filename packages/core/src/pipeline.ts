@@ -232,9 +232,11 @@ export function headlessAuthError(
     return err;
   }
   const outcome = command === "add" ? "nothing was added" : "no credential was changed";
+  // Replace, not extend, the provider's message: it ends in the generic
+  // `stack login` hint, which contradicted the `stack add` named here.
   return new StackError(
     err.code,
-    `${err.message} ${provider.displayName} needs a credential entered in an interactive terminal, and this session has none (agent or CI). Ask the user to run \`stack ${command} ${provider.name}\` in their own terminal, then retry; ${outcome}.`,
-    { cause: err },
+    `${provider.displayName} has no usable credential, and one can only be entered in an interactive terminal; this session has none (agent or CI). Ask the user to run \`stack ${command} ${provider.name}\` in their own terminal, then retry; ${outcome}.`,
+    { cause: err, hint: false },
   );
 }

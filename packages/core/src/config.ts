@@ -7,7 +7,7 @@ import {
   parse as parseToml,
   stringify as stringifyToml,
 } from "smol-toml";
-import { ConfigNotFoundError } from "./errors.ts";
+import { ConfigInvalidError, ConfigNotFoundError } from "./errors.ts";
 
 /**
  * Stack config is split across two files:
@@ -133,17 +133,24 @@ export async function readConfig(cwd: string = process.cwd()): Promise<StackConf
   const localPath = resolveLocalConfigPath(cwd);
   if (!existsSync(shapePath)) throw new ConfigNotFoundError(shapePath);
 
-  const rawShape = parseToml(await readFile(shapePath, "utf-8"));
+  const rawShape = await readTomlFile(shapePath);
 
   // Detect legacy single-file config — if the top file carries instance fields
   // (project_id at root, or created_at / resource_id inside services), treat it as merged.
   if (isLegacyConfig(rawShape)) return normalizeLegacy(rawShape);
 
-  const rawInstance: TomlTable = existsSync(localPath)
-    ? parseToml(await readFile(localPath, "utf-8"))
-    : {};
+  const rawInstance: TomlTable = existsSync(localPath) ? await readTomlFile(localPath) : {};
 
   return merge(parseShapeFile(rawShape), parseInstanceFile(rawInstance));
+}
+
+async function readTomlFile(path: string): Promise<TomlTable> {
+  const text = await readFile(path, "utf-8");
+  try {
+    return parseToml(text);
+  } catch (err) {
+    throw new ConfigInvalidError(path, err);
+  }
 }
 
 // ---------------------------------------------------------------------------

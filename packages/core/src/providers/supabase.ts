@@ -128,7 +128,7 @@ const supabase: Provider = {
     const region = (opts.hints?.region as string | undefined) ?? "us-east-1";
     const dbPass = generateStrongPassword();
 
-    const res = await fetch(`${API}/v1/projects`, {
+    const res = await fetchWithRetry(`${API}/v1/projects`, {
       method: "POST",
       headers: authHeaders(auth.token),
       body: JSON.stringify({

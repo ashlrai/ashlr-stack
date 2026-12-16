@@ -214,6 +214,36 @@ describe("fetchWithRetry", () => {
     expect(calls).toBe(1);
   });
 
+  test("a final network error names the host and what to check, keeping the cause", async () => {
+    const root = new Error("Unable to connect. Is the computer able to access the url?");
+    globalThis.fetch = (async () => {
+      throw root;
+    }) as unknown as typeof fetch;
+    const err = await fetchWithRetry("https://api.example.com/v1/x?token=hidden", undefined, {
+      retries: 1,
+      baseDelayMs: 1,
+      maxDelayMs: 2,
+    }).catch((e: Error) => e);
+    expect((err as { code?: string }).code).toBe("NETWORK_UNREACHABLE");
+    expect((err as Error).cause).toBe(root);
+    const message = (err as Error).message;
+    expect(message).toContain("Could not reach api.example.com (Unable to connect.");
+    expect(message).toContain("Check your internet connection, proxy or VPN, then retry.");
+    expect(message).not.toContain("token=hidden");
+    expect(message).not.toContain("may have reached it");
+  });
+
+  test("a failed POST warns that the request may have reached the provider", async () => {
+    globalThis.fetch = (async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
+    const err = await fetchWithRetry("https://api.example.com/projects", {
+      method: "POST",
+    }).catch((e: Error) => e);
+    expect((err as Error).message).toContain("may have reached it");
+    expect((err as Error).message).toContain("provider dashboard");
+  });
+
   test("custom retryOn is respected", async () => {
     let calls = 0;
     globalThis.fetch = (async () => {

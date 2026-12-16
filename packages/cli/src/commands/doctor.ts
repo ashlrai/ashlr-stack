@@ -307,7 +307,7 @@ export const doctorCommand = defineCommand({
     }
 
     console.log(`  ${formatNextStep(result.next_step)}`);
-    if (anyFailed) outroError("One or more services failed.");
+    if (anyFailed) outroError(failureSummary(reports, Boolean(preflight?.refuse)));
     else if (reports.every((r) => r.services.length === 0))
       // Nothing was checked, which must not read as "healthy".
       outro(colors.yellow("No services to check."));
@@ -315,6 +315,21 @@ export const doctorCommand = defineCommand({
     else outro(colors.green("All services healthy."));
   },
 });
+
+/**
+ * The closing line of a failed human `stack doctor`. Counts the failures (the
+ * red lines above name them) and does not blame services when only the Phantom
+ * preflight refused; the "Next step" line just above names the command to run.
+ */
+function failureSummary(reports: DoctorReport[], preflightRefused: boolean): string {
+  const all = reports.flatMap((r) => r.services);
+  const failed = all.filter((s) => s.status === "error").length;
+  const parts: string[] = [];
+  if (failed > 0)
+    parts.push(`${failed} of ${all.length} ${all.length === 1 ? "service" : "services"} failed`);
+  if (preflightRefused) parts.push("the Phantom preflight refused this project");
+  return `${parts.join(", and ")}; see the red lines above.`.replace(/^./, (c) => c.toUpperCase());
+}
 
 export async function runReconcile(cwd: string, json: boolean): Promise<void> {
   const config = await readConfig(cwd).catch(() => undefined);

@@ -114,7 +114,9 @@ export async function readRecipe(id: string, cwd: string = process.cwd()): Promi
   try {
     recipe = coerceRecipe(parseToml(text) as Record<string, unknown>, id);
   } catch (err) {
-    throw new StackError("INVALID_RECIPE", `Recipe "${id}" at ${path} is not valid TOML.`, {
+    const line = (err as { line?: unknown })?.line;
+    const where = typeof line === "number" ? ` at line ${line}` : "";
+    throw new StackError("INVALID_RECIPE", `Recipe "${id}" at ${path} is not valid TOML${where}.`, {
       cause: err,
     });
   }

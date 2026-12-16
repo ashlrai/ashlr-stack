@@ -122,7 +122,7 @@ async function createCredential(key: string, value: string, cwd: string): Promis
     throw new StackError(
       code,
       code === "PHANTOM_SECRET_EXISTS"
-        ? "Credential storage was refused; the secret name already exists."
+        ? "Credential storage was refused: the secret name already exists in Phantom, which never replaces a stored secret. Run `phantom list` in your terminal to find it, `phantom remove <KEY>` to clear it, then retry."
         : "Credential storage could not be confirmed.",
     );
   }

@@ -200,6 +200,11 @@ describe("operation-owned credential persistence", () => {
     const error = await run(p).catch((e: Error) => e);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toContain("already exists");
+    // Actionable without echoing the (possibly upstream-derived) secret name.
+    expect((error as Error).message).toContain(
+      "Run `phantom list` in your terminal to find it, `phantom remove <KEY>` to clear it, then retry.",
+    );
+    expect((error as Error).message).not.toContain("FIXTURE_KEY");
     expect(h.callsTo("add")).toHaveLength(1);
     expect(h.callsTo("remove")).toEqual([]);
     assertNoConfig();

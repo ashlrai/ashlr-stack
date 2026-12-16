@@ -48,6 +48,9 @@ describe("stack login without a terminal", () => {
     expect(code).toBe(1);
     expect(out).toContain("interactive terminal");
     expect(out).toContain("`stack login openai`");
+    // Said once, not the provider's line plus a second copy of the advice.
+    expect(out.match(/`stack login openai`/g)).toHaveLength(1);
+    expect(out).not.toContain("no valid key in vault");
     expect(out).not.toContain("nothing was added");
     expect(h.callsTo("add")).toEqual([]);
   });

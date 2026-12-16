@@ -21,7 +21,9 @@ const run: UpgradeRunner = async (command, args) => {
     });
     return result.stdout.trim();
   } catch {
-    throw new Error(`${command === "npm" ? "npm" : "CLI health check"} failed or timed out. Nothing was changed. Check that \`${command === "npm" ? "npm root --global" : "node"}\` runs in this terminal, then retry \`stack upgrade\`.`);
+    throw new Error(
+      `${command === "npm" ? "npm" : "CLI health check"} failed or timed out. Nothing was changed. Check that \`${command === "npm" ? "npm root --global" : "node"}\` runs in this terminal, then retry \`stack upgrade\`.`,
+    );
   }
 };
 
@@ -38,13 +40,23 @@ export function isReleaseVersion(version: unknown): version is string {
 async function health(directory: string, version: string, runner: UpgradeRunner): Promise<void> {
   const manifest = JSON.parse(await readFile(join(directory, "package.json"), "utf8"));
   if (manifest.name !== PACKAGE || manifest.version !== version) {
-    throw new Error("Installed package identity does not match the requested release. Run `npm install --global @ashlr/stack@latest` yourself, then check `stack --version`.");
+    throw new Error(
+      "Installed package identity does not match the requested release. Run `npm install --global @ashlr/stack@latest` yourself, then check `stack --version`.",
+    );
   }
   const entry = join(directory, "dist/index.js");
   const output = JSON.parse(await runner("node", [entry, "--version", "--json"]));
-  if (output.version !== version) throw new Error("CLI version health check failed.");
+  const reinstall =
+    "Run `npm install --global @ashlr/stack@latest` yourself, then check `stack --version`.";
+  if (output.version !== version)
+    throw new Error(
+      `The CLI at ${directory} reported version ${String(output.version)}, not ${version}, so the health check failed. ${reinstall}`,
+    );
   const help = await runner("node", [entry, "--help"]);
-  if (!help.includes("upgrade")) throw new Error("CLI help health check failed.");
+  if (!help.includes("upgrade"))
+    throw new Error(
+      `The CLI at ${directory} printed help without the upgrade command, so the health check failed. ${reinstall}`,
+    );
 }
 
 /** Stage in the same filesystem and retain the original directory until health passes. */
@@ -54,21 +66,32 @@ export async function installUpgrade(
   runner: UpgradeRunner = run,
 ): Promise<{ status: "upgraded"; current: string; latest: string }> {
   if (!isReleaseVersion(current) || !isReleaseVersion(latest)) {
-    throw new Error("Upgrade requires stable release versions (like 1.2.3). Run `stack upgrade` to check the latest published release.");
+    throw new Error(
+      "Upgrade requires stable release versions (like 1.2.3). Run `stack upgrade` to check the latest published release.",
+    );
   }
   const root = await runner("npm", ["root", "--global"]);
-  if (!absoluteInstallRoot(root)) throw new Error("npm did not return an absolute global root. Run `npm root --global` to see what npm reports, fix your npm config, then retry.");
+  if (!absoluteInstallRoot(root))
+    throw new Error(
+      "npm did not return an absolute global root. Run `npm root --global` to see what npm reports, fix your npm config, then retry.",
+    );
   const target = join(root, PACKAGE);
   if (!(await lstat(target)).isDirectory()) {
-    throw new Error("Applying upgrades requires an npm global install, not a linked package. Run `npm install --global @ashlr/stack@latest` to switch to one.");
+    throw new Error(
+      "Applying upgrades requires an npm global install, not a linked package. Run `npm install --global @ashlr/stack@latest` to switch to one.",
+    );
   }
   const prefix = await runner("npm", ["prefix", "--global"]);
   if (!absoluteInstallRoot(prefix))
-    throw new Error("npm did not return an absolute global prefix. Run `npm prefix --global` to see what npm reports, fix your npm config, then retry.");
+    throw new Error(
+      "npm did not return an absolute global prefix. Run `npm prefix --global` to see what npm reports, fix your npm config, then retry.",
+    );
   if (
     (await realpath(join(prefix, "bin/stack"))) !== join(await realpath(target), "dist/index.js")
   ) {
-    throw new Error("The npm stack launcher does not point to this installation. Upgrade the copy you run with its own installer, or run `npm install --global @ashlr/stack@latest`.");
+    throw new Error(
+      "The npm stack launcher does not point to this installation. Upgrade the copy you run with its own installer, or run `npm install --global @ashlr/stack@latest`.",
+    );
   }
   const lock = join(dirname(target), ".stack-upgrade-lock");
   try {
@@ -108,7 +131,7 @@ export async function installUpgrade(
       } catch {
         retainBackup = true;
         throw new Error(
-          `Upgrade failed and recovery needs attention. Retained recovery files at ${workspace}.`,
+          `Upgrade failed and recovery needs attention. Retained recovery files at ${workspace} (the previous version is in its \`previous\` folder). Run \`npm install --global @ashlr/stack@latest\` to reinstall, then delete that folder.`,
         );
       }
       throw new Error(

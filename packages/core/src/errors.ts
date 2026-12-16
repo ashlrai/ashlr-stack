@@ -45,6 +45,10 @@ export function fixHintFor(code: string): string | undefined {
     case "CREDENTIAL_SCOPE_CLOSED":
     case "CREDENTIAL_PHASE_CLOSED":
       return "This is a Stack bug, not your setup. Retry once; if it repeats, rerun with --debug and report it.";
+    case "CONFIG_INVALID":
+      return "Fix the syntax at that line (it is plain TOML), then retry.";
+    case "NETWORK_UNREACHABLE":
+      return "Check your internet connection, proxy or VPN, then retry. Add --debug for the underlying error.";
     case "SERVICE_ALREADY_ADDED":
       return "Run `stack list` to see it, or `stack remove <provider>` first to add it again.";
     case "ADD_SERVICE_PARTIAL_FAILURE":
@@ -89,20 +93,69 @@ export function fixHintFor(code: string): string | undefined {
 
 export class StackError extends Error {
   readonly code: string;
-  constructor(code: string, message: string, options?: { cause?: unknown }) {
-    const hint = fixHintFor(code);
-    super(hint && !message.includes(hint) ? `${message} ${hint}` : message, options);
+  /**
+   * `hint: false` keeps the code's generic fix hint off a message that already
+   * names a more specific command (two different commands read as a riddle).
+   */
+  constructor(code: string, message: string, options?: { cause?: unknown; hint?: false }) {
+    const hint = options?.hint === false ? undefined : fixHintFor(code);
+    super(
+      hint && !message.includes(hint) ? `${message} ${hint}` : message,
+      options && "cause" in options ? { cause: options.cause } : undefined,
+    );
     this.name = "StackError";
     this.code = code;
   }
 }
 
+function editDistance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const next = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = next;
+    }
+  }
+  return row[b.length];
+}
+
+/** The candidate within `max` edits of `name` (case-insensitive), if any. */
+export function closestName(name: string, candidates: string[], max = 2): string | undefined {
+  const best = candidates
+    .map((n) => ({ n, d: editDistance(name.toLowerCase(), n.toLowerCase()) }))
+    .sort((x, y) => x.d - y.d)[0];
+  return best && best.d <= max ? best.n : undefined;
+}
+
 export class ProviderNotFoundError extends StackError {
-  constructor(name: string) {
+  /** `known`: registered names, used to suggest the one a typo meant. */
+  constructor(name: string, known: string[] = []) {
+    const near = closestName(name, known);
     super(
       "PROVIDER_NOT_FOUND",
-      `No provider registered for "${name}". Run \`stack providers\` to list them.`,
+      near
+        ? `No provider registered for "${name}". Did you mean ${near}? Run \`stack providers\` to list them.`
+        : `No provider registered for "${name}". Run \`stack providers\` to list them.`,
     );
+  }
+}
+
+/**
+ * A TOML file Stack reads (`.stack.toml`, `.stack.local.toml`, a recipe)
+ * failed to parse. Names the file and the line instead of smol-toml's bare
+ * "Invalid TOML document" plus a code frame.
+ */
+export class ConfigInvalidError extends StackError {
+  constructor(path: string, cause: unknown) {
+    const line = (cause as { line?: unknown })?.line;
+    const raw = cause instanceof Error ? cause.message : String(cause);
+    // smol-toml: "Invalid TOML document: <reason>\n\n<code frame>".
+    const reason = raw.split("\n")[0].replace(/^Invalid TOML document:\s*/, "");
+    const where = typeof line === "number" ? ` at line ${line}` : "";
+    super("CONFIG_INVALID", `${path} is not valid TOML${where}: ${reason}.`, { cause });
   }
 }
 

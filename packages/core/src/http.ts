@@ -12,6 +12,8 @@
  *   - Abortable via the passed `AbortSignal` — stops the loop between attempts.
  */
 
+import { StackError } from "./errors.ts";
+
 export interface RetryOptions {
   /** How many retry attempts (after the initial try). Default: 3. */
   retries?: number;
@@ -82,7 +84,7 @@ export async function fetchWithRetry(
       // accepted by the remote before the connection dropped.
       if (signal?.aborted) throw abortError(signal);
       if (isAbortError(err)) throw err;
-      if (!idempotent || attempt >= retries) throw err;
+      if (!idempotent || attempt >= retries) throw networkError(input, err, idempotent);
       const waitMs = computeDelay(undefined, attempt, baseDelayMs, maxDelayMs);
       await sleep(waitMs, signal);
       attempt++;
@@ -93,6 +95,29 @@ export async function fetchWithRetry(
 // ---------------------------------------------------------------------------
 // Internals
 // ---------------------------------------------------------------------------
+
+/**
+ * A connection-level failure, rewritten to name the host. Bun's own message
+ * ("Unable to connect. Is the computer able to access the url?") names
+ * neither the host nor what to do. Only the host is shown: a URL can carry
+ * query parameters, and the original error stays on `cause` for --debug.
+ */
+function networkError(input: string | URL | Request, err: unknown, idempotent: boolean): unknown {
+  if (err instanceof StackError) return err;
+  let host = "the provider API";
+  try {
+    host = new URL(input instanceof Request ? input.url : input).host;
+  } catch {
+    /* keep the generic name */
+  }
+  const reason = err instanceof Error ? err.message : String(err);
+  const sent = idempotent
+    ? ""
+    : " The request may have reached it before the connection failed, so check the provider dashboard for a new resource before retrying.";
+  return new StackError("NETWORK_UNREACHABLE", `Could not reach ${host} (${reason}).${sent}`, {
+    cause: err,
+  });
+}
 
 function isIdempotent(method?: string): boolean {
   if (!method) return true; // fetch defaults to GET

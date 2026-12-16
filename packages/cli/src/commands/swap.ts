@@ -1,9 +1,11 @@
 import {
   addSecret,
   addService,
+  closestName,
   findProviderRef,
   findSwap,
   hasConfig,
+  listProviderNames,
   readConfig,
   revealSecret,
   suggestSwaps,
@@ -65,12 +67,11 @@ export const swapCommand = defineCommand({
     const fromRef = findProviderRef(from);
     const toRef = findProviderRef(to);
 
-    if (!fromRef) {
-      outroError(`Unknown provider "${from}". Run \`stack providers\` to see the catalog.`);
-      return;
-    }
-    if (!toRef) {
-      outroError(`Unknown provider "${to}". Run \`stack providers\` to see the catalog.`);
+    if (!fromRef || !toRef) {
+      const name = fromRef ? to : from;
+      const near = closestName(name, listProviderNames());
+      const hint = near ? ` Did you mean ${near}?` : "";
+      outroError(`Unknown provider "${name}".${hint} Run \`stack providers\` to see the catalog.`);
       return;
     }
 

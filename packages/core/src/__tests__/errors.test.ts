@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ConfigInvalidError,
   ConfigNotFoundError,
   PhantomNotInstalledError,
   ProviderNotFoundError,
   SourceDirectoryNotFoundError,
   StackError,
+  closestName,
 } from "../errors.ts";
 
 describe("StackError", () => {
@@ -38,6 +40,18 @@ describe("ProviderNotFoundError", () => {
     expect(err.message).toBe(
       'No provider registered for "acme". Run `stack providers` to list them.',
     );
+  });
+
+  test("suggests the registered name a typo meant", () => {
+    const err = new ProviderNotFoundError("opneai", ["anthropic", "openai", "supabase"]);
+    expect(err.message).toBe(
+      'No provider registered for "opneai". Did you mean openai? Run `stack providers` to list them.',
+    );
+  });
+
+  test("getProvider passes the registry, so `stack login supabse` gets a suggestion", async () => {
+    const { getProvider } = await import("../providers/index.ts");
+    await expect(getProvider("supabse")).rejects.toThrow("Did you mean supabase?");
   });
 
   test("edge: an empty provider name still produces a well-formed message", () => {
@@ -91,5 +105,43 @@ describe("SourceDirectoryNotFoundError", () => {
     expect(caught).toBeInstanceOf(StackError);
     expect((caught as StackError).code).toBe("SOURCE_DIRECTORY_NOT_FOUND");
     expect((caught as Error).cause).toBeUndefined();
+  });
+});
+
+describe("closestName", () => {
+  test("matches within two edits, case-insensitively", () => {
+    expect(closestName("Supabse", ["neon", "supabase"])).toBe("supabase");
+    expect(closestName("nosuch", ["neon", "supabase"])).toBeUndefined();
+    expect(closestName("x", [])).toBeUndefined();
+  });
+});
+
+describe("StackError hint option", () => {
+  test("hint: false keeps the code's generic hint off a specific message", () => {
+    const withHint = new StackError("OPENAI_AUTH_REQUIRED", "no key.");
+    expect(withHint.message).toContain("`stack login openai`");
+    const without = new StackError("OPENAI_AUTH_REQUIRED", "Run `stack add openai`.", {
+      hint: false,
+    });
+    expect(without.message).toBe("Run `stack add openai`.");
+    expect("cause" in without).toBe(false);
+  });
+});
+
+describe("ConfigInvalidError", () => {
+  test("names the file, the line and the reason, without smol-toml's code frame", () => {
+    const cause = Object.assign(
+      new Error(
+        "Invalid TOML document: incomplete key-value: cannot find end of key\n\n1:  this is [not toml\n    ^\n",
+      ),
+      { line: 1, column: 1 },
+    );
+    const err = new ConfigInvalidError("/p/.stack.toml", cause);
+    expect(err.code).toBe("CONFIG_INVALID");
+    expect(err.cause).toBe(cause);
+    expect(err.message).toBe(
+      "/p/.stack.toml is not valid TOML at line 1: incomplete key-value: cannot find end of key. Fix the syntax at that line (it is plain TOML), then retry.",
+    );
+    expect(err.message).not.toContain("^");
   });
 });

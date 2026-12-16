@@ -59,7 +59,7 @@ describe("stack doctor output on a pipe", () => {
     const { code, stdout } = doctor();
     expect(code).toBe(1);
     for (const name of names) expect(stdout).toContain(`${name}: No provider registered`);
-    expect(stdout).toContain("One or more services failed.");
+    expect(stdout).toContain("40 of 40 services failed; see the red lines above.");
     expect(stdout).toContain(
       "Next step: Try repairing the failed services. Run `stack doctor --fix`.",
     );

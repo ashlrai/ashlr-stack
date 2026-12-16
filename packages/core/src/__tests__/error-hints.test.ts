@@ -85,7 +85,9 @@ describe("actionable StackError messages", () => {
 describe("plain-Error messages name the fix", () => {
   test("gateway URL errors say how to set the variable", async () => {
     const { assertGatewayUrl } = await import("../base-urls.ts");
-    expect(() => assertGatewayUrl("OPENAI_BASE_URL", "nope")).toThrow(/unset it to use the default/);
+    expect(() => assertGatewayUrl("OPENAI_BASE_URL", "nope")).toThrow(
+      /unset it to use the default/,
+    );
     expect(() => assertGatewayUrl("OPENAI_BASE_URL", "http://gw.example")).toThrow(
       /Change the scheme to https:\/\//,
     );

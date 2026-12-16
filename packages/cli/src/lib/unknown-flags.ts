@@ -1,3 +1,4 @@
+import { closestName } from "@ashlr/stack-core";
 import type { ArgsDef, CommandDef } from "citty";
 
 /**
@@ -54,28 +55,6 @@ async function resolveValue<T>(value: Resolvable<T> | undefined): Promise<T | un
 const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 const camel = (name: string) => name.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 const isOption = (token: string) => token.startsWith("-") && token !== "-" && !/^-\d/.test(token);
-
-function distance(a: string, b: string): number {
-  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let prev = row[0];
-    row[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const next = row[j];
-      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = next;
-    }
-  }
-  return row[b.length];
-}
-
-/** The candidate within `max` edits of `name` (case-insensitive), if any. */
-export function closestName(name: string, candidates: string[], max = 2): string | undefined {
-  const best = candidates
-    .map((n) => ({ n, d: distance(name.toLowerCase(), n.toLowerCase()) }))
-    .sort((x, y) => x.d - y.d)[0];
-  return best && best.d <= max ? best.n : undefined;
-}
 
 function check(tokens: string[], args: ArgsDef, command: string, leaf = false): UnknownFlag | null {
   const long = new Set<string>(["help"]);
