@@ -1,13 +1,15 @@
 /**
- * The JSON catalog tools (stack_providers / stack_templates_list /
- * stack_recommend without save) are served in-process instead of spawning the
- * CLI: they read only the embedded provider catalog. A marker file written by
- * a fake STACK_BIN proves no dispatch happened; the same tools' non-JSON and
- * stateful (`save`) forms still reach the CLI.
+ * The JSON read tools (stack_providers / stack_templates_list /
+ * stack_recommend without save / stack_list / stack_deps /
+ * stack_projects_list) are served in-process instead of spawning the CLI:
+ * they read only the embedded provider catalog, the project config and the
+ * local registry. A marker file written by a fake STACK_BIN proves no
+ * dispatch happened; the same tools' non-JSON and stateful (`save`) forms
+ * still reach the CLI.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -105,14 +107,98 @@ describe("catalog tools served in-process", () => {
     expect(text(res)).toBe("contract fixture");
     expect(existsSync(marker)).toBe(true);
   }, 15_000);
+
+  // The server cwd (`root`) becomes a registered project for these tests.
+  function writeProjectConfig() {
+    writeFileSync(
+      join(root, ".stack.toml"),
+      '[stack]\nversion = "1"\n\n[services.openai]\nprovider = "openai"\nsecrets = ["OPENAI_API_KEY"]\n',
+    );
+    writeFileSync(join(root, ".stack.local.toml"), '[stack]\nproject_id = "stk_local001"\n');
+  }
+
+  test("stack_list json: true reads the project config in-process", async () => {
+    writeProjectConfig();
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_list", arguments: { json: true } });
+    expect(res.isError).toBe(false);
+    const report = JSON.parse(text(res));
+    expect(report.schema).toBe("ashlr.stack.list/v1");
+    expect(report.project_id).toBe("stk_local001");
+    expect(report.services.map((s: { name: string }) => s.name)).toEqual(["openai"]);
+    expect(existsSync(marker)).toBe(false);
+  }, 15_000);
+
+  test("stack_list json: true without a config returns the CLI's error payload", async () => {
+    rmSync(join(root, ".stack.toml"), { force: true });
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_list", arguments: { json: true } });
+    expect(res.isError).toBe(true);
+    const report = JSON.parse(text(res));
+    expect(report.schema).toBe("ashlr.stack.error/v1");
+    expect(report.error).toContain(".stack.toml");
+    expect(existsSync(marker)).toBe(false);
+  }, 15_000);
+
+  test("stack_deps json: true reads the project config in-process", async () => {
+    writeProjectConfig();
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_deps", arguments: { json: true } });
+    expect(res.isError).toBe(false);
+    const report = JSON.parse(text(res));
+    expect(report.schema).toBe("ashlr.stack.deps/v1");
+    expect(report.categories[0].services[0].name).toBe("openai");
+    expect(existsSync(marker)).toBe(false);
+  }, 15_000);
+
+  test("stack_projects_list json: true reads the local registry in-process", async () => {
+    writeProjectConfig();
+    mkdirSync(join(root, ".stack"), { recursive: true });
+    writeFileSync(
+      join(root, ".stack", "projects.json"),
+      JSON.stringify({
+        version: "1",
+        projects: [
+          {
+            path: root,
+            name: "proj",
+            project_id: "stk_local001",
+            template: null,
+            services: ["openai"],
+            last_seen: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+      }),
+    );
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_projects_list", arguments: { json: true } });
+    expect(res.isError).toBe(false);
+    const report = JSON.parse(text(res));
+    expect(report.schema).toBe("ashlr.stack.projects/v1");
+    expect(report.total).toBe(1);
+    expect(report.projects[0].name).toBe("proj");
+    expect(existsSync(marker)).toBe(false);
+  }, 15_000);
+
+  test("stack_list without json still invokes the CLI", async () => {
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_list", arguments: {} });
+    expect(res.isError).toBe(false);
+    expect(text(res)).toBe("contract fixture");
+    expect(existsSync(marker)).toBe(true);
+  }, 15_000);
 });
 
 describe("runCatalogTool", () => {
   test("returns undefined for non-catalog tools and non-JSON catalog calls", async () => {
-    await expect(runCatalogTool("stack_list", { json: true })).resolves.toBeUndefined();
+    await expect(runCatalogTool("stack_scan", { json: true })).resolves.toBeUndefined();
+    await expect(runCatalogTool("stack_status", { json: true })).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_providers", {})).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_providers", { json: false })).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_templates_list", {})).resolves.toBeUndefined();
+    await expect(runCatalogTool("stack_list", {})).resolves.toBeUndefined();
+    await expect(runCatalogTool("stack_deps", {})).resolves.toBeUndefined();
+    await expect(runCatalogTool("stack_projects_list", {})).resolves.toBeUndefined();
     await expect(
       runCatalogTool("stack_recommend", { query: "x", save: true }),
     ).resolves.toBeUndefined();

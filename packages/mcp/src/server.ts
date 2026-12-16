@@ -111,7 +111,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   // JSON catalog reads run in-process — see local-tools.ts. Everything else
   // spawns `stack`, including non-JSON forms and any call with side effects.
   const { stdout, stderr, code } =
-    (await runCatalogTool(tool.name, input)) ?? (await runStack(args, cwd));
+    (await runCatalogTool(tool.name, input, cwd)) ?? (await runStack(args, cwd));
   const body =
     compactJsonOutput(stdout, args) + (stderr.trim() ? `\n\n[stderr]\n${stderr.trim()}` : "");
   return {

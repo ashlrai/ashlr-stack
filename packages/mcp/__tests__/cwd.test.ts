@@ -284,10 +284,13 @@ describe("cwd input: stdio server started in another directory", () => {
   }, 20_000);
 
   test("a cwd containing spaces reaches the invoked command intact", async () => {
-    const result = await call("stack_list", { json: true, cwd: spacedDir });
+    // stack_status still spawns the CLI; the launcher records its spawn cwd.
+    const result = await call("stack_status", { json: true, cwd: spacedDir });
     expect(result.isError).toBeFalsy();
     expect(readFileSync(join(root, "command-cwd"), "utf8").trimEnd()).toBe(spacedDir);
-    const parsed = JSON.parse(result.content[0]?.text ?? "") as { services: Array<{ name: string }> };
+    const parsed = JSON.parse(result.content[0]?.text ?? "") as {
+      services: Array<{ name: string }>;
+    };
     expect(parsed.services.map((service) => service.name)).toEqual(["openai"]);
   }, 20_000);
 
