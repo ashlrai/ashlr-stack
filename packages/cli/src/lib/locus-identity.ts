@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { parseJsonRecord } from "../../../core/src/fleet/is-record.ts";
 import { pickEnv } from "../../../core/src/phantom-process.ts";
 
 /**
@@ -59,14 +60,8 @@ type PinnedAlias =
 
 /** Interpret `locus whoami --json` stdout. Unconfirmed shapes are unreadable. */
 export function parseWhoami(stdout: string): PinnedAlias {
-  let doc: unknown;
-  try {
-    doc = JSON.parse(stdout);
-  } catch {
-    return { kind: "unreadable" };
-  }
-  if (doc === null || typeof doc !== "object" || Array.isArray(doc)) return { kind: "unreadable" };
-  const w = doc as Record<string, unknown>;
+  const w = parseJsonRecord(stdout);
+  if (!w) return { kind: "unreadable" };
   if (!isSafeAlias(w.binding_alias)) return { kind: "unreadable" };
   if (typeof w.frozen !== "boolean" || typeof w.seal_ok !== "boolean") {
     return { kind: "unreadable" };

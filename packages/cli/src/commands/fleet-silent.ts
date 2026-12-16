@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { isRecord, nonNegInt } from "@ashlr/stack-core";
+import { nonNegInt, parseJsonRecord } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { type FleetRow, fleetRunsPath, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 
@@ -14,26 +14,24 @@ const time = (r: FleetRow) => {
 
 /** JSONL or the timestamped key=value format used by dispatchd; never emit raw lines. */
 function parse(line: string): FleetRow | null {
-  try {
-    const row: unknown = JSON.parse(line);
-    return isRecord(row) ? row : null;
-  } catch {
-    const head = /^(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d+)?Z?)\s+(\S+)\s*(.*)$/.exec(line);
-    if (!head) return null;
-    const row: FleetRow = Object.assign(Object.create(null), {
-      timestamp: head[1],
-      event: head[2],
-    });
-    for (const m of head[3]!.matchAll(/(\w+)=("[^"\r\n]*"|\S+)/g)) {
-      try {
-        row[m[1]!] = JSON.parse(m[2]!);
-      } catch {
-        row[m[1]!] = m[2];
-      }
+  const json = parseJsonRecord(line);
+  if (json) return json;
+  // Valid JSON never starts with a date, so a non-object JSON line fails this too.
+  const head = /^(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d+)?Z?)\s+(\S+)\s*(.*)$/.exec(line);
+  if (!head) return null;
+  const row: FleetRow = Object.assign(Object.create(null), {
+    timestamp: head[1],
+    event: head[2],
+  });
+  for (const m of head[3]!.matchAll(/(\w+)=("[^"\r\n]*"|\S+)/g)) {
+    try {
+      row[m[1]!] = JSON.parse(m[2]!);
+    } catch {
+      row[m[1]!] = m[2];
     }
-    if (["ok", "error", "failed", "timeout", "non-ok"].includes(head[2]!)) row.status = head[2];
-    return row;
   }
+  if (["ok", "error", "failed", "timeout", "non-ok"].includes(head[2]!)) row.status = head[2];
+  return row;
 }
 
 /** Timestamped or launch/tick rows need a real time; counters need nonnegative integers. */

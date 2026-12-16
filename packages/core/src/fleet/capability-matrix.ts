@@ -22,7 +22,7 @@
  * release-verifier need explicit declaration).
  */
 
-import { isRecord } from "./is-record.ts";
+import { isRecord, parseJsonRecord } from "./is-record.ts";
 
 export const FLEET_ROLES = ["planner", "implementer", "reviewer", "release-verifier"] as const;
 export type FleetRole = (typeof FLEET_ROLES)[number];
@@ -322,13 +322,8 @@ export interface ModelMap {
 export function parseModelMap(text: string): ModelMap {
   const map = new Map<string, string>();
   let dropped = 0;
-  let root: unknown;
-  try {
-    root = JSON.parse(text);
-  } catch {
-    return { map, dropped: 1, status: "invalid" };
-  }
-  if (!isRecord(root)) return { map, dropped: 1, status: "invalid" };
+  const root = parseJsonRecord(text);
+  if (!root) return { map, dropped: 1, status: "invalid" };
   for (const [key, value] of Object.entries(root)) {
     const dot = key.indexOf(".");
     const lane = dot < 0 ? key : key.slice(0, dot);
