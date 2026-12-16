@@ -2,7 +2,7 @@ import type { ServiceEntry } from "../config.ts";
 import { resolveOAuthClientId } from "../env.ts";
 import { StackError } from "../errors.ts";
 import { fetchWithRetry } from "../http.ts";
-import { runPkceFlow } from "../oauth.ts";
+import * as oauth from "../oauth.ts";
 import type {
   AuthHandle,
   HealthStatus,
@@ -57,7 +57,7 @@ const supabase: Provider = {
 
     // Path B — PKCE OAuth (requires registered Ashlr Stack OAuth client)
     if (clientId) {
-      const tokenResponse = await runPkceFlow({
+      const tokenResponse = await oauth.runPkceFlow({
         providerName: "Supabase",
         clientId,
         authUrl: `${API}/v1/oauth/authorize`,

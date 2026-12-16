@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 import {
   chmodSync,
@@ -87,11 +87,12 @@ it("places the verification warning between reading the body and handling the re
 });
 
 describe("ai/phantom-wire empty wiring request", () => {
-  const savedPath = process.env.PATH;
+  let savedPath: string | undefined;
   let binDir: string;
   let projectDir: string;
 
   beforeEach(() => {
+    savedPath = process.env.PATH;
     binDir = realpathSync(mkdtempSync(join(tmpdir(), "wire-empty-bin-")));
     // The project dir starts empty and must stay empty: no `.stack/` tree,
     // no webhook stubs, nothing.
@@ -111,14 +112,12 @@ describe("ai/phantom-wire empty wiring request", () => {
   });
 
   afterEach(() => {
-    process.env.PATH = savedPath;
+    __setPhantomSpawn();
+    if (savedPath === undefined) Reflect.deleteProperty(process.env, "PATH");
+    else process.env.PATH = savedPath;
+    __resetPhantomCache();
     rmSync(binDir, { recursive: true, force: true });
     rmSync(projectDir, { recursive: true, force: true });
-  });
-
-  afterAll(() => {
-    __setPhantomSpawn();
-    __resetPhantomCache();
   });
 
   it("returns the documented empty result and performs no write for a providerless recipe", async () => {

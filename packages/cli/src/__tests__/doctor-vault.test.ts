@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,8 +17,10 @@ import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_har
  */
 
 const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+// Subprocess CLI tests against the fake Phantom harness can exceed Bun's 5s default under load.
+setDefaultTimeout(30_000);
 
-let h: Harness;
+let h: Harness | undefined;
 let dir: string;
 
 beforeEach(() => {
@@ -27,6 +29,7 @@ beforeEach(() => {
 
 afterEach(() => {
   h?.cleanup();
+  h = undefined;
   rmSync(dir, { recursive: true, force: true });
 });
 

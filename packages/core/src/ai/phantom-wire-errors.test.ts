@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 import {
   chmodSync,
@@ -76,12 +76,13 @@ const RECIPE: Recipe = {
 };
 
 describe("ai/phantom-wire subprocess errors", () => {
-  const savedPath = process.env.PATH;
+  let savedPath: string | undefined;
   let binDir: string;
   let projectDir: string;
   let stubPath: string;
 
   beforeEach(() => {
+    savedPath = process.env.PATH;
     binDir = realpathSync(mkdtempSync(join(tmpdir(), "wire-errors-bin-")));
     projectDir = realpathSync(mkdtempSync(join(tmpdir(), "wire-errors-")));
     // The binary only needs to resolve on PATH; spawn is stubbed. The `.sh`
@@ -99,14 +100,12 @@ describe("ai/phantom-wire subprocess errors", () => {
   });
 
   afterEach(() => {
-    process.env.PATH = savedPath;
+    __setPhantomSpawn();
+    if (savedPath === undefined) Reflect.deleteProperty(process.env, "PATH");
+    else process.env.PATH = savedPath;
+    __resetPhantomCache();
     rmSync(binDir, { recursive: true, force: true });
     rmSync(projectDir, { recursive: true, force: true });
-  });
-
-  afterAll(() => {
-    __setPhantomSpawn();
-    __resetPhantomCache();
   });
 
   it("reaches the caller as a failed read, never as success, when `list` is killed mid-stream", async () => {

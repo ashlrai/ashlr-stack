@@ -11,7 +11,7 @@ import { StackError } from "../errors.ts";
 import { type PkceFlowOptions, runPkceFlow } from "../oauth.ts";
 
 const TOKEN_URL = "https://auth.example.test/oauth/token";
-const realFetch = globalThis.fetch;
+let realFetch: typeof fetch;
 
 interface TokenCall {
   url: string;
@@ -25,6 +25,7 @@ let tokenReply: () => Response;
 let logSpy: ReturnType<typeof spyOn>;
 
 beforeEach(() => {
+  realFetch = globalThis.fetch;
   tokenCalls = [];
   tokenReply = () =>
     Response.json({ access_token: "synthetic-access", token_type: "bearer", expires_in: 3600 });
@@ -231,6 +232,17 @@ describe("runPkceFlow", () => {
 
   test("times out when the browser never returns", async () => {
     const { flow } = await start({ timeoutMs: 50 });
+    const err = await rejection(flow);
+    expect(err.code).toBe("OAUTH_TIMEOUT");
+    expect(tokenCalls).toHaveLength(0);
+  });
+
+  test("starts the timeout only after the callback listener is bound", async () => {
+    // Even with a 0ms timeout, listening completes and openUrl receives the
+    // authorize URL before the timeout fires (no bind-vs-timeout race).
+    const { flow, redirect } = await start({ timeoutMs: 0 });
+    expect(redirect.hostname).toBe("127.0.0.1");
+    expect(Number(redirect.port)).toBeGreaterThan(0);
     const err = await rejection(flow);
     expect(err.code).toBe("OAUTH_TIMEOUT");
     expect(tokenCalls).toHaveLength(0);

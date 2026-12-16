@@ -118,13 +118,23 @@ describe("project metadata before provider contact", () => {
         "",
       ].join("\n"),
     );
+    let sawCollision = false;
     __armPhantomKill((child, args) => {
       if (args[0] === "--version" || args[0] === "status") return;
-      setImmediate(() => child.kill("SIGTERM"));
+      let seen = "";
+      child.stderr?.on("data", (chunk: Buffer | string) => {
+        if (sawCollision) return;
+        seen += chunk.toString();
+        if (seen.includes("already protected")) {
+          sawCollision = true;
+          setImmediate(() => child.kill("SIGTERM"));
+        }
+      });
     });
     await expect(addService({ providerName: "preflightfixture", cwd })).rejects.toMatchObject({
       code: "ADD_SERVICE_ROLLED_BACK",
     });
+    expect(sawCollision).toBe(true);
     expect(contacts).toEqual({ login: 1, provision: 1, materialize: 1, deprovision: 1 });
     expect((await readConfig(cwd)).services.preflightfixture).toBeUndefined();
   });

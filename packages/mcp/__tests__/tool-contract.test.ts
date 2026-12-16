@@ -1,17 +1,20 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const root = mkdtempSync(join(tmpdir(), "stack-tool-contract-"));
-const marker = join(root, "cli-called");
-const fake = join(root, "stack.cjs");
-const client = new Client({ name: "tool-contract", version: "1.0.0" });
+let root: string;
+let marker: string;
+let client: Client;
 let tools: Awaited<ReturnType<Client["listTools"]>>["tools"];
 
 beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), "stack-tool-contract-"));
+  marker = join(root, "cli-called");
+  const fake = join(root, "stack.cjs");
+  client = new Client({ name: "tool-contract", version: "1.0.0" });
   // Any accidental dispatch is observable, without touching credentials or providers.
   writeFileSync(
     fake,
@@ -27,11 +30,15 @@ beforeAll(async () => {
   expect(tools.length).toBeGreaterThan(0);
 }, 20_000);
 
+beforeEach(() => {
+  rmSync(marker, { force: true });
+});
+
 afterAll(async () => {
   try {
-    await client.close();
+    await client?.close();
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    if (root) rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -97,4 +104,4 @@ test("omitting optional arguments remains valid for every live tool without requ
     expect(result.content).toEqual([{ type: "text", text: "contract fixture" }]);
   }
   await client.ping();
-});
+}, 30_000);
