@@ -183,6 +183,34 @@ describe("actionable errors", () => {
       "clerk is unchanged; fix the cause, then run `stack swap clerk auth0` again.",
     );
   }, 30_000);
+
+  test("a malformed .stack.toml names the file and line, without a code frame", () => {
+    const dir = tmp();
+    writeFileSync(join(dir, ".stack.toml"), '[stack]\nversion = "1"\nthis is [not toml\n');
+    for (const args of [["list"], ["info", "x"]]) {
+      const r = stack(args, dir);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(".stack.toml is not valid TOML at line 3:");
+      expect(r.out).toContain("Fix the syntax at that line (it is plain TOML), then retry.");
+      expect(r.out).not.toContain("Invalid TOML document");
+      expect(r.out).not.toContain("    ^");
+    }
+  });
+
+  test("login: a mistyped provider suggests the real one", () => {
+    const r = stack(["login", "anthropc"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(
+      'No provider registered for "anthropc". Did you mean anthropic? Run `stack providers` to list them.',
+    );
+  });
+
+  test("info: a mistyped service suggests the configured one", () => {
+    const dir = project('\n[services.supabase]\nprovider = "supabase"\n');
+    const r = stack(["info", "supabse"], dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Did you mean supabase?");
+  });
 });
 
 describe("--debug", () => {

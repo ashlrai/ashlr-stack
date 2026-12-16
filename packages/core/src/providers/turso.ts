@@ -68,7 +68,7 @@ const turso: Provider = {
     }
     const dbName = `stack-${Date.now().toString(36)}`;
     const group = (opts.hints?.group as string | undefined) ?? "default";
-    const res = await fetch(`${API}/organizations/${orgSlug}/databases`, {
+    const res = await fetchWithRetry(`${API}/organizations/${orgSlug}/databases`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${auth.token}`,

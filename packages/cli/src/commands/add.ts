@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
   addService,
+  closestName,
   detectPackageManager,
   findProviderRef,
   getProvider,
@@ -10,7 +11,6 @@ import {
 } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
-import { closestName } from "../lib/unknown-flags.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
 export const addCommand = defineCommand({

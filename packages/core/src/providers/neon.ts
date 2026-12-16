@@ -66,7 +66,7 @@ const neon: Provider = {
     }
     const name = `stack-${Date.now().toString(36)}`;
     const region = (opts.hints?.region as string | undefined) ?? "aws-us-east-2";
-    const res = await fetch(`${API}/projects`, {
+    const res = await fetchWithRetry(`${API}/projects`, {
       method: "POST",
       headers: authHeaders(auth.token),
       body: JSON.stringify({ project: { name, region_id: region } }),

@@ -54,6 +54,12 @@ describe("notInStackMessage", () => {
     expect(notInStackMessage("OpenAI", ["openai"])).toContain("Did you mean openai?");
   });
 
+  it("suggests the configured service a typo meant", () => {
+    expect(notInStackMessage("supabse", ["openai", "supabase"])).toBe(
+      "supabse is not in this stack. Did you mean supabase? Configured services: openai, supabase.",
+    );
+  });
+
   it("points at stack add when nothing is configured", () => {
     expect(notInStackMessage("openai", [])).toContain("no services yet");
     expect(notInStackMessage("openai", [])).toContain("stack add <provider>");

@@ -197,6 +197,8 @@ describe("ai/recipe readRecipe malformed input", () => {
       const err = await readRecipe("broken", dir).catch((e) => e);
       expect(err).toBeInstanceOf(StackError);
       expect(err.code).toBe("INVALID_RECIPE");
+      expect(err.message).toMatch(/is not valid TOML at line \d+\./);
+      expect(err.message).toContain("Fix the TOML syntax in that file");
     } finally {
       cleanup();
     }

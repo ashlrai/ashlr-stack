@@ -66,6 +66,6 @@ export function listProviderNames(): string[] {
 
 export async function getProvider(name: string): Promise<Provider> {
   const loader = registry[name];
-  if (!loader) throw new ProviderNotFoundError(name);
+  if (!loader) throw new ProviderNotFoundError(name, Object.keys(registry));
   return loader();
 }

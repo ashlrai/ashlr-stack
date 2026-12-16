@@ -70,7 +70,7 @@ const vercel: Provider = {
       return { id: found.project.id, displayName: found.project.name };
     }
     const name = `stack-${Date.now().toString(36)}`;
-    const res = await fetch(`${API}/v11/projects`, {
+    const res = await fetchWithRetry(`${API}/v11/projects`, {
       method: "POST",
       headers: authHeaders(auth.token),
       body: JSON.stringify({ name, framework: null }),
