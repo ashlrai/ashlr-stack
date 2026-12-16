@@ -1,5 +1,4 @@
 import { lstat } from "node:fs/promises";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   type CapabilityDeclaration,
@@ -21,6 +20,7 @@ import {
 import { defineCommand } from "citty";
 import {
   type FleetRow,
+  fleetRunsPath,
   isFleetRow,
   readFleetJson,
   readFleetJsonl,
@@ -353,7 +353,7 @@ export const fleetMatchCommand = defineCommand({
       throw new Error("Invalid tier; expected a lowercase tier name.");
     if (args.job !== undefined && !isResourceId(args.job)) throw new Error("Invalid job id.");
 
-    const report = await collectFleetMatch(args.queue ?? join(homedir(), ".ashlr-runs", "queue"), {
+    const report = await collectFleetMatch(args.queue ?? fleetRunsPath("queue"), {
       role: args.role,
       capabilities,
       tier: args.tier,

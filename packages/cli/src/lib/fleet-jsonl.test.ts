@@ -2,9 +2,10 @@ import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  fleetRunsPath,
   isFleetRow,
   openFleetFile,
   parseFleetJsonl,
@@ -351,3 +352,11 @@ test("initial-size option rejects a real truncation while the default remains un
       });
     },
   ));
+
+test("fleetRunsPath joins segments under ~/.ashlr-runs", () => {
+  expect(fleetRunsPath()).toBe(join(homedir(), ".ashlr-runs"));
+  expect(fleetRunsPath("queue")).toBe(join(homedir(), ".ashlr-runs", "queue"));
+  expect(fleetRunsPath("metrics", "jobs.jsonl")).toBe(
+    join(homedir(), ".ashlr-runs", "metrics", "jobs.jsonl"),
+  );
+});

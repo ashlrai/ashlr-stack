@@ -1,5 +1,11 @@
 import { constants } from "node:fs";
 import { type FileHandle, lstat, open } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+/** Path under the fleet runs root `~/.ashlr-runs` (resolved per call, so a test HOME applies). */
+export const fleetRunsPath = (...segments: string[]): string =>
+  join(homedir(), ".ashlr-runs", ...segments);
 
 /** One journal row; prompts, tokens and error bodies never qualify as one. */
 export type FleetRow = Record<string, unknown>;

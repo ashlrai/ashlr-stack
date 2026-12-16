@@ -1,5 +1,3 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
 import {
   type SheetReconcileReport,
   type SheetReconcileVerdict,
@@ -8,7 +6,7 @@ import {
   reconcileSheetExecution,
 } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import { type FleetSourceStatus, readFleetJsonl } from "../lib/fleet-jsonl.ts";
+import { type FleetSourceStatus, fleetRunsPath, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 
 /**
  * `fleet-sheet-status` — operator surface for per-sheet sync staleness.
@@ -20,8 +18,7 @@ import { type FleetSourceStatus, readFleetJsonl } from "../lib/fleet-jsonl.ts";
  * one run: did a LATER execution write that sheet, or is it still stale?
  */
 
-export const defaultRunsPath = (): string =>
-  join(homedir(), ".ashlr-runs", "stacksync", "job-runs.jsonl");
+export const defaultRunsPath = (): string => fleetRunsPath("stacksync", "job-runs.jsonl");
 
 export interface SheetStatusReportWithSource extends SheetStatusReport {
   /** Underlying table read result; anything but "ok" means the surface is degraded. */

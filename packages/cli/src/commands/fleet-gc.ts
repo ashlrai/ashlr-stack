@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { defineCommand } from "citty";
 import { collectFleetGc } from "../lib/fleet-gc.ts";
+import { fleetRunsPath } from "../lib/fleet-jsonl.ts";
 
 /**
  * fleet-gc — read-only dry-run report for stale fleet worktrees.
@@ -67,7 +68,7 @@ export const fleetGcCommand = defineCommand({
     };
     const report = await collectFleetGc({
       root: args.root ?? join(homedir(), "Projects", "ashlrai", "wt"),
-      runs: args.runs ?? join(homedir(), ".ashlr-runs"),
+      runs: args.runs ?? fleetRunsPath(),
       queue: args.queue,
       reapIdleHours: num(args.reapIdleHours, 2),
       emptyIdleHours: num(args.emptyIdleHours, 6),

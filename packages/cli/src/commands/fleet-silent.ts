@@ -1,9 +1,8 @@
 import { readdir } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import { type FleetRow, isFleetRow, readFleetJsonl } from "../lib/fleet-jsonl.ts";
+import { type FleetRow, fleetRunsPath, isFleetRow, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 
 const name = (v: unknown): v is string =>
   typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(v);
@@ -155,8 +154,6 @@ export const fleetSilentCommand = defineCommand({
     json: { type: "boolean", description: "Emit schemaVersion 1 JSON (also the default)." },
   },
   async run({ args }) {
-    console.log(
-      JSON.stringify(await collectFleetSilent(args.runs ?? join(homedir(), ".ashlr-runs"))),
-    );
+    console.log(JSON.stringify(await collectFleetSilent(args.runs ?? fleetRunsPath())));
   },
 });

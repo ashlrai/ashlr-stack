@@ -1,7 +1,12 @@
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { defineCommand } from "citty";
-import { type FleetRow, isFleetRow, readFleetJson, readFleetJsonl } from "../lib/fleet-jsonl.ts";
+import {
+  type FleetRow,
+  fleetRunsPath,
+  isFleetRow,
+  readFleetJson,
+  readFleetJsonl,
+} from "../lib/fleet-jsonl.ts";
 
 const identifier = (value: unknown): value is string =>
   typeof value === "string" && /^[\w./-]{1,200}$/.test(value);
@@ -82,9 +87,7 @@ export const fleetGraphCommand = defineCommand({
   },
   async run({ args }) {
     console.log(
-      JSON.stringify(
-        await collectFleetGraph(args.queue ?? join(homedir(), ".ashlr-runs", "queue"), args.router),
-      ),
+      JSON.stringify(await collectFleetGraph(args.queue ?? fleetRunsPath("queue"), args.router)),
     );
   },
 });

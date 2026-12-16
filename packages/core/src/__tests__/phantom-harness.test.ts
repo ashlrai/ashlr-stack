@@ -167,7 +167,9 @@ describe("phantom wrapper against the fake harness", () => {
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
       code: "PHANTOM_EXEC_FAILED",
       // StackError appends a remediation hint; match the stable prefix.
-      message: expect.stringContaining("Phantom add did not complete; secret storage is unconfirmed."),
+      message: expect.stringContaining(
+        "Phantom add did not complete; secret storage is unconfirmed.",
+      ),
     });
     __armPhantomKill();
     writeFileSync(bin, original);
