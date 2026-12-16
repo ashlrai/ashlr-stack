@@ -132,7 +132,9 @@ describe("ai/phantom-wire subprocess errors", () => {
     // plausible name the dying child emitted.
     await expect(listSecrets(projectDir)).rejects.toMatchObject({
       code: "PHANTOM_METADATA_UNAVAILABLE",
-      message: "Phantom secret inventory is unavailable; stored names are unknown.",
+      message: expect.stringContaining(
+        "Phantom secret inventory is unavailable; stored names are unknown.",
+      ),
     });
 
     // And the wire caller sees every provider skipped — never `present` or

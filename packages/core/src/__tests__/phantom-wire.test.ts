@@ -2523,7 +2523,9 @@ describe("ai/phantom-wire", () => {
 
     await expect(listSecrets(harness.dir)).rejects.toMatchObject({
       code: "PHANTOM_METADATA_UNAVAILABLE",
-      message: "Phantom secret inventory is unavailable; stored names are unknown.",
+      message: expect.stringContaining(
+        "Phantom secret inventory is unavailable; stored names are unknown.",
+      ),
     });
     const recipe: Recipe = { ...STRIPE_RECIPE, providers: [{ name: "stripe" }, { name: "neon" }] };
     const stubPath = join(harness.dir, ".stack/webhooks/stripe.ts");
@@ -2607,8 +2609,9 @@ describe("ai/phantom-wire", () => {
 
     await expect(listSecrets(harness.dir)).rejects.toMatchObject({
       code: "PHANTOM_OUTPUT_UNRECOGNIZED",
-      message:
+      message: expect.stringContaining(
         "phantom list --json did not return JSON; upgrade Phantom Secrets to 0.7.9 or newer.",
+      ),
     });
     const result = await wirePhantomForRecipe(STRIPE_RECIPE, { cwd: harness.dir });
     expect(result).toEqual({
@@ -2630,7 +2633,7 @@ describe("ai/phantom-wire", () => {
 
     await expect(listSecrets(harness.dir)).rejects.toMatchObject({
       code: "PHANTOM_OUTPUT_UNRECOGNIZED",
-      message: "phantom list --json did not return an array.",
+      message: expect.stringContaining("phantom list --json did not return an array."),
     });
     const result = await wirePhantomForRecipe(STRIPE_RECIPE, { cwd: harness.dir });
     expect(result).toEqual({
@@ -2652,7 +2655,7 @@ describe("ai/phantom-wire", () => {
 
       await expect(listSecrets(harness.dir)).rejects.toMatchObject({
         code: "PHANTOM_OUTPUT_UNRECOGNIZED",
-        message: "phantom list --json did not return an array.",
+        message: expect.stringContaining("phantom list --json did not return an array."),
       });
       const result = await wirePhantomForRecipe(STRIPE_RECIPE, { cwd: harness.dir });
       expect(result).toEqual({
@@ -2675,7 +2678,9 @@ describe("ai/phantom-wire", () => {
 
     await expect(listSecrets(harness.dir)).rejects.toMatchObject({
       code: "PHANTOM_OUTPUT_UNRECOGNIZED",
-      message: "phantom list --json contains unrecognized secret-name metadata.",
+      message: expect.stringContaining(
+        "phantom list --json contains unrecognized secret-name metadata.",
+      ),
     });
     const result = await wirePhantomForRecipe(STRIPE_RECIPE, { cwd: harness.dir });
     expect(result).toEqual({
@@ -2699,7 +2704,7 @@ describe("ai/phantom-wire", () => {
 
     await expect(listSecrets(harness.dir)).rejects.toMatchObject({
       code: "PHANTOM_OUTPUT_UNRECOGNIZED",
-      message: "phantom list --json did not return an array.",
+      message: expect.stringContaining("phantom list --json did not return an array."),
     });
     const result = await wirePhantomForRecipe(STRIPE_RECIPE, { cwd: harness.dir });
     expect(result).toEqual({

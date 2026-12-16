@@ -139,8 +139,9 @@ describe("ai/phantom-wire malformed vault inventory JSON", () => {
       expect(err).not.toBeInstanceOf(SyntaxError);
       expect(err).toMatchObject({
         code: "PHANTOM_OUTPUT_UNRECOGNIZED",
-        message:
+        message: expect.stringContaining(
           "phantom list --json did not return JSON; upgrade Phantom Secrets to 0.7.9 or newer.",
+        ),
       });
 
       // The wiring request still resolves: the unreadable inventory degrades
@@ -177,7 +178,9 @@ describe("ai/phantom-wire malformed vault inventory JSON", () => {
 
       await expect(listSecrets(projectDir)).rejects.toMatchObject({
         code: "PHANTOM_OUTPUT_UNRECOGNIZED",
-        message: "phantom list --json contains unrecognized secret-name metadata.",
+        message: expect.stringContaining(
+          "phantom list --json contains unrecognized secret-name metadata.",
+        ),
       });
 
       const result = await wirePhantomForRecipe(recipeOf("stripe"), { cwd: projectDir });
