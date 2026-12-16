@@ -34,6 +34,7 @@
     "./config": "./src/config.ts",
     "./detect-source": "./src/detect-source.ts",
     "./catalog": "./src/catalog.ts",
+    "./errors": "./src/errors.ts",
     "./telemetry": "./src/telemetry.ts",
     "./mcp-writer": "./src/mcp-writer.ts",
     "./reports": "./src/reports.ts"

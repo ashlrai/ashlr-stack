@@ -1,4 +1,7 @@
 #!/usr/bin/env bun
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "./exit-codes.ts";
 import { buildHandshake } from "./lib/handshake.ts";
@@ -155,9 +158,14 @@ runCli(main, normalizeKebabFlags(process.argv.slice(2))).finally(() => {
   // command is done must not keep the process (and the shell prompt) waiting.
   // unref: a check that already finished must not hold the exit for the grace.
   setTimeout(() => updateCheck.abort(), UPDATE_GRACE_MS).unref();
-  // Telemetry is opt-in and best-effort; keep its module (readline, crypto,
-  // config I/O) out of the startup path — it is only needed here at teardown.
-  if (process.env.STACK_TELEMETRY !== "0") {
+  // Telemetry is opt-in and best-effort; keep its module (crypto, config I/O)
+  // out of the startup path — it is only needed here at teardown. Without a
+  // config file the user cannot have opted in, so emit() is a guaranteed
+  // no-op and the import is skipped entirely.
+  if (
+    process.env.STACK_TELEMETRY !== "0" &&
+    existsSync(join(homedir(), ".ashlr", "stack", "config.json"))
+  ) {
     void import("@ashlr/stack-core/telemetry")
       .then((m) =>
         m.emit({

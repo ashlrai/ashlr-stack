@@ -1,4 +1,4 @@
-import { errorMessage } from "@ashlr/stack-core";
+import { errorMessage } from "@ashlr/stack-core/errors";
 import { EXIT_CODES } from "../exit-codes.ts";
 
 /**

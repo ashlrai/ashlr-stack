@@ -10,7 +10,6 @@ import { type RetrievalHit, retrieve } from "./ai/catalog-index.ts";
 import { type RecommendOutput, formatRecommendOutput } from "./ai/recommend-output.ts";
 import { PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
 import { getProvider, listProviderNames } from "./providers/index.ts";
-import { listTemplates, loadTemplate } from "./templates.ts";
 
 // ── providers ────────────────────────────────────────────────────────────────
 
@@ -97,6 +96,9 @@ export interface TemplatesReport {
 }
 
 export async function buildTemplatesReport(): Promise<TemplatesReport> {
+  // The templates chain (smol-toml + templates.generated) is only needed here;
+  // loading it lazily keeps it off the providers/recommend paths.
+  const { listTemplates, loadTemplate } = await import("./templates.ts");
   const templates: TemplatesReport["templates"] = [];
   for (const name of listTemplates()) {
     const template = await loadTemplate(name);

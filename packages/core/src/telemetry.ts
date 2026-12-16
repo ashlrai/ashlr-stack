@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import * as readline from "node:readline";
 import { fsError } from "./errors.ts";
 import { readJsonFile, writeJsonFile } from "./json-file.ts";
 
@@ -151,7 +150,10 @@ export async function promptFirstRun(): Promise<boolean> {
     return false;
   }
 
-  const rl = readline.createInterface({
+  // node:readline pulls in a sizable builtin subtree; it is only needed for
+  // the interactive prompt, not for emit()/isEnabled() on every command exit.
+  const { createInterface } = await import("node:readline");
+  const rl = createInterface({
     input: process.stdin,
     output: process.stdout,
   });

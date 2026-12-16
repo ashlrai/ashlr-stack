@@ -1,12 +1,5 @@
-import {
-  NoInferenceBackendError,
-  PROVIDER_CATEGORIES,
-  type Recipe,
-  type RetrievalHit,
-  getInferenceBackend,
-  recipeFromRetrieval,
-  writeRecipe,
-} from "@ashlr/stack-core";
+import type { Recipe, RetrievalHit } from "@ashlr/stack-core";
+import { PROVIDER_CATEGORIES } from "@ashlr/stack-core/catalog";
 import {
   type RecommendOutput,
   type RecommendOutputHit,
@@ -52,6 +45,9 @@ async function trySynth(
   backend: string;
   mode: "synth" | "mcp-delegated";
 } | null> {
+  // `--synth`-only graph: keep the inference backend (and its circuit
+  // breaker / cost tracker modules) out of the default retrieval path.
+  const { NoInferenceBackendError, getInferenceBackend } = await import("@ashlr/stack-core");
   try {
     const backend = await getInferenceBackend({ preferLocal: true });
     const result = await backend.infer({
@@ -168,6 +164,7 @@ export const recommendCommand = defineCommand({
 
     let recipeInfo: RecommendOutput["recipe"];
     if (args.save && hits.length > 0) {
+      const { recipeFromRetrieval, writeRecipe } = await import("@ashlr/stack-core");
       const recipe: Recipe = recipeFromRetrieval(query, hits, output.guidance);
       if (synthOutcome) {
         recipe.providers = recipe.providers.map((p) => ({
