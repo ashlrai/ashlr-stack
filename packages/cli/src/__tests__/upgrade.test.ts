@@ -120,12 +120,11 @@ describe("stack upgrade --json", () => {
   }
 
   test("prints one JSON report from the registry answer", async () => {
-    const { runUpgradeJson } = await import("../commands/upgrade.ts");
     const origFetch = globalThis.fetch;
     globalThis.fetch = (async () =>
       new Response(JSON.stringify({ version: "9.9.9" }))) as unknown as typeof fetch;
     try {
-      const report = JSON.parse(await capture(() => runUpgradeJson("0.2.0")));
+      const report = JSON.parse(await capture(() => runUpgrade({ json: true }, "0.2.0")));
       expect(report.status).toBe("update_available");
       expect(report.latest).toBe("9.9.9");
     } finally {
@@ -152,13 +151,12 @@ describe("stack upgrade --json", () => {
   });
 
   test("a non-JSON registry body is an actionable error, not a parse trace", async () => {
-    const { runUpgradeJson } = await import("../commands/upgrade.ts");
     const origFetch = globalThis.fetch;
     const origExit = process.exitCode;
     globalThis.fetch = (async () =>
       new Response("<html>captive portal</html>")) as unknown as typeof fetch;
     try {
-      const body = JSON.parse(await capture(() => runUpgradeJson("0.2.0")));
+      const body = JSON.parse(await capture(() => runUpgrade({ json: true }, "0.2.0")));
       expect(body.error).toStartWith("npm registry response missing a valid stable version field.");
       expect(body.error).toContain("run `stack upgrade` again");
       expect(process.exitCode).toBe(1);
@@ -169,12 +167,11 @@ describe("stack upgrade --json", () => {
   });
 
   test("a registry failure is a JSON error with exit 1", async () => {
-    const { runUpgradeJson } = await import("../commands/upgrade.ts");
     const origFetch = globalThis.fetch;
     const origExit = process.exitCode;
     globalThis.fetch = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
     try {
-      const body = JSON.parse(await capture(() => runUpgradeJson("0.2.0")));
+      const body = JSON.parse(await capture(() => runUpgrade({ json: true }, "0.2.0")));
       expect(body.current).toBe("0.2.0");
       expect(body.error).toStartWith("npm registry returned 503.");
       expect(body.error).toContain("`npm view @ashlr/stack version`");
