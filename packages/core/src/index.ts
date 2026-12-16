@@ -35,6 +35,22 @@ export {
   type RetrieveOptions,
 } from "./ai/catalog-index.ts";
 export {
+  PROVIDER_CATEGORY_NAMES,
+  buildProvidersReport,
+  buildRecommendReport,
+  buildTemplatesReport,
+  recommendGuidance,
+  resolveProviderCategory,
+  toRecommendOutputHit,
+  unknownCategoryMessage,
+  type ProviderRow,
+  type ProvidersReport,
+  type RecommendOutput,
+  type RecommendOutputHit,
+  type RecommendReport,
+  type TemplatesReport,
+} from "./reports.ts";
+export {
   listRecipes,
   readRecipe,
   recipeFromRetrieval,

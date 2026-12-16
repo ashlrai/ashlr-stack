@@ -19,6 +19,7 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { planToolCall } from "./cwd.ts";
+import { runCatalogTool } from "./local-tools.ts";
 import { compactJsonOutput } from "./output.ts";
 import { planStackLaunch, readServerVersion, resolveStackCommand } from "./stack-bin.ts";
 import { TOOLS } from "./tools.ts";
@@ -106,7 +107,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     return { content: [{ type: "text", text: plan.error }], isError: true };
   }
   const { args, cwd } = plan;
-  const { stdout, stderr, code } = await runStack(args, cwd);
+  // JSON catalog reads run in-process — see local-tools.ts. Everything else
+  // spawns `stack`, including non-JSON forms and any call with side effects.
+  const { stdout, stderr, code } =
+    (await runCatalogTool(tool.name, input)) ?? (await runStack(args, cwd));
   const body =
     compactJsonOutput(stdout, args) + (stderr.trim() ? `\n\n[stderr]\n${stderr.trim()}` : "");
   return {

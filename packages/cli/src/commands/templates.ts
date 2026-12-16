@@ -8,38 +8,9 @@ import {
   readConfig,
   writeConfig,
 } from "@ashlr/stack-core";
+import { buildTemplatesReport } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
-
-/**
- * Stable machine shape for `stack templates list --json`. Fields may be added
- * but existing ones must not change meaning. Secret *names* only.
- */
-interface TemplatesReport {
-  schema: "ashlr.stack.templates/v1";
-  total: number;
-  templates: Array<{
-    name: string;
-    services: Array<{ name: string; provider: string; secrets: string[]; mcp: string | null }>;
-  }>;
-}
-
-async function buildTemplatesReport(): Promise<TemplatesReport> {
-  const templates: TemplatesReport["templates"] = [];
-  for (const name of listTemplates()) {
-    const template = await loadTemplate(name);
-    templates.push({
-      name,
-      services: Object.entries(template?.services ?? {}).map(([service, spec]) => ({
-        name: service,
-        provider: spec.provider ?? service,
-        secrets: [...(spec.secrets ?? [])],
-        mcp: spec.mcp ?? null,
-      })),
-    });
-  }
-  return { schema: "ashlr.stack.templates/v1", total: templates.length, templates };
-}
 
 const templatesListCommand = defineCommand({
   meta: { name: "list", description: "List available templates." },

@@ -35,7 +35,8 @@
     "./detect-source": "./src/detect-source.ts",
     "./catalog": "./src/catalog.ts",
     "./telemetry": "./src/telemetry.ts",
-    "./mcp-writer": "./src/mcp-writer.ts"
+    "./mcp-writer": "./src/mcp-writer.ts",
+    "./reports": "./src/reports.ts"
   },
   "files": [
     "src/**/*",
