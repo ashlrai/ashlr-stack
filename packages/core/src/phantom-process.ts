@@ -21,7 +21,8 @@ export function nativeCwd(path: string): string {
   }
 }
 
-function fileStartsWithShebang(file: string): boolean {
+/** True when the first two bytes are `#!`; false on any read failure. */
+export function fileStartsWithShebang(file: string): boolean {
   let fd: number | undefined;
   try {
     fd = openSync(file, "r");

@@ -1,7 +1,5 @@
 import { spawn } from "node:child_process";
-import { statSync } from "node:fs";
-import { delimiter, resolve } from "node:path";
-import { windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
+import { resolvePathCommand, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
 import { type Contract, checkHandshake } from "./handshake-conformance.ts";
 import contractJson from "./handshake-contract.v1.json";
 import { INSTALL_STEP, type NextStep } from "./next-step.ts";
@@ -82,32 +80,6 @@ export function probeEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEn
   return out;
 }
 
-function commandCandidates(command: string): string[] {
-  if (process.platform !== "win32") return [command];
-  const exts = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
-    .split(";")
-    .map((ext) => ext.trim())
-    .filter((ext) => ext.length > 0)
-    .map((ext) => (ext.startsWith(".") ? ext : `.${ext}`));
-  return [command, ...exts.map((ext) => `${command}${ext}`)];
-}
-
-/** First PATH hit. A missing name is absent, not a shell exit code. */
-function findCommand(command: string): string | undefined {
-  for (const dir of (process.env.PATH ?? process.env.Path ?? "").split(delimiter)) {
-    if (!dir) continue;
-    for (const name of commandCandidates(command)) {
-      const candidate = resolve(dir, name);
-      try {
-        if (statSync(candidate).isFile()) return candidate;
-      } catch {
-        // Keep looking.
-      }
-    }
-  }
-  return undefined;
-}
-
 export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
   new Promise((resolvePromise) => {
     let stdout = "";
@@ -118,7 +90,7 @@ export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
         resolvePromise(r);
       }
     };
-    const file = findCommand(command);
+    const file = resolvePathCommand(command);
     if (!file) {
       done({ kind: "missing" });
       return;
