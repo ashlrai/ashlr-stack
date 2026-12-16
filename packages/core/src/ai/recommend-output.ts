@@ -1,5 +1,5 @@
 import { PROVIDER_CATEGORIES, type ProviderRef } from "../catalog.ts";
-import { type RetrievalHit, retrieveByCategory } from "./catalog-index.ts";
+import { type RetrievalHit, retrieveByCategory, topHitsByCategory } from "./catalog-index.ts";
 
 export interface RecommendOutputHit {
   name: string;
@@ -51,16 +51,7 @@ export function recommendGuidance(
   }
   const covered = new Set(hits.map((h) => h.provider.category));
   const missing = categories.filter((c) => !covered.has(c as ProviderRef["category"]));
-  const topByCat = Object.entries(
-    hits.reduce<Record<string, RetrievalHit>>((acc, h) => {
-      if (!acc[h.provider.category] || acc[h.provider.category].score < h.score) {
-        acc[h.provider.category] = h;
-      }
-      return acc;
-    }, {}),
-  )
-    .sort((a, b) => b[1].score - a[1].score)
-    .map(([cat, h]) => `${cat}→${h.provider.name}`);
+  const topByCat = topHitsByCategory(hits).map(([cat, h]) => `${cat}→${h.provider.name}`);
   const parts = [`Top pick per category: ${topByCat.join(", ")}.`];
   if (missing.length > 0) {
     parts.push(
@@ -72,6 +63,25 @@ export function recommendGuidance(
   return parts.join(" ");
 }
 
+/**
+ * `{ category → [{ name, score }] }` digest of a grouped retrieval. Shared by
+ * the JSON report and the site's client-side fallback, which must emit the
+ * same shape.
+ */
+export function summarizeByCategory(
+  grouped: Record<string, RetrievalHit[]>,
+): Record<string, Array<{ name: string; score: number }>> {
+  return Object.fromEntries(
+    Object.entries(grouped).map(([cat, catHits]) => [
+      cat,
+      catHits.map((h) => ({
+        name: h.provider.name,
+        score: Number(h.score.toFixed(3)),
+      })),
+    ]),
+  );
+}
+
 export function formatRecommendOutput(
   query: string,
   hits: RetrievalHit[],
@@ -80,15 +90,7 @@ export function formatRecommendOutput(
   return {
     query,
     hits: hits.map((h) => toRecommendOutputHit(h)),
-    byCategory: Object.fromEntries(
-      Object.entries(retrieveByCategory(query, { k: 20 })).map(([cat, catHits]) => [
-        cat,
-        catHits.map((h) => ({
-          name: h.provider.name,
-          score: Number(h.score.toFixed(3)),
-        })),
-      ]),
-    ),
+    byCategory: summarizeByCategory(retrieveByCategory(query, { k: 20 })),
     guidance: recommendGuidance(hits, [...PROVIDER_CATEGORIES], formatApplyExample),
   };
 }

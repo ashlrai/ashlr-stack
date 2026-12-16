@@ -307,6 +307,22 @@ export function retrieveByCategory(
   return grouped;
 }
 
+/**
+ * The highest-scoring hit per provider category, as `[category, hit]` pairs
+ * sorted by score descending. Shared by the CLI guidance builder and the
+ * site's recommend fallback.
+ */
+export function topHitsByCategory(hits: RetrievalHit[]): Array<[string, RetrievalHit]> {
+  return Object.entries(
+    hits.reduce<Record<string, RetrievalHit>>((acc, h) => {
+      if (!acc[h.provider.category] || acc[h.provider.category].score < h.score) {
+        acc[h.provider.category] = h;
+      }
+      return acc;
+    }, {}),
+  ).sort((a, b) => b[1].score - a[1].score);
+}
+
 /** Reset the in-memory index. Used by tests. */
 export function __resetIndex(): void {
   INDEX_CACHE = null;

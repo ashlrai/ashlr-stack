@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { constants, accessSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import { isEnoent } from "@ashlr/stack-core/errors";
+import { pickEnv } from "../../../core/src/phantom-process.ts";
 import { ECOSYSTEM_TOOLS, type EcosystemEntry, checkEcosystem } from "./ecosystem.ts";
 
 /**
@@ -128,12 +129,9 @@ export function childEnv(
   extra: string[] = [],
   source: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const key of [...BASE_ENV_KEYS, ...extra]) {
-    const value = source[key];
-    if (typeof value === "string" && value !== "")
-      env[key] = key === "PATH" || key === "Path" ? absolutePath(value) : value;
-  }
+  const env = pickEnv(source, [...BASE_ENV_KEYS, ...extra], { omitEmpty: true });
+  if (env.PATH !== undefined) env.PATH = absolutePath(env.PATH);
+  if (env.Path !== undefined) env.Path = absolutePath(env.Path);
   env.NO_COLOR = "1";
   return env;
 }

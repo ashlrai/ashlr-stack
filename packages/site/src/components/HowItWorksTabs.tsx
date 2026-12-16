@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import TerminalLineRow, { type TerminalLine } from "~/components/TerminalLineRow";
 import { linkifyPhantom } from "~/lib/phantom-link";
 import { usePrefersReducedMotion } from "~/lib/use-prefers-reduced-motion";
 
@@ -10,12 +11,6 @@ import { usePrefersReducedMotion } from "~/lib/use-prefers-reduced-motion";
  * to inspect. Auto-advances every ~6s until the user
  * clicks a tab manually, then stops.
  */
-
-interface TerminalLine {
-  kind: "prompt" | "out" | "work" | "ok" | "dim";
-  text: string;
-  detail?: string;
-}
 
 interface Tab {
   id: string;
@@ -205,39 +200,7 @@ export default function HowItWorksTabs() {
 
         <div className="mono text-[12.5px] leading-[1.75] p-4 sm:p-5 min-h-[280px]">
           {current.lines.map((l) => (
-            <div key={`${l.kind}-${l.text}`} className="flex items-start gap-2">
-              {l.kind === "prompt" && (
-                <span className="text-[color:var(--color-blade-400)] select-none">›</span>
-              )}
-              {l.kind === "work" && (
-                <span className="text-[color:var(--color-signal-ok,#6fe8a7)] select-none">✓</span>
-              )}
-              {(l.kind === "out" || l.kind === "dim" || l.kind === "ok") && (
-                <span className="select-none" style={{ opacity: 0 }}>
-                  ·
-                </span>
-              )}
-              <div className="flex-1 min-w-0 break-words">
-                <span
-                  className={
-                    l.kind === "prompt"
-                      ? "text-[color:var(--color-ink-50)]"
-                      : l.kind === "ok"
-                        ? "text-[color:var(--color-signal-ok,#6fe8a7)]"
-                        : l.kind === "dim"
-                          ? "text-[color:var(--color-ink-400)]"
-                          : "text-[color:var(--color-ink-100)]"
-                  }
-                >
-                  {l.text}
-                </span>
-                {l.detail && (
-                  <span className="ml-2 text-[color:var(--color-ink-500)] text-[11px]">
-                    {l.detail}
-                  </span>
-                )}
-              </div>
-            </div>
+            <TerminalLineRow key={`${l.kind}-${l.text}`} line={l} />
           ))}
         </div>
 

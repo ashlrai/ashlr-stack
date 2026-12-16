@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { pickEnv } from "../../../core/src/phantom-process.ts";
 
 /**
  * `stack exec --as <alias>`: read which Locus binding is pinned, so Stack can
@@ -46,12 +47,7 @@ const PROBE_ENV_KEYS = [
 ];
 
 export function probeEnv(source: NodeJS.ProcessEnv): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const key of PROBE_ENV_KEYS) {
-    const value = source[key];
-    if (typeof value === "string" && value !== "") env[key] = value;
-  }
-  return env;
+  return pickEnv(source, PROBE_ENV_KEYS, { omitEmpty: true });
 }
 
 type PinnedAlias =

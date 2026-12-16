@@ -1,6 +1,10 @@
 import { spawn } from "node:child_process";
 import { isEnoent } from "../../../core/src/errors.ts";
-import { resolvePathCommand, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
+import {
+  pickEnv,
+  resolvePathCommand,
+  windowsScriptLaunch,
+} from "../../../core/src/phantom-process.ts";
 import { type Contract, checkHandshake } from "./handshake-conformance.ts";
 import contractJson from "./handshake-contract.v1.json";
 import { INSTALL_STEP, type NextStep } from "./next-step.ts";
@@ -75,8 +79,7 @@ export function probeEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEn
     "PATHEXT",
     "ComSpec",
   ];
-  const out: NodeJS.ProcessEnv = {};
-  for (const key of keep) if (env[key] !== undefined) out[key] = env[key];
+  const out = pickEnv(env, keep);
   out.NO_COLOR = "1";
   return out;
 }
