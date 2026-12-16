@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-import { emit as emitTelemetry } from "@ashlr/stack-core/telemetry";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "./exit-codes.ts";
 import { buildHandshake } from "./lib/handshake.ts";
@@ -35,8 +34,14 @@ const main = defineCommand({
       description: "Print the Ashlr companion handshake (JSON) and exit.",
     },
   },
-  run({ args }) {
+  run({ args, rawArgs }) {
     if (args.version) {
+      // citty ≥0.2 leaves the declared `version` arg to us; keep the bare
+      // version string for exactly `stack --version` — scripts parse it.
+      if (rawArgs.length === 1 && rawArgs[0] === "--version") {
+        console.log(VERSION);
+        return;
+      }
       const platform = `${process.platform}-${process.arch}`;
       const node = process.versions.node ? `v${process.versions.node}` : undefined;
       const bun =
@@ -57,7 +62,7 @@ const main = defineCommand({
       }
       return;
     }
-    // citty 0.1.6 calls the root `run` even when a subcommand matched. Detect
+    // citty calls the root `run` even when a subcommand matched. Detect
     // that case by checking process.argv — if the first non-bun arg is a known
     // subcommand, the subcommand already handled the request and we should
     // stay silent (otherwise every `stack <sub>` trails a banner and breaks
@@ -150,10 +155,16 @@ runCli(main, normalizeKebabFlags(process.argv.slice(2))).finally(() => {
   // command is done must not keep the process (and the shell prompt) waiting.
   // unref: a check that already finished must not hold the exit for the grace.
   setTimeout(() => updateCheck.abort(), UPDATE_GRACE_MS).unref();
-  void emitTelemetry({
-    type: "command",
-    command: process.argv[2] ?? "unknown",
-    exitCode: typeof process.exitCode === "number" ? process.exitCode : EXIT_CODES.OK,
-    durationMs: Date.now() - _startMs,
-  });
+  // Telemetry is opt-in and best-effort; keep its module (readline, crypto,
+  // config I/O) out of the startup path — it is only needed here at teardown.
+  if (process.env.STACK_TELEMETRY !== "0") {
+    void import("@ashlr/stack-core/telemetry").then((m) =>
+      m.emit({
+        type: "command",
+        command: process.argv[2] ?? "unknown",
+        exitCode: typeof process.exitCode === "number" ? process.exitCode : EXIT_CODES.OK,
+        durationMs: Date.now() - _startMs,
+      }),
+    );
+  }
 });

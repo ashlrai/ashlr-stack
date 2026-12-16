@@ -1,4 +1,4 @@
-import { type ArgsDef, type CommandDef, runCommand, runMain } from "citty";
+import { type ArgsDef, type CommandDef, runCommand, runMain, showUsage } from "citty";
 import pc from "picocolors";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { errorMessage } from "./json-error.ts";
@@ -7,6 +7,7 @@ import {
   commandPath,
   describeUnknownFlag,
   findUnknownFlag,
+  resolveSubCommandChain,
   unknownHelpCommand,
 } from "./unknown-flags.ts";
 
@@ -21,6 +22,21 @@ const defaultIo: RunCliIo = {
   stderr: (line) => process.stderr.write(`${line}\n`),
   env: process.env,
 };
+
+/**
+ * One-line form for a command-line usage error (bad command, bad args).
+ *
+ * citty 0.1 delegated this to consola, which rendered env-dependently: a
+ * bracketed `[error] msg` under CI/test runners, a padded ` ERROR  msg`
+ * elsewhere — and its fancy reporter consumed the backticks citty put around
+ * names, so the two environments genuinely printed different text. Keeping
+ * both shapes here preserves the logged contract in each environment.
+ */
+export function formatUsageError(message: string, env: NodeJS.ProcessEnv): string {
+  const ciReporter =
+    Boolean(env.CI && env.CI !== "false") || Boolean(env.TEST) || env.NODE_ENV === "test";
+  return ciReporter ? `[error] ${message}` : ` ERROR  ${message.replaceAll("`", "")}`;
+}
 
 /**
  * Remove the global `--debug` flag. Arguments after a `--` separator, and
@@ -79,13 +95,34 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
     process.exitCode = EXIT_CODES.ERROR;
     return EXIT_CODES.ERROR;
   }
+  // Detect an unresolvable subcommand here: citty reports it after resolving
+  // every lazy subcommand (its meta.alias fallback), and its plain message
+  // drops the backticks + `[error]` prefix consola used to render. Emitting
+  // the error ourselves keeps the typo path fast and the output stable.
+  const chain = await resolveSubCommandChain(cmd, rawArgs);
+  if (chain.missing) {
+    const message = `Unknown command \`${chain.missing}\``;
+    if (rawArgs.includes("--json")) {
+      const path = await commandPath(cmd, rawArgs);
+      const full = `${message}. Run \`${path} --help\` for usage.`;
+      io.stdout?.(JSON.stringify({ error: full }));
+      io.stderr(`  ${pc.red("✗")} ${full}`);
+    } else {
+      await showUsage(chain.target, chain.parent);
+      io.stderr(formatUsageError(message, io.env));
+    }
+    process.exitCode = EXIT_CODES.ERROR;
+    return EXIT_CODES.ERROR;
+  }
   try {
     await runCommand(cmd, { rawArgs });
     return typeof process.exitCode === "number" ? process.exitCode : EXIT_CODES.OK;
   } catch (error) {
     // citty raises CLIError (not exported) while resolving the subcommand and
-    // parsing its arguments, before any command body runs. runMain re-parses,
-    // prints the matching usage and the error, and exits 1.
+    // parsing its arguments, before any command body runs. Re-print the
+    // resolved command's usage and the one-line error ourselves (citty's
+    // runMain renders them, but citty 0.2 no longer carries consola's
+    // `[error]` reporter format).
     if (error instanceof Error && error.name === "CLIError") {
       // With --json the caller parses stdout, so usage text there is noise
       // (`stack info --json` printed the info usage and no JSON at all).
@@ -97,7 +134,10 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
         process.exitCode = EXIT_CODES.ERROR;
         return EXIT_CODES.ERROR;
       }
-      await runMain(cmd, { rawArgs });
+      const resolved = await resolveSubCommandChain(cmd, rawArgs);
+      await showUsage(resolved.target, resolved.parent);
+      io.stderr(formatUsageError(error.message, io.env));
+      process.exitCode = EXIT_CODES.ERROR;
       return EXIT_CODES.ERROR;
     }
     const message = errorMessage(error);

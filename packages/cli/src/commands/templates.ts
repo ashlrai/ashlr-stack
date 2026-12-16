@@ -172,7 +172,7 @@ export const templatesCommand = defineCommand({
       },
     }),
   },
-  // citty 0.1.6 also calls this parent `run` after a matched subcommand, so
+  // citty also calls this parent `run` after a matched subcommand, so
   // only fall through to `list` when no subcommand was given.
   async run({ rawArgs }) {
     if (rawArgs.some((a) => !a.startsWith("-"))) return;

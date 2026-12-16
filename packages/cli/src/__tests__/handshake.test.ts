@@ -90,9 +90,8 @@ describe("ashlr handshake v1", () => {
       },
     });
     expect(r.status).toBe(0);
-    // citty/consola renders the usage line as "USAGE stack" locally but as
-    // "USAGE `stack" when CI is set (CI Gate and Coverage runners), so accept
-    // both and do not depend on the runner's env.
+    // Usage rendering once varied with the runner's env ("USAGE `stack" under
+    // CI); keep accepting both so the test does not depend on it.
     expect(r.stdout).toMatch(/USAGE `?stack/);
   });
 });

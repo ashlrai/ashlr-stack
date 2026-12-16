@@ -24,8 +24,8 @@ function stack(args: string[], extraEnv: Record<string, string> = {}, preload?: 
   const r = spawnSync("bun", [...(preload ? ["--preload", preload] : []), CLI_ENTRY, ...args], {
     cwd,
     encoding: "utf8",
-    // A minimal env: consola hides log output when it detects a test run,
-    // so the child must not inherit the test runner's environment.
+    // A minimal env keeps output deterministic: the child must not inherit
+    // the test runner's environment (CI/TEST shape its stderr format).
     env: {
       PATH: process.env.PATH ?? "",
       HOME: cwd,

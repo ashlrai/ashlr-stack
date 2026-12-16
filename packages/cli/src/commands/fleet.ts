@@ -109,7 +109,7 @@ export const fleetCommand = defineCommand({
     waste: fleetWasteSubcommand,
     "sheet-status": fleetSheetStatusSubcommand,
   },
-  // citty 0.1.6 also calls this parent `run` after a matched subcommand, so
+  // citty also calls this parent `run` after a matched subcommand, so
   // only act when none was given (the env command does the same). Option
   // values arrive joined by bindParentOptionValues (`--queue=/path`).
   async run({ args, rawArgs }) {
