@@ -72,7 +72,6 @@ test("relative markdown links and anchors resolve across shipped docs", () => {
     "packages/plugin/README.md",
     ...collectMarkdown(join(ROOT, "packages/plugin/commands")).map((p) => relative(ROOT, p)),
     "packages/site/README.md",
-    "packages/site/DEPLOY.md",
     "packages/telemetry-worker/README.md",
     ...collectMarkdown(join(ROOT, "docs")).map((p) => relative(ROOT, p)),
     ...collectMarkdown(join(ROOT, "scripts")).map((p) => relative(ROOT, p)),

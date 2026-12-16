@@ -22,6 +22,7 @@
 **Documentation**
 
 - Docs point published claims at 0.3.16 (#1661).
+- The site deploy notes describe the one path in use. `packages/site/DEPLOY.md` is folded into `packages/site/README.md`, and the unused Cloudflare Pages files (`wrangler.toml`, `public/_headers`, `public/_redirects`) and the commented-out Cloudflare job in `deploy-site.yml` are removed. The `/install`, `/cli`, `/mcp`, `/providers` and `/templates` aliases in `_redirects` never worked on the Vercel-hosted site.
 - Agent instruction files no longer ask for the removed "Agent used" pull request line.
 - Corrected the supported versions in `SECURITY.md`, the release workflow description in `docs/RELEASE.md`, the demo script and stale version references.
 - README FAQ answers match the three-command quickstart, `docs/getting-started-ecosystem.md` no longer records stale Phantom and Locus versions, and the `AGENTS.md` link in `.github/copilot-instructions.md` resolves.
