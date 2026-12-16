@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { isFleetRow, readFleetJson } from "../../packages/cli/src/lib/fleet-jsonl.ts";
+import { isRecord } from "@ashlr/stack-core";
+import { readFleetJson } from "../../packages/cli/src/lib/fleet-jsonl.ts";
 
 const count = (value: unknown): number | null =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -11,10 +12,10 @@ export async function collectLeaderFleetContext(runsDir: string) {
     maxBytes: 1024 * 1024,
     ioStatus: "unavailable",
   });
-  const status = isFleetRow(source.data) ? source.data : {};
-  const admission = isFleetRow(status.admission) ? status.admission : {};
-  const lanes = isFleetRow(status.lanes) ? Object.values(status.lanes) : null;
-  const queued = lanes?.map((lane) => count(isFleetRow(lane) ? lane.queued : null));
+  const status = isRecord(source.data) ? source.data : {};
+  const admission = isRecord(status.admission) ? status.admission : {};
+  const lanes = isRecord(status.lanes) ? Object.values(status.lanes) : null;
+  const queued = lanes?.map((lane) => count(isRecord(lane) ? lane.queued : null));
   const total = queued?.every((value) => value !== null)
     ? queued.reduce<number>((sum, value) => sum + (value ?? 0), 0)
     : null;
