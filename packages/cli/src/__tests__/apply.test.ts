@@ -181,6 +181,7 @@ esac
     if (!Bun.version.startsWith("1.2.")) {
       expect(out).toContain("Some providers failed: openai:");
       expect(out).toContain("; anthropic:");
+      expect(out).toMatch(/Fix the cause, then run `stack apply \S+` again\./);
     }
   });
 
@@ -344,7 +345,9 @@ try {
     const env = { HOME: home, STACK_REGISTRY_DIR: join(home, "registry") };
     const picker = runCli(["apply"], dir, env);
     expect(picker.code).toBe(1);
-    expect(picker.stdout + picker.stderr).toContain("No recipe id given. Available: valid.");
+    expect(picker.stdout + picker.stderr).toContain(
+      "No recipe id given, and there is no terminal to pick one in. Available: valid. Run `stack apply valid`.",
+    );
     expect(picker.stdout + picker.stderr).not.toContain("broken");
     const invalid = runCli(["apply", "broken"], dir, env);
     expect(invalid.code).toBe(1);

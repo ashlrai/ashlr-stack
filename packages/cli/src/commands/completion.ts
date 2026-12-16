@@ -266,7 +266,9 @@ export const completionCommand = defineCommand({
     else if (shell === "zsh") process.stdout.write(emitZsh(providers, templates));
     else if (shell === "fish") process.stdout.write(emitFish(providers, templates));
     else {
-      process.stderr.write(`Unsupported shell: ${shell}. Use bash, zsh, or fish.\n`);
+      process.stderr.write(
+        `Unsupported shell: ${shell}. Use bash, zsh, or fish, for example \`stack completion zsh\`.\n`,
+      );
       process.exit(EXIT_CODES.ERROR);
     }
   },

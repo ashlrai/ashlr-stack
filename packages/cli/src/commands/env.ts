@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { findProviderRef, isPhantomInstalled, listSecrets, readConfig } from "@ashlr/stack-core";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
+import { INSTALL_STEP } from "../lib/next-step.ts";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
 
@@ -58,6 +59,8 @@ const envShowCommand = defineCommand({
   },
 });
 
+const PHANTOM_MISSING = `Phantom is not installed, so Stack cannot read the vault. Install it with \`${INSTALL_STEP.command}\`, then retry.`;
+
 /**
  * `stack env show --json`: which declared secret names are in the vault, as
  * one JSON object (names only, never values). A missing project, missing
@@ -70,7 +73,7 @@ async function runEnvShowJson(env: string): Promise<void> {
   };
   try {
     if (!(await isPhantomInstalled())) {
-      fail("Phantom is not installed. Stack cannot read the vault without it.");
+      fail(PHANTOM_MISSING);
       return;
     }
     const config = await readConfig();
@@ -107,7 +110,7 @@ async function runEnvDiffJson(): Promise<void> {
   };
   try {
     if (!(await isPhantomInstalled())) {
-      fail("Phantom is not installed. Stack cannot read the vault without it.");
+      fail(PHANTOM_MISSING);
       return;
     }
     const config = await readConfig();

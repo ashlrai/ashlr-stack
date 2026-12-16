@@ -123,7 +123,7 @@ unixDescribe("stack exec stdout", () => {
     const r = runExec(["--", "true"], cwd);
     expect(r.code).toBe(1);
     expect(r.stdout).toBe("");
-    expect(r.stderr).toContain("No .stack.toml found");
+    expect(r.stderr).toMatch(/No \.stack\.toml at \S+\. Run `stack init` first\./);
   });
 
   test("bare stack exec says a command is missing, even without a project or Phantom", () => {
@@ -135,7 +135,9 @@ unixDescribe("stack exec stdout", () => {
       env: { HOME: cwd, NO_COLOR: "1", STACK_TELEMETRY: "0", PATH: dirname(process.execPath) },
     });
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain("Nothing to run. Usage: stack exec -- <command>");
+    expect(r.stderr).toContain(
+      "Nothing to run: no command was given. Example: `stack exec -- npm run dev`.",
+    );
     expect(r.stderr).not.toContain("Phantom");
   });
 });

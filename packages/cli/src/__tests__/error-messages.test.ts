@@ -211,6 +211,133 @@ describe("actionable errors", () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain("Did you mean supabase?");
   });
+
+  test("swap and projects register outside a project name the path they looked at", () => {
+    for (const args of [
+      ["swap", "clerk", "auth0"],
+      ["projects", "register"],
+    ]) {
+      const r = stack(args, tmp());
+      expect(r.code).toBe(1);
+      expect(r.out).toMatch(/No \.stack\.toml at \S+\.stack\.toml\. Run `stack init` first\./);
+    }
+  });
+
+  test("apply: no saved recipes shows the command that saves one", () => {
+    const r = stack(["apply"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("No recipes in .stack/recipes, so there is nothing to apply.");
+    expect(r.out).toContain('`stack recommend "<what you are building>" --save`');
+  });
+
+  test("init: an existing .stack.toml names both ways forward", () => {
+    const r = stack(["init"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("so nothing was written");
+    expect(r.out).toContain("`stack status`");
+    expect(r.out).toContain("`stack init --force`");
+  });
+
+  test("init --template: a failed service shows the command that retries", () => {
+    const r = stack(["init", "--template", "litellm-gateway"], tmp(), {
+      PATH: prependPath(phantomBin()),
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Some services failed to provision:");
+    expect(r.out).toContain(
+      "Fix the cause, then run `stack init --template litellm-gateway --force` again.",
+    );
+  }, 30_000);
+
+  test("a mistyped template suggests the real one", () => {
+    for (const args of [
+      ["init", "--template", "litellm-gatewy"],
+      ["templates", "apply", "litellm-gatewy"],
+    ]) {
+      const r = stack(args, tmp());
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(
+        "Unknown template: litellm-gatewy. Did you mean litellm-gateway? Run `stack templates list` for the names.",
+      );
+    }
+  });
+
+  test("remove: no service name shows each form of the command", () => {
+    const dir = project();
+    const plain = stack(["remove"], dir);
+    expect(plain.code).toBe(1);
+    const json = stack(["remove", "--json"], dir);
+    expect(json.code).toBe(1);
+    for (const out of [plain.out, json.out]) {
+      expect(out).toContain("Missing service name, so nothing was removed.");
+      expect(out).toContain("`stack remove <service>` (names are in `stack list`)");
+      expect(out).toContain("`stack remove --all`");
+    }
+  });
+
+  test("sync: an unsupported platform shows a working command", () => {
+    const r = stack(["sync", "--platform", "heroku"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('Unsupported platform "heroku"; nothing was synced.');
+    expect(r.out).toContain("`stack sync --platform vercel`");
+  });
+
+  test("sync: a platform that is not in the stack says to add it, then sync", () => {
+    const r = stack(["sync", "--platform", "vercel"], project(), {
+      PATH: prependPath(phantomBin()),
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("No vercel project in .stack.toml, so there is nowhere to sync to.");
+    expect(r.out).toContain("Run `stack add vercel`, then `stack sync --platform vercel` again.");
+  });
+
+  test("completion: an unsupported shell shows a working command", () => {
+    const r = stack(["completion", "tcsh"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Unsupported shell: tcsh.");
+    expect(r.out).toContain("`stack completion zsh`");
+  });
+
+  test("worktree-disk: outside a repository says why and names --repo", () => {
+    const r = stack(["worktree-disk"], tmp(), { GIT_CEILING_DIRECTORIES: tmpdir() });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Cannot list worktrees in ");
+    expect(r.out).toContain("not a git repository");
+    expect(r.out).toContain("`stack worktree-disk --repo <path>`");
+  });
+
+  test("env --json without Phantom gives the install command", () => {
+    const dir = project();
+    const emptyBin = join(dir, "empty-bin");
+    mkdirSync(emptyBin);
+    for (const args of [
+      ["env", "show", "--json"],
+      ["env", "diff", "--json"],
+    ]) {
+      const r = spawnSync(process.execPath, [CLI_ENTRY, ...args], {
+        cwd: dir,
+        encoding: "utf8",
+        env: { PATH: emptyBin, HOME: dir, NO_COLOR: "1", CI: "1", STACK_TELEMETRY: "0" },
+      });
+      expect(r.status).toBe(1);
+      expect(JSON.parse(r.stdout).error).toBe(
+        "Phantom is not installed, so Stack cannot read the vault. Install it with `brew install ashlrai/phantom/phantom`, then retry.",
+      );
+    }
+  });
+
+  test("import: a bad line says nothing was imported; --json names --from", () => {
+    const dir = project();
+    writeFileSync(join(dir, ".env"), "not an assignment\n");
+    const bad = stack(["import", "--dryRun"], dir);
+    expect(bad.code).toBe(1);
+    expect(bad.out).toContain("Invalid .env input on line 1:");
+    expect(bad.out).toContain("Nothing was imported; fix that line and run the import again.");
+
+    const missing = stack(["import", "--json", "--from", "nope.env"], dir);
+    expect(missing.code).toBe(1);
+    expect(missing.out).toContain("`stack import --from .env.local --json`");
+  });
 });
 
 describe("--debug", () => {

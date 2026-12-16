@@ -13,6 +13,7 @@ import {
 } from "@ashlr/stack-core";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
 import { defineCommand } from "citty";
+import { noConfigMessage } from "../lib/not-in-stack.ts";
 import { removeVaultSecrets, requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
@@ -85,7 +86,7 @@ export const swapCommand = defineCommand({
 
     // ── 3. Confirm `from` is actually configured ──────────────────────────
     if (!hasConfig()) {
-      outroError("No .stack.toml found. Run `stack init` first.");
+      outroError(noConfigMessage());
       return;
     }
 
