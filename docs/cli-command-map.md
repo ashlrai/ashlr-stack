@@ -66,7 +66,7 @@ are separate effects. A child command run through `exec` can do anything.
 
 Nested command examples: `stack env export --example --stdout`, `stack env diff --json`,
 `stack fleet slo --json`, `stack fleet collisions --file prs.json`,
-`stack fleet waste --json`, `stack telemetry enable`, `stack telemetry disable`,
+`stack fleet waste --json`, `stack fleet sheet-status --json`, `stack telemetry enable`, `stack telemetry disable`,
 `stack templates apply nextjs-supabase-posthog`, `stack projects register`,
 `stack projects remove my-project`, `stack projects where my-project`, and
 `stack ci init --json` (also refuses). The table identifies their state effects.

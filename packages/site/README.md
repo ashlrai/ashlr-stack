@@ -25,7 +25,7 @@ package/runtime instructions before using any installation example.
 ## Run
 
 ```bash
-bun install --frozen-lockfile   # from the repo root (where bun.lock lives)
+bun install --frozen-lockfile   # from the repo root (where bun.lockb lives)
 cd packages/site
 bun run dev        # http://localhost:4321 (regenerates src/lib/cli-ref.generated.ts first)
 bun run build      # static site → ./dist (same pre-steps as dev)

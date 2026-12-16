@@ -86,7 +86,7 @@ bun run packages/cli/src/index.ts --help
 
 `bash scripts/setup.sh` does that install and smoke-tests `stack providers --json`. Details are in [CONTRIBUTING.md](CONTRIBUTING.md#set-up).
 
-Run source commands with `bun run packages/cli/src/index.ts <command>`. For MCP from source, build the CLI (`bun run --cwd packages/cli build`) or set `STACK_BIN`. `--frozen-lockfile` installs exactly what `bun.lock` pins, as CI does, so the lockfile stays out of your diff. Agents working on this repo should read [AGENTS.md](AGENTS.md) and [STACK.md](STACK.md); the checks to run before a PR are in [CONTRIBUTING.md](CONTRIBUTING.md#contribute-with-an-agent).
+Run source commands with `bun run packages/cli/src/index.ts <command>`. For MCP from source, build the CLI (`bun run --cwd packages/cli build`) or set `STACK_BIN`. `--frozen-lockfile` installs exactly what `bun.lockb` pins, as CI does, so the lockfile stays out of your diff. Agents working on this repo should read [AGENTS.md](AGENTS.md) and [STACK.md](STACK.md); the checks to run before a PR are in [CONTRIBUTING.md](CONTRIBUTING.md#contribute-with-an-agent).
 
 **Status:** pre-alpha, active development. This source line adds fleet diagnostics and stricter input validation on top of the Node-compatible CLI and headless workflows; this checkout is version <!-- fresh:begin version-pin -->0.3.16<!-- fresh:end -->. See [CHANGELOG.md](./CHANGELOG.md) for compatibility notes and changes since 0.2.2. Source versions do not establish npm publication or provider readiness. Check `npm view @ashlr/stack version`, `npm view ashlr-stack-mcp version`, and your installed `stack --version` before relying on release-specific commands.
 

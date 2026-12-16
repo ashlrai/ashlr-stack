@@ -76,7 +76,7 @@ import Docs from "~/layouts/Docs.astro";
       <tr>
         <td><code>stackVersion</code></td>
         <td>string</td>
-        <td>A constant in the telemetry module; it is not proof of the installed package version.</td>
+        <td>The CLI passes its version (matching <code>stack --version</code>); the core API defaults to <code>"unknown"</code> when omitted.</td>
       </tr>
       <tr>
         <td><code>platform</code></td>

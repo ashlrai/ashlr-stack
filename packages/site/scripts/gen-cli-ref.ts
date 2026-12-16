@@ -261,7 +261,7 @@ const EXTRAS: Record<string, CommandExtra> = {
       { command: "stack add supabase" },
       { command: "stack add neon --region us-east-2" },
       { command: "stack add vercel --use prj_abc123", comment: "# attach to an existing Vercel project" },
-      { command: "stack add --dryRun" },
+      { command: "stack add supabase --dryRun" },
     ],
     notes: "Requires Phantom to be on $PATH. Runs the provider's four-step lifecycle: login → provision → materialize → persist.",
   },
