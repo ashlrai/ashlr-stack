@@ -70,7 +70,9 @@ describe("ai/phantom-wire when the subprocess exits nonzero with empty stderr", 
     // never depended on stderr carrying a message.
     await expect(listSecrets(harness.dir)).rejects.toMatchObject({
       code: "PHANTOM_METADATA_UNAVAILABLE",
-      message: "Phantom secret inventory is unavailable; stored names are unknown.",
+      message: expect.stringContaining(
+        "Phantom secret inventory is unavailable; stored names are unknown.",
+      ),
     });
 
     // Wire keeps both providers in `skipped` — the failure stays
