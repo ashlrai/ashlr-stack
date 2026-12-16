@@ -1,5 +1,6 @@
 import { closestName } from "@ashlr/stack-core/errors";
 import type { ArgsDef, CommandDef } from "citty";
+import { normalizeKebabFlags } from "./normalize-args.ts";
 
 /**
  * Find the first option on the command line that the resolved command does
@@ -54,6 +55,10 @@ type Resolvable<T> = T | Promise<T> | (() => T) | (() => Promise<T>);
 
 async function resolveValue<T>(value: Resolvable<T> | undefined): Promise<T | undefined> {
   return typeof value === "function" ? await (value as () => T | Promise<T>)() : await value;
+}
+
+function ownSubCommand(commands: Record<string, Resolvable<CommandDef>>, name: string) {
+  return resolveValue(Object.hasOwn(commands, name) ? commands[name] : undefined);
 }
 
 const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -157,7 +162,7 @@ export async function findUnknownFlag<T extends ArgsDef = ArgsDef>(
     const index = own.findIndex((a) => !a.startsWith("-"));
     if (index >= 0) {
       const name = own[index];
-      const sub = await resolveValue(subCommands[name]);
+      const sub = await ownSubCommand(subCommands, name);
       // An unknown subcommand is citty's error to report, with usage.
       if (!sub) return null;
       const before = own.slice(0, index);
@@ -215,7 +220,7 @@ export async function resolveSubCommandChain(
   const index = own.findIndex((arg) => !arg.startsWith("-"));
   if (index < 0) return { target: cmd, parent };
   const name = own[index] as string;
-  let sub = await resolveValue(subCommands[name]);
+  let sub = await ownSubCommand(subCommands, name);
   if (!sub) {
     // citty also matches each subcommand's meta.alias.
     for (const candidate of Object.values(subCommands)) {
@@ -249,7 +254,7 @@ export async function commandPath<T extends ArgsDef = ArgsDef>(
   const index = rawArgs.findIndex((a) => !a.startsWith("-"));
   if (index < 0) return command;
   const name = rawArgs[index];
-  const sub = await resolveValue(subCommands[name]);
+  const sub = await ownSubCommand(subCommands, name);
   if (!sub) return command;
   return commandPath(sub, rawArgs.slice(index + 1), `${command} ${name}`);
 }
@@ -335,8 +340,7 @@ export async function unknownHelpCommand<T extends ArgsDef = ArgsDef>(
   const index = own.findIndex((arg) => !arg.startsWith("-"));
   if (index < 0) return null;
   const name = own[index];
-  if (!Object.hasOwn(subCommands, name)) return { name, command };
-  const sub = await resolveValue(subCommands[name]);
+  const sub = await ownSubCommand(subCommands, name);
   if (!sub) return { name, command };
   return unknownHelpCommand(sub, own.slice(index + 1), `${command} ${name}`);
 }
@@ -396,8 +400,10 @@ export async function bindParentOptionValues<T extends ArgsDef = ArgsDef>(
   const subCommands = await resolveValue(
     cmd.subCommands as Resolvable<Record<string, Resolvable<CommandDef>>> | undefined,
   );
-  if (!subCommands || Object.keys(subCommands).length === 0) return rawArgs;
   const args = ((await resolveValue(cmd.args as Resolvable<ArgsDef>)) ?? {}) as ArgsDef;
+  if (!subCommands || Object.keys(subCommands).length === 0) {
+    return "_" in args ? rawArgs : normalizeKebabFlags(rawArgs, args);
+  }
   const strings = new Set<string>();
   for (const [key, def] of Object.entries(args)) {
     if (def.type !== "string") continue;
@@ -408,11 +414,15 @@ export async function bindParentOptionValues<T extends ArgsDef = ArgsDef>(
   const out: string[] = [];
   for (let i = 0; i < rawArgs.length; i++) {
     const token = rawArgs[i];
-    if (token === "--") return [...out, ...rawArgs.slice(i)];
+    if (token === "--") return [...normalizeKebabFlags(out, args), ...rawArgs.slice(i)];
     if (!token.startsWith("-")) {
-      const sub = await resolveValue(subCommands[token]);
+      const sub = await ownSubCommand(subCommands, token);
       const rest = rawArgs.slice(i + 1);
-      return [...out, token, ...(sub ? await bindParentOptionValues(sub, rest) : rest)];
+      return [
+        ...normalizeKebabFlags(out, args),
+        token,
+        ...(sub ? await bindParentOptionValues(sub, rest) : rest),
+      ];
     }
     const name = token.startsWith("--") ? camel(token.slice(2)) : token.slice(1);
     const next = rawArgs[i + 1];
@@ -423,5 +433,5 @@ export async function bindParentOptionValues<T extends ArgsDef = ArgsDef>(
     }
     out.push(token);
   }
-  return out;
+  return normalizeKebabFlags(out, args);
 }

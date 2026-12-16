@@ -173,9 +173,8 @@ async function runDeviceFlow(ctx: ProviderContext, clientId: string): Promise<st
     const body = (await res.json()) as {
       access_token?: string;
       error?: string;
-      interval?: number;
     };
-    if (body.access_token) return body.access_token;
+    if (res.ok && body.access_token) return body.access_token;
     if (body.error === "slow_down") pollInterval += 5000;
     else if (body.error === "authorization_pending") continue;
     else
@@ -183,7 +182,7 @@ async function runDeviceFlow(ctx: ProviderContext, clientId: string): Promise<st
         "GITHUB_DEVICE_FAILED",
         body.error === "access_denied"
           ? "GitHub sign-in was denied in the browser."
-          : `GitHub device sign-in failed (${body.error ?? "unknown error"}).`,
+          : "GitHub device sign-in failed while waiting for approval.",
       );
   }
   throw new StackError(

@@ -270,6 +270,8 @@ describe("github", () => {
 
   test("device flow surfaces a denied authorization and a failed start", async () => {
     process.env.GITHUB_STACK_CLIENT_ID = "client-123";
+    let pollResponse: { error: string; access_token?: string } = { error: "access_denied" };
+    let pollStatus = 200;
     mockFetch((u) =>
       u.endsWith("/login/device/code")
         ? new Response(
@@ -281,12 +283,18 @@ describe("github", () => {
               expires_in: 60,
             }),
           )
-        : new Response(JSON.stringify({ error: "access_denied" })),
+        : new Response(JSON.stringify(pollResponse), { status: pollStatus }),
     );
     await expect(github.login(ctx())).rejects.toMatchObject({
       code: "GITHUB_DEVICE_FAILED",
       message: expect.stringContaining("denied in the browser"),
     });
+
+    pollStatus = 403;
+    pollResponse = { error: "private fixture detail", access_token: "placeholder" };
+    const denied = github.login(ctx());
+    await expect(denied).rejects.toMatchObject({ code: "GITHUB_DEVICE_FAILED" });
+    await expect(denied).rejects.not.toThrow("private fixture detail");
 
     mockFetch(() => new Response("nope", { status: 404 }));
     await expect(github.login(ctx())).rejects.toMatchObject({

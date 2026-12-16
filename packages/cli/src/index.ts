@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { EXIT_CODES } from "./exit-codes.ts";
 import { lazyCommand } from "./lib/lazy-command.ts";
+import { stackOptionArgs } from "./lib/option-args.ts";
 
 // Single source of truth for the CLI version. citty wires this into `--help`
 // and we also use it for `stack --version` (citty ships a standalone flag when
@@ -46,8 +47,7 @@ if (rawArgs.length === 1 && rawArgs[0] === "--version") {
 }
 // The companion handshake answers before the dispatcher, update check and
 // telemetry too: it must stay local and fast (docs/ashlr-handshake.md).
-const dashDash = rawArgs.indexOf("--");
-const prePassthrough = dashDash === -1 ? rawArgs : rawArgs.slice(0, dashDash);
+const prePassthrough = stackOptionArgs(rawArgs);
 if (
   !prePassthrough.includes("--help") &&
   !prePassthrough.includes("-h") &&
@@ -60,9 +60,10 @@ if (
 
 // The dispatched path. citty, the stdio patch and run-cli evaluate now —
 // after the machine-facing fast paths have returned.
-const [{ defineCommand }, { installSynchronousStdio }, { normalizeKebabFlags }] = await Promise.all(
-  [import("citty"), import("./lib/sync-stdout.ts"), import("./lib/normalize-args.ts")],
-);
+const [{ defineCommand }, { installSynchronousStdio }] = await Promise.all([
+  import("citty"),
+  import("./lib/sync-stdout.ts"),
+]);
 // Before any output: outroError exits the process, and Bun 1.2 drops queued
 // stdout writes on exit unless they were written synchronously.
 installSynchronousStdio();
@@ -90,6 +91,9 @@ const main = defineCommand({
     },
   },
   run({ args, rawArgs }) {
+    // citty calls the root after a subcommand runs. Its stdout belongs to the
+    // subcommand, including when a wrapped executable received --version.
+    if (rawArgs[0] && !rawArgs[0].startsWith("-")) return;
     if (args.version) {
       // citty ≥0.2 leaves the declared `version` arg to us; keep the bare
       // version string for exactly `stack --version` — scripts parse it.
@@ -117,13 +121,6 @@ const main = defineCommand({
       }
       return;
     }
-    // citty calls the root `run` even when a subcommand matched. Detect
-    // that case by checking process.argv — if the first non-bun arg is a known
-    // subcommand, the subcommand already handled the request and we should
-    // stay silent (otherwise every `stack <sub>` trails a banner and breaks
-    // machine-readable output like `stack recommend --json`).
-    const firstArg = process.argv[2];
-    if (firstArg && !firstArg.startsWith("-")) return;
     console.log(`\n  ▲ stack ${VERSION}`);
     console.log("  The control plane for your entire dev stack.");
     console.log("  Run `stack --help` for the full command list.\n");
@@ -456,10 +453,10 @@ const updateCheckModule = process.stderr.isTTY ? import("./lib/update-check.ts")
 void updateCheckModule?.then((m) => {
   if (!updateCheck.signal.aborted) void m.checkForUpdate(VERSION, undefined, updateCheck.signal);
 });
-// Normalize kebab-case flags (`--dry-run`) to the camelCase keys our commands
-// declare (`dryRun`) before citty parses them — see lib/normalize-args.ts.
+// Kebab-case flags (`--dry-run`) are normalized per resolved command inside
+// runCli (bindParentOptionValues), so a wrapped command's argv is never rewritten.
 void import("./lib/run-cli.ts")
-  .then((m) => m.runCli(main, normalizeKebabFlags(process.argv.slice(2))))
+  .then((m) => m.runCli(main, process.argv.slice(2)))
   .finally(() => {
     // The check overlaps the command; a registry that is still silent once
     // the command is done must not keep the process (and the shell prompt)

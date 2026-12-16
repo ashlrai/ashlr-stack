@@ -2,6 +2,7 @@ import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { type ArgsDef, type CommandDef, runCommand, runMain, showUsage } from "citty";
 import pc from "picocolors";
 import { EXIT_CODES } from "../exit-codes.ts";
+import { stackOptionArgs } from "./option-args.ts";
 import {
   bindParentOptionValues,
   commandPath,
@@ -40,6 +41,8 @@ function formatUsageError(message: string, env: NodeJS.ProcessEnv): string {
   return ciReporter ? `[error] ${message}` : ` ERROR  ${message.replaceAll("`", "")}`;
 }
 
+export { stackOptionArgs };
+
 /**
  * Remove the global `--debug` flag. Arguments after a `--` separator, and
  * everything after `exec` (which forwards its argv to the wrapped command),
@@ -75,7 +78,9 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
   try {
     // `stack env --env prod`: keep the value from being read as a subcommand.
     const rawArgs = await bindParentOptionValues(cmd, withoutDebug);
-    const wantsHelp = rawArgs.includes("--help") || rawArgs.includes("-h");
+    // `stack exec node --help` is the child's flag, not a request for our help.
+    const ownArgs = stackOptionArgs(rawArgs);
+    const wantsHelp = ownArgs.includes("--help") || ownArgs.includes("-h");
     const wantsVersion = rawArgs.length === 1 && rawArgs[0] === "--version";
     if (wantsHelp) {
       const unknown = await unknownHelpCommand(cmd, rawArgs);

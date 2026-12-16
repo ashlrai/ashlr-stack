@@ -72,6 +72,20 @@ describe("normalizeKebabFlags", () => {
     ]);
   });
 
+  it("resolves literal no-prefixed booleans using the selected command's declarations", () => {
+    const args = {
+      noWire: { type: "boolean" },
+      noRollback: { type: "boolean" },
+      noInteractive: { type: "boolean" },
+    } as const;
+    expect(
+      normalizeKebabFlags(
+        ["--no-wire", "--no-rollback=false", "--no-interactive", "--", "--no-wire"],
+        args,
+      ),
+    ).toEqual(["--noWire", "--noRollback=false", "--noInteractive", "--", "--no-wire"]);
+  });
+
   it("leaves `--no-*` negation tokens alone", () => {
     // citty treats `--no-foo` as negation; rewriting it would break the
     // documented disable path for default-true booleans.

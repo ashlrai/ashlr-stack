@@ -103,9 +103,10 @@ describe("plain-Error messages name the fix", () => {
 });
 
 describe("errmsg round 2", () => {
-  test("a rolled-back add says nothing was left and how to retry", () => {
+  test("a rolled-back add accounts for local cleanup before retrying", () => {
     const e = new StackError("ADD_SERVICE_ROLLED_BACK", "Rolled back Neon.");
-    expect(e.message).toContain("Nothing was left behind");
+    expect(e.message).toContain("remaining local cleanup");
+    expect(e.message).not.toContain("Nothing was left behind");
     expect(e.message).toContain("`stack add <provider>`");
   });
   test("a corrupt onboarding manifest is a StackError naming the file", async () => {
@@ -120,7 +121,8 @@ describe("errmsg round 2", () => {
     expect(err).toBeInstanceOf(StackError);
     expect(err.code).toBe("ONBOARD_MANIFEST_INVALID");
     expect(err.message).toContain("onboard-manifest.json");
-    expect(err.message).toContain("stack onboard --apply");
+    expect(err.message).toContain("stack onboard --undo");
+    expect(err.message).not.toContain("Delete");
   });
   test("malformed model output tells the user what to try", async () => {
     const { parseRecipeDraft } = await import("../ai/inference.ts");

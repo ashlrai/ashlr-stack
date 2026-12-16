@@ -12,7 +12,7 @@
  *   - Abortable via the passed `AbortSignal` — stops the loop between attempts.
  */
 
-import { StackError, errorMessage } from "./errors.ts";
+import { StackError } from "./errors.ts";
 
 export interface RetryOptions {
   /** How many retry attempts (after the initial try). Default: 3. */
@@ -132,7 +132,7 @@ export async function responseReason(res: Response): Promise<string | undefined>
  * A connection-level failure, rewritten to name the host. Bun's own message
  * ("Unable to connect. Is the computer able to access the url?") names
  * neither the host nor what to do. Only the host is shown: a URL can carry
- * query parameters, and the original error stays on `cause` for --debug.
+ * query parameters, including in the transport error. Keep that error on cause.
  */
 function networkError(input: string | URL | Request, err: unknown, idempotent: boolean): unknown {
   if (err instanceof StackError) return err;
@@ -142,11 +142,10 @@ function networkError(input: string | URL | Request, err: unknown, idempotent: b
   } catch {
     /* keep the generic name */
   }
-  const reason = errorMessage(err);
   const sent = idempotent
     ? ""
     : " The request may have reached it before the connection failed, so check the provider dashboard for a new resource before retrying.";
-  return new StackError("NETWORK_UNREACHABLE", `Could not reach ${host} (${reason}).${sent}`, {
+  return new StackError("NETWORK_UNREACHABLE", `Could not reach ${host}.${sent}`, {
     cause: err,
   });
 }

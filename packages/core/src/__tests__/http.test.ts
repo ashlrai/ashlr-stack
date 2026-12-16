@@ -131,7 +131,11 @@ describe("fetchWithRetry", () => {
       });
       const request = new Request("https://example.com/charge", { method: "POST" });
       const result = fetchWithRetry(request, undefined, { baseDelayMs: 1 });
-      if (networkFailure) await expect(result).rejects.toThrow("fetch failed");
+      if (networkFailure)
+        await expect(result).rejects.toMatchObject({
+          code: "NETWORK_UNREACHABLE",
+          cause: new TypeError("fetch failed"),
+        });
       else expect((await result).status).toBe(503);
       expect(calls).toBe(1);
     }
@@ -220,7 +224,7 @@ describe("fetchWithRetry", () => {
         { method: "POST", body: "{}" },
         { retries: 3, baseDelayMs: 1, maxDelayMs: 2 },
       ),
-    ).rejects.toThrow(/fetch failed/);
+    ).rejects.toMatchObject({ code: "NETWORK_UNREACHABLE", cause: new TypeError("fetch failed") });
     expect(calls).toBe(1);
   });
 
@@ -238,9 +242,10 @@ describe("fetchWithRetry", () => {
     expect(err.code).toBe("NETWORK_UNREACHABLE");
     expect(err.cause).toBe(root);
     const message = err.message;
-    expect(message).toContain("Could not reach api.example.com (Unable to connect.");
+    expect(message).toContain("Could not reach api.example.com.");
     expect(message).toContain("Check your internet connection, proxy or VPN, then retry.");
     expect(message).not.toContain("token=hidden");
+    expect(message).not.toContain("Unable to connect");
     expect(message).not.toContain("may have reached it");
   });
 

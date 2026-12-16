@@ -50,10 +50,10 @@ describe("stack init", () => {
     expect(out).not.toContain("Provisioning");
   });
 
-  it("--template --noProvision writes config, skips provisioning", () => {
+  it.each(["--noProvision", "--no-provision"])("%s writes template stubs", (flag) => {
     const dir = mkTmp();
     const { code, stdout, stderr } = runCli(
-      ["init", "--template", "nextjs-supabase-posthog", "--noProvision"],
+      ["init", "--template", "nextjs-supabase-posthog", flag],
       dir,
     );
     expect(code).toBe(0);

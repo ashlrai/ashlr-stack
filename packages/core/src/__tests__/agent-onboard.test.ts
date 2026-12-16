@@ -192,6 +192,43 @@ describe("applyOnboarding and undoOnboarding", () => {
     expect(readFileSync(configPathFor("cursor", home), "utf-8")).toBe(edited);
   });
 
+  it("validates the entire undo manifest before restoring any client", async () => {
+    seed();
+    const { manifestPath, written } = await applyOnboarding(opts());
+    const manifest = JSON.parse(readFileSync(manifestPath!, "utf8"));
+    const [first, second] = written;
+    const invalidEntries = [
+      null,
+      first,
+      { ...second, client: "other" },
+      { ...second, postHash: "" },
+      { ...second, configPath: first.configPath },
+      { ...second, backupPath: first.configPath },
+    ];
+    const cases = [
+      { ...manifest, schema: "unknown" },
+      ...invalidEntries.map((entry) => ({ ...manifest, entries: [first, entry] })),
+    ];
+    for (const invalid of cases) {
+      writeFileSync(manifestPath!, JSON.stringify(invalid));
+      const before = tree(home);
+      await expect(undoOnboarding({ home })).rejects.toMatchObject({
+        code: "ONBOARD_MANIFEST_INVALID",
+      });
+      expect(tree(home)).toBe(before);
+    }
+  });
+
+  it("writes a repeated client once and restores its original config", async () => {
+    seed();
+    const path = configPathFor("cursor", home);
+    const original = readFileSync(path);
+    const applied = await applyOnboarding({ ...opts(), clients: ["cursor", "cursor"] });
+    expect(applied.written).toHaveLength(1);
+    expect((await undoOnboarding({ home })).restored).toEqual(applied.written);
+    expect(readFileSync(path)).toEqual(original);
+  });
+
   it("errors on undo with no manifest", async () => {
     await expect(undoOnboarding({ home })).rejects.toThrow("nothing to undo");
   });
@@ -216,19 +253,24 @@ describe("applyOnboarding and undoOnboarding", () => {
   });
 });
 
-it.each(["null", "[]", "42", '{"mcpServers":null}', '{"mcpServers":42}', "{broken"])(
-  "refuses malformed JSON config %s without writing",
-  async (raw) => {
-    const path = configPathFor("claude", home);
-    writeFileSync(path, raw);
-    const result = await applyOnboarding({ ...opts(), clients: ["claude"] });
-    expect(result.written).toEqual([]);
-    expect(result.manifestPath).toBeNull();
-    expect(result.skipped[0]?.state).toBe("error");
-    expect(result.skipped[0]?.error).toBeTruthy();
-    expect(readFileSync(path, "utf-8")).toBe(raw);
-  },
-);
+it.each([
+  "null",
+  "[]",
+  "42",
+  '{"mcpServers":null}',
+  '{"mcpServers":[]}',
+  '{"mcpServers":42}',
+  "{broken",
+])("refuses malformed JSON config %s without writing", async (raw) => {
+  const path = configPathFor("claude", home);
+  writeFileSync(path, raw);
+  const result = await applyOnboarding({ ...opts(), clients: ["claude"] });
+  expect(result.written).toEqual([]);
+  expect(result.manifestPath).toBeNull();
+  expect(result.skipped[0]?.state).toBe("error");
+  expect(result.skipped[0]?.error).toBeTruthy();
+  expect(readFileSync(path, "utf-8")).toBe(raw);
+});
 
 it.each([
   ["", "not-wired"],
@@ -247,7 +289,7 @@ it.each([
   expect(readFileSync(path, "utf-8")).toBe(raw);
 });
 
-it.each(["missing config", "missing backup"])(
+it.each(["missing config", "missing backup", "replaced config", "replaced backup"])(
   "undo retains manifest for %s and permits retry",
   async (mode) => {
     const path = configPathFor("claude", home);
@@ -258,19 +300,25 @@ it.each(["missing config", "missing backup"])(
       includeUndetected: true,
     });
     const entry = applied.written[0]!;
-    const target = mode === "missing config" ? path : entry.backupPath!;
+    const target = mode.endsWith("config") ? path : entry.backupPath!;
     const original = readFileSync(target, "utf-8");
     rmSync(target);
+    if (mode.startsWith("replaced")) mkdirSync(target);
     const result = await undoOnboarding({ home });
     expect(result.restored).toEqual([]);
     expect(result.refused).toEqual([
       {
         entry,
-        reason:
-          mode === "missing config" ? "config file no longer exists" : "backup file is missing",
+        reason: {
+          "missing config": "config file no longer exists",
+          "missing backup": "backup file is missing",
+          "replaced config": "config is not a regular file",
+          "replaced backup": "backup is not a regular file",
+        }[mode],
       },
     ]);
     expect(JSON.parse(readFileSync(applied.manifestPath!, "utf-8")).entries).toEqual([entry]);
+    if (mode.startsWith("replaced")) rmSync(target, { recursive: true });
     writeFileSync(target, original);
     expect((await undoOnboarding({ home })).restored).toEqual([entry]);
     expect(readFileSync(path, "utf-8")).toBe("{}");
