@@ -137,7 +137,7 @@ describe("CLI error reporting in the coverage process", () => {
     expect(await runCli(cmd, ["info", "--json"], capture)).toBe(1);
     expect(capture.output).toHaveLength(1);
     expect(JSON.parse(capture.output[0]).error).toBe(
-      "Missing required positional argument: SERVICE. Run `stack info --help` for usage.",
+      "Missing required positional argument: SERVICE. Usage: `stack info <SERVICE>`. Run `stack info --help` for details.",
     );
     expect(capture.errors).toHaveLength(1);
   });
