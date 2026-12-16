@@ -49,6 +49,8 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 
 [Phantom wiring in `stack apply`](phantom-wiring-status.md): the vault inventory check, what each result means, and what the generated webhook examples do and do not verify.
 
+[Phantom wire code map](phantom-wire-code-map.md) points to the guide and implementation.
+
 Previous location of the webhook guidance: [Verification comment context](phantom-wire-comment-context.md).
 
 The [former webhook example boundary page](phantom-wire-example-boundary.md) points to the current guidance and generator.

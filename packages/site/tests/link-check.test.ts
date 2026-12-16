@@ -167,6 +167,10 @@ test("relative file links in docs/phantom-wire-comment-context.md resolve inside
   expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-comment-context.md"));
 });
 
+test("relative file links in docs/phantom-wire-code-map.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-code-map.md"));
+});
+
 test("relative file links in docs/apply-wiring-history.md resolve inside the repository", () => {
   expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
 });
