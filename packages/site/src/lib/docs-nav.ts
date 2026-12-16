@@ -126,7 +126,7 @@ export const DOCS_NAV: DocsNavGroup[] = [
       {
         label: "CI",
         href: "/docs/ci/",
-        blurb: "Understand why CI health workflow generation is unavailable.",
+        blurb: "Run drift and scan reports in CI without credentials.",
       },
     ],
   },

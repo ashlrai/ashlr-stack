@@ -163,3 +163,31 @@ test("relative file links in docs/phantom-wire-comment-context.md resolve inside
     expect(outsideRepo, target).toBe(false);
   }
 });
+
+// The docs pages are .astro, which the markdown checks above do not read. A raw
+// <h2> gets no generated id, so every in-site anchor needs an explicit id="".
+test("in-site /docs links and anchors in .astro pages resolve", () => {
+  const dir = resolve(ROOT, "packages/site/src/pages/docs");
+  const pages = new Map(
+    readdirSync(dir)
+      .filter((name) => name.endsWith(".astro"))
+      .map((name) => [name.replace(/\.astro$/, ""), readFileSync(resolve(dir, name), "utf8")]),
+  );
+  const broken: string[] = [];
+  for (const [name, source] of pages) {
+    for (const match of source.matchAll(/href="\/docs\/([\w-]*)\/?(?:#([\w-]+))?"/g)) {
+      const target = pages.get(match[1] || "index");
+      if (target === undefined || (match[2] && !target.includes(`id="${match[2]}"`))) {
+        broken.push(`${name}.astro: ${match[0]}`);
+      }
+    }
+  }
+  expect(broken).toEqual([]);
+});
+
+test("the CI page quotes the refusal that stack ci prints", async () => {
+  const { CI_UNAVAILABLE } = await import("../../cli/src/commands/ci.ts");
+  const page = readFileSync(resolve(ROOT, "packages/site/src/pages/docs/ci.astro"), "utf8");
+  // A boolean keeps a failure from dumping the whole page.
+  expect(page.replaceAll("\\`", "`").includes(CI_UNAVAILABLE)).toBe(true);
+});
