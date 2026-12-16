@@ -1,6 +1,7 @@
 import { defineCommand } from "citty";
 import pkg from "../../package.json" with { type: "json" };
 import { EXIT_CODES } from "../exit-codes.ts";
+import { isNewer } from "../lib/update-check.ts";
 import { installUpgrade, isReleaseVersion } from "../lib/upgrade-install.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
 
@@ -47,7 +48,7 @@ interface UpgradeReport {
 
 export function buildUpgradeReport(current: string, latest: string): UpgradeReport {
   const status =
-    latest === current ? "up_to_date" : isNewer(latest, current) ? "update_available" : "ahead";
+    latest === current ? "up_to_date" : isNewer(current, latest) ? "update_available" : "ahead";
   return {
     schema: "ashlr.stack.upgrade/v1",
     package: PKG,
@@ -109,16 +110,4 @@ export async function runUpgrade(
 /** Read-only compatibility entry point. */
 export async function runUpgradeJson(current: string = CURRENT_VERSION): Promise<void> {
   await runUpgrade({ json: true }, current);
-}
-
-export function isNewer(a: string, b: string): boolean {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
-    const av = pa[i] ?? 0;
-    const bv = pb[i] ?? 0;
-    if (av > bv) return true;
-    if (av < bv) return false;
-  }
-  return false;
 }

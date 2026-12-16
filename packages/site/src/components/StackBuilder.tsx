@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CopyBtn from "~/components/primitives/CopyBtn";
 import { CATEGORIES, PROVIDERS, type Provider } from "~/lib/providers";
-import { PROVIDERS_REF, type ProviderRef } from "~/lib/providers-ref";
+import { PROVIDERS_REF, type ProviderRef, formatAuthKind } from "~/lib/providers-ref";
 import { INSTALL_CMD } from "~/lib/site-facts.generated";
 import {
   STACK_MCP_PREREQUISITES,
@@ -59,19 +59,6 @@ function mergeCatalog(iconPaths: Record<string, string | null>): Merged[] {
     ref,
     iconPath: iconPaths[display.slug] ?? null,
   }));
-}
-
-function formatAuthKind(kind: ProviderRef["authKind"]): string {
-  switch (kind) {
-    case "oauth_pkce":
-      return "OAuth (PKCE)";
-    case "oauth_device":
-      return "OAuth (device)";
-    case "pat":
-      return "Personal access token";
-    case "api_key":
-      return "API key";
-  }
 }
 
 function buildEnvBlock(selected: Merged[]): string {

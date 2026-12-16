@@ -40,6 +40,8 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+// Same fence-aware stripper the docs freshness gate uses; one implementation for both.
+import { stripFencedCode } from "../../../scripts/freshness/lib.mjs";
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -124,24 +126,6 @@ const TOOL_CLI_EXTRAS: Record<string, string> = {
 // ---------------------------------------------------------------------------
 // Fact extraction
 // ---------------------------------------------------------------------------
-
-/** Blank out fenced code so heading-like lines inside it are never read as releases. */
-function stripFencedCode(text: string): string {
-  let fence: string | null = null;
-  return text
-    .split("\n")
-    .map((line) => {
-      const m = line.match(/^\s*(`{3,}|~{3,})/);
-      if (!fence) {
-        if (m) fence = m[1];
-        return m ? "" : line;
-      }
-      if (m && m[1][0] === fence[0] && m[1].length >= fence.length && /^\s*[`~]+\s*$/.test(line))
-        fence = null;
-      return "";
-    })
-    .join("\n");
-}
 
 /** Latest `## X.Y.Z (date)` heading in a changelog (skips `## Unreleased` and fenced examples). */
 export function latestReleaseFromChangelog(text: string): {

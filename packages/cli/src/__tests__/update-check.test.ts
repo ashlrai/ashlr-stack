@@ -94,6 +94,12 @@ describe("isNewer", () => {
   test("higher major → true", () => expect(isNewer("0.9.9", "1.0.0")).toBe(true));
   test("equal → false", () => expect(isNewer("1.2.3", "1.2.3")).toBe(false));
   test("remote older → false", () => expect(isNewer("1.2.3", "1.2.2")).toBe(false));
+  test("multi-digit segments compared numerically", () =>
+    expect(isNewer("0.9.0", "0.10.0")).toBe(true));
+  test("missing segments count as zero", () => {
+    expect(isNewer("1.2", "1.2.0")).toBe(false);
+    expect(isNewer("1.2", "1.2.1")).toBe(true);
+  });
 });
 
 // ── shouldCheck ───────────────────────────────────────────────────────────────

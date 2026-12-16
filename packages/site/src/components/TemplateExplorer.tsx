@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import CopyBtn from "~/components/primitives/CopyBtn";
-import { PROVIDERS_REF, type ProviderRef } from "~/lib/providers-ref";
+import { PROVIDERS_REF, type ProviderRef, formatAuthKind } from "~/lib/providers-ref";
 import {
   STACK_MCP_PREREQUISITES,
   formatOptionalStackMcp,
@@ -31,19 +31,6 @@ export interface Template {
 
 interface Props {
   templates: Template[];
-}
-
-function formatAuthKind(kind: ProviderRef["authKind"]): string {
-  switch (kind) {
-    case "oauth_pkce":
-      return "OAuth (PKCE)";
-    case "oauth_device":
-      return "OAuth (device)";
-    case "pat":
-      return "Personal access token";
-    case "api_key":
-      return "API key";
-  }
 }
 
 function buildRecipe(refs: ProviderRef[]): {

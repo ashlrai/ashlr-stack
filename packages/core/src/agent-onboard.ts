@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
+import { sameJson } from "./same-json.ts";
 
 /**
  * One-command onboarding: detect installed coding agents and register the
@@ -115,21 +116,6 @@ function binaryOnPath(binary: string, pathEnv: string): boolean {
 
 function isDetected(spec: ClientSpec, home: string, pathEnv: string): boolean {
   return existsSync(join(home, ...spec.detectDirRel)) || binaryOnPath(spec.binary, pathEnv);
-}
-
-function sameJson(a: unknown, b: unknown): boolean {
-  return JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
-}
-function sortKeys(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(sortKeys);
-  if (v && typeof v === "object") {
-    return Object.fromEntries(
-      Object.entries(v as Record<string, unknown>)
-        .sort(([x], [y]) => x.localeCompare(y))
-        .map(([k, val]) => [k, sortKeys(val)]),
-    );
-  }
-  return v;
 }
 
 const TOML_BLOCK = `[mcp_servers.${GATEWAY_SERVER_NAME}]\ncommand = "${GATEWAY_COMMAND}"\nargs = [${GATEWAY_ARGS.map((a) => `"${a}"`).join(", ")}]\n`;

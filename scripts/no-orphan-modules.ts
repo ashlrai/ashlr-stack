@@ -8,6 +8,7 @@ export const ENTRY_POINTS = [
   "packages/core/src/providers/index.ts",
   "packages/core/src/phantom.ts",
   "packages/core/src/config.ts",
+  "packages/core/src/telemetry.ts",
   "packages/core/src/mcp-writer.ts",
   "packages/cli/src/index.ts",
 ];
