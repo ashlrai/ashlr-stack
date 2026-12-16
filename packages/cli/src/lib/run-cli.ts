@@ -8,6 +8,7 @@ import {
   describeUnknownFlag,
   findUnknownFlag,
   resolveSubCommandChain,
+  unknownCommandHint,
   unknownHelpCommand,
 } from "./unknown-flags.ts";
 
@@ -101,12 +102,11 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
   // the error ourselves keeps the typo path fast and the output stable.
   const chain = await resolveSubCommandChain(cmd, rawArgs);
   if (chain.missing) {
-    const message = `Unknown command \`${chain.missing}\``;
+    const path = await commandPath(cmd, rawArgs);
+    const message = `Unknown command \`${chain.missing}\`. ${await unknownCommandHint(chain.target, chain.missing, path)}`;
     if (rawArgs.includes("--json")) {
-      const path = await commandPath(cmd, rawArgs);
-      const full = `${message}. Run \`${path} --help\` for usage.`;
-      io.stdout?.(JSON.stringify({ error: full }));
-      io.stderr(`  ${pc.red("✗")} ${full}`);
+      io.stdout?.(JSON.stringify({ error: message }));
+      io.stderr(`  ${pc.red("✗")} ${message}`);
     } else {
       await showUsage(chain.target, chain.parent);
       io.stderr(formatUsageError(message, io.env));
