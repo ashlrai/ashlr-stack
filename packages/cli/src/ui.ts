@@ -1,9 +1,22 @@
 import type { LogEvent, PromptRequest } from "@ashlr/stack-core";
-import * as p from "@clack/prompts";
+import type * as Clack from "@clack/prompts";
 import pc from "picocolors";
 import { EXIT_CODES } from "./exit-codes.ts";
 
 export const colors = pc;
+
+// @clack/prompts costs ~20 ms to evaluate and every command imports this file
+// for `colors`, so load it on first use. `require` is synchronous under Bun and
+// in the bundled build, which keeps the many sync `prompts.log.*` call sites.
+let clack: typeof Clack | undefined;
+/** The single @clack/prompts instance this CLI uses (tests spy on it). */
+export function loadClack(): typeof Clack {
+  clack ??= require("@clack/prompts") as typeof Clack;
+  return clack;
+}
+const p = new Proxy({} as typeof Clack, {
+  get: (_t, key) => loadClack()[key as keyof typeof Clack],
+});
 
 export function intro(message: string): void {
   p.intro(pc.bgMagenta(pc.white(` ${message} `)));
@@ -39,7 +52,7 @@ export function isInteractiveOutput(
   return stdout.isTTY === true && !env.CI;
 }
 
-type Spinner = ReturnType<typeof p.spinner>;
+type Spinner = ReturnType<typeof Clack.spinner>;
 
 /**
  * Drop-in for `p.spinner()`. On a TTY it is the @clack spinner; otherwise it
@@ -59,8 +72,33 @@ export function spinner(): Spinner {
   };
 }
 
+const LAZY_CLACK_KEYS = [
+  "cancel",
+  "confirm",
+  "intro",
+  "isCancel",
+  "log",
+  "multiselect",
+  "note",
+  "outro",
+  "password",
+  "select",
+  "text",
+] as const satisfies ReadonlyArray<keyof typeof Clack>;
+
 /** @clack/prompts with a non-TTY-safe `spinner` — every command spins through this. */
-export const prompts: typeof p = { ...p, spinner };
+export const prompts: typeof Clack = (() => {
+  // A plain object (not a Proxy) so tests can `spyOn(prompts, "spinner")`.
+  const out = { spinner } as typeof Clack;
+  for (const key of LAZY_CLACK_KEYS) {
+    Object.defineProperty(out, key, {
+      get: () => p[key],
+      enumerable: true,
+      configurable: true,
+    });
+  }
+  return out;
+})();
 
 /**
  * Bridge a running @clack spinner to the core pipeline's `log` + `prompt`

@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import * as clack from "@clack/prompts";
-import { spinnerBridge } from "../ui.ts";
+import { loadClack, spinnerBridge } from "../ui.ts";
+
+// ui.ts loads @clack/prompts lazily via require(), which Bun keeps separate from
+// an ESM import of the same package, so spy on the instance the CLI really uses.
+const clack = loadClack();
 
 /**
  * `stack add` runs the core pipeline under a spinner and hands it these two
