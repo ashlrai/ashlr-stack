@@ -17,10 +17,16 @@ test("the FAQ distinguishes the historical rotation attempt from its result", ()
   expect(fix).toContain("every call failed and the printed `envelopes` count was always 0");
   expect(fix).toContain("`WireResult.envelopes` is replaced by `present` and `missing`");
   expect(faq).toContain("../CHANGELOG.md#021-2026-10-16");
-  expect(faq).toContain("`phantom add <KEY> TODO_STACK_APPLY --rotate`, then retried without `--rotate`");
-  expect(faq).toContain("every call failed. The attempted option did not rotate secrets");
-  expect(faq).toContain("The old `envelopes` count was always 0");
-  expect(faq).toContain("does not establish the state of an individual vault or prescribe a migration");
+
+  const historicalAnswer = doc
+    .split(/^## How can I recognize the old behavior\?\r?$/m)[1]
+    ?.split(/^#{1,2} /m)[0]
+    .replace(/\s+/g, " ");
+  expect(historicalAnswer, 'missing FAQ answer for "How can I recognize the old behavior?"').toBeDefined();
+  expect(historicalAnswer).toContain("`phantom add <KEY> TODO_STACK_APPLY --rotate`, then retried without `--rotate`");
+  expect(historicalAnswer).toContain("every call failed. The attempted option did not rotate secrets");
+  expect(historicalAnswer).toContain("The old `envelopes` count was always 0");
+  expect(historicalAnswer).toContain("does not establish the state of an individual vault or prescribe a migration");
   expect(faq).toContain("`WireResult.envelopes` field was replaced by `present` and `missing`");
 });
 
