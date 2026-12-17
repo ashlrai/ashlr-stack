@@ -87,6 +87,14 @@ test("wiring history distinguishes the old placeholder from current missing valu
   expect(current).toMatch(/obtain the real value from its provider and\s+run `phantom add <NAME>`/);
 });
 
+test("wiring history puts the historical placeholder command before the documented change", () => {
+  const historicalCommand = doc.indexOf("`phantom add <KEY> TODO_STACK_APPLY --rotate`");
+  const documentedChangeHeading = doc.indexOf("\n## Documented change\n");
+
+  expect(historicalCommand).toBeGreaterThanOrEqual(0);
+  expect(documentedChangeHeading).toBeGreaterThan(historicalCommand);
+});
+
 test("current behavior description includes both present and missing results", () => {
   expect(describesCurrentResults(doc)).toBe(true);
 });
