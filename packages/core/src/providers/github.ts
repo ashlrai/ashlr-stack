@@ -11,7 +11,7 @@ import type {
   Resource,
 } from "./_base.ts";
 import { acceptVerifiedExisting, storeProviderSecret } from "./_credential-stage.ts";
-import { promptSecret, tryRevealSecret } from "./_helpers.ts";
+import { bearerHeaders, promptSecret, tryRevealSecret } from "./_helpers.ts";
 
 /**
  * GitHub — OAuth device flow (no local redirect needed, works in SSH/remote
@@ -112,11 +112,10 @@ async function fetchUser(token: string): Promise<Record<string, string> | undefi
     // Idempotent GET — retry transient 429s (GitHub's primary-rate-limit
     // responses usually carry Retry-After) + 5xx from github.com.
     const res = await fetchWithRetry("https://api.github.com/user", {
-      headers: {
-        Authorization: `Bearer ${token}`,
+      headers: bearerHeaders(token, {
         Accept: "application/vnd.github+json",
         "User-Agent": "ashlr-stack",
-      },
+      }),
     });
     if (!res.ok) return undefined;
     const body = (await res.json()) as Record<string, unknown>;
