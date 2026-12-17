@@ -175,6 +175,7 @@ test.each([
   "docs/apply-changelog-reader-guide.md",
   "docs/apply-changelog-reader-glossary.md",
   "docs/phantom-wiring-status.md",
+  "docs/phantom-wire-data-flow.md",
   "docs/apply-placeholder-upgrade-questions.md",
 ])(
   "relative file links in %s resolve inside the repository",
