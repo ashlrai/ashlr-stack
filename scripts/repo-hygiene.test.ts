@@ -200,7 +200,7 @@ test("stripMarkdownCode removes fenced blocks and inline code", () => {
   expect(extractMarkdownLinks(stripped)).toEqual(["./a.md", "./d.md"]);
 });
 
-test("CLI counts code markers without counting markers in non-code files", async () => {
+test("CLI counts TODO and FIXME markers without counting ordinary prose or non-code files", async () => {
   const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -220,7 +220,19 @@ test("CLI counts code markers without counting markers in non-code files", async
       for (const file of ["config.json", "script.py", "script.sh", "source.ts.md", "NOTES"]) {
         await writeFile(join(repo, file), "TODO: excluded\nFIXME: excluded\nXXX: excluded\nHACK: excluded\n");
       }
-      if (name === "mixed") await writeFile(join(repo, "source.ts"), "// FIXME: code marker\nconst TODO_suffix = 1;\n");
+      if (name === "mixed") {
+        await writeFile(
+          join(repo, "source.ts"),
+          [
+            "// TODO: add a fallback",
+            "// FIXME: handle empty input",
+            "// The todo list describes what to do next.",
+            "// The TODOS and FIXMEs sections are in the guide.",
+            "const TODO_suffix = 1;",
+            "",
+          ].join("\n"),
+        );
+      }
       if (name === "spaced-filename") {
         await writeFile(join(repo, "source with spaces.ts"), "// TODO: standalone marker\n// TODO another marker\nconst TODO_suffix = 1;\n");
         await writeFile(join(repo, "other.js"), "// TODO\nconst MYTODOS = 1;\n");
@@ -241,7 +253,7 @@ test("CLI counts code markers without counting markers in non-code files", async
         repo.deadCode.todoFixmeCount,
       ]),
     );
-    expect(counts).toEqual({ "docs-only": 0, mixed: 1, "spaced-filename": 3 });
+    expect(counts).toEqual({ "docs-only": 0, mixed: 2, "spaced-filename": 3 });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
