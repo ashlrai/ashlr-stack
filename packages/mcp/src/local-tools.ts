@@ -8,6 +8,9 @@
  * project config and the local registry — no Phantom, no network — so the
  * server builds the same report in-process through
  * `@ashlr/stack-core/reports`, the module the CLI commands themselves use.
+ * `stack_scan` is always a `scan --json` call — its only argv is the path and
+ * confidence, and `buildScanReport` in `@ashlr/stack-core/detect-source` is
+ * the same pipeline the CLI runs.
  * Anything stateful (`recommend` with `save: true`, which writes a recipe
  * into the project `cwd`) still spawns the CLI unchanged, and non-JSON
  * invocations spawn too so human-formatted output stays the CLI's alone.
@@ -31,6 +34,21 @@ export async function runCatalogTool(
   cwd?: string,
 ): Promise<StackResult | undefined> {
   switch (name) {
+    case "stack_scan": {
+      // Every stack_scan call is `scan --json` — a pure read with no prompts.
+      const { buildScanReport } = await import("@ashlr/stack-core/detect-source");
+      const result = await buildScanReport(String(input.path ?? "."), {
+        confidence: input.confidence === undefined ? undefined : String(input.confidence),
+        cwd,
+      });
+      // The CLI's --json error path: the message on stderr, exit 1.
+      if (!result.ok) return { stdout: "", stderr: `${result.problem}\n`, code: 1 };
+      return {
+        stdout: `${JSON.stringify({ hits: result.hits }, null, 2)}\n`,
+        stderr: "",
+        code: 0,
+      };
+    }
     case "stack_providers": {
       if (input.json !== true) return undefined;
       const { buildProvidersReport, resolveProviderCategory, unknownCategoryMessage } =

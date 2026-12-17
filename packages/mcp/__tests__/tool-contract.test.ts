@@ -97,11 +97,24 @@ test("live tools reject missing required fields and every wrong field type witho
   }
 }, 20_000);
 
+// Read tools the server answers in-process instead of dispatching to the
+// CLI: their result is the real report, and the fixture marker stays absent.
+const IN_PROCESS = new Set(["stack_scan"]);
+
 test("omitting optional arguments remains valid for every live tool without required fields", async () => {
   for (const tool of tools.filter((tool) => !tool.inputSchema.required?.length)) {
+    rmSync(marker, { force: true });
     const result = await client.callTool({ name: tool.name });
     expect(result.isError, tool.name).toBe(false);
-    expect(result.content).toEqual([{ type: "text", text: "contract fixture" }]);
+    if (IN_PROCESS.has(tool.name)) {
+      const content = result.content as Array<{ type: string; text?: string }>;
+      const text = content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
+      expect(JSON.parse(text).hits).toEqual(expect.any(Array));
+      expect(existsSync(marker)).toBe(false);
+    } else {
+      expect(result.content).toEqual([{ type: "text", text: "contract fixture" }]);
+      expect(existsSync(marker)).toBe(true);
+    }
   }
   await client.ping();
 }, 30_000);
