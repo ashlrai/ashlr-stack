@@ -11,6 +11,7 @@ import { type RetrievalHit, retrieve } from "./ai/catalog-index.ts";
 import { type RecommendOutput, formatRecommendOutput } from "./ai/recommend-output.ts";
 import { PROVIDERS_REF, PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
 import type { StackConfig } from "./config.ts";
+import { closestName } from "./errors.ts";
 import { getProvider, listProviderNames } from "./providers/index.ts";
 
 // ── providers ────────────────────────────────────────────────────────────────
@@ -49,7 +50,8 @@ export function resolveProviderCategory(input: string): string | null {
 }
 
 export function unknownCategoryMessage(input: string): string {
-  return `Unknown category "${input}". Use one of: ${PROVIDER_CATEGORY_NAMES.join(", ")}`;
+  const near = closestName(input.trim(), PROVIDER_CATEGORY_NAMES);
+  return `Unknown category "${input}".${near ? ` Did you mean ${near}?` : ""} Use one of: ${PROVIDER_CATEGORY_NAMES.join(", ")}. Run \`stack providers\` to see each provider's category.`;
 }
 
 export async function buildProvidersReport(category?: string): Promise<ProvidersReport> {

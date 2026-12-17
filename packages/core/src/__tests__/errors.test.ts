@@ -139,6 +139,13 @@ describe("closestName", () => {
     expect(closestName("neno", ["neon"], 1)).toBe("neon");
     expect(closestName("supbaase", ["supabase"], 0)).toBeUndefined();
   });
+
+  test("short names get a tighter limit, so unrelated commands are not suggested", () => {
+    expect(closestName("mcp", ["ci", "init"])).toBeUndefined();
+    expect(closestName("token", ["open", "list"])).toBeUndefined();
+    expect(closestName("ls", ["list", "ci"])).toBeUndefined();
+    expect(closestName("cii", ["ci"])).toBe("ci");
+  });
 });
 
 describe("StackError hint option", () => {
