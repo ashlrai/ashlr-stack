@@ -11,7 +11,7 @@ Many docs below are dated snapshots, research notes or proposals. Each one says 
 - [Getting started with the Ashlr tools together](getting-started-ecosystem.md): all seven tools (Phantom, Phantom Secrets, Locus, Lexicon, Ashlr Markdown, the ashlr plugin and Stack) with install commands.
 - [Copy-paste examples](examples.md): runnable command blocks, starting with `stack providers --json`.
 - [CLI command map](cli-command-map.md): every top-level command, an example, and what state it can change.
-- [Scan an existing project](scan-guide.md), [scan output examples](scan-output-examples.md) and [troubleshooting `stack scan`](scan-troubleshooting.md).
+- [Scan an existing project](scan-guide.md): inputs, JSON output and errors.
 - [Stack config files](stack-toml-schema.md): the `.stack.toml` and `.stack.local.toml` format the writer produces.
 - [Provider auth matrix](provider-auth-matrix.md): how each provider authenticates.
 - [Custom model endpoints](model-endpoints.md): `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `OLLAMA_HOST` and the allowed URLs.

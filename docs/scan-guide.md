@@ -14,9 +14,10 @@ stack scan --yes                            # add high-confidence detections wit
 ```
 
 `--path` accepts a relative or absolute directory path and defaults to `.`.
-Scanning is per directory, not recursive: point it at each nested project
-separately. A bare scan also works without a terminal. `--auto` requires a
-terminal unless combined with `--yes`; otherwise it exits with an error.
+Relative paths are resolved from the shell's working directory, not from the
+repository root. Scanning is per directory, not recursive: in a monorepo, point
+`--path` at each nested project separately. A bare scan also works without a
+terminal.
 
 ## Inputs and confidence
 
@@ -32,48 +33,130 @@ The scanner checks these paths relative to the selected directory:
 | `.env.example`, `.env.sample`, `.env.template` | Recognized variable names are medium signals; their values are not reported. |
 
 Only recognized names and paths count. Source code, arbitrary files, lockfiles,
-and actual `.env` files are not scanned. Missing input files are fine. The CLI
-rejects a missing or non-directory `--path`, invalid `--confidence`, and an
-unreadable or malformed root `package.json` instead of reporting a partial
-result.
+and actual `.env` files are not scanned. A missing `package.json` or other
+input file is fine; an empty directory succeeds with no hits.
 
 `--confidence` sets the minimum tier: `low`, `medium`, or `high` (case
 insensitive). The default is `medium`, or `high` with `--yes`, including when
 combined with `--json`. A provider with multiple signals is reported once at
-its highest signal confidence. The report shows up to three evidence strings;
-JSON includes all of them.
+its highest signal confidence. The human report shows up to three evidence
+strings per provider and suggests `stack add` commands; JSON includes all of
+them.
 
-## Results and adding providers
+## JSON output
 
-See [scan output examples](scan-output-examples.md) for reproducible empty and
-populated reports.
+`--json` writes an object with a `hits` array to stdout and exits 0. Each hit
+has `provider`, `confidence` (`low`, `medium` or `high`) and `sources` (evidence
+strings). JSON mode never prompts, adds or writes `.stack.toml`, even when
+combined with `--auto` or `--yes`.
 
-`--json` writes an object with a `hits` array. Each hit has `provider`,
-`confidence`, and `sources` fields. It exits without prompting or adding, even
-when combined with `--auto` or `--yes`.
+In an empty directory, or one with a `package.json` containing `{}`,
+`stack scan --json` prints:
+
+```json
+{
+  "hits": []
+}
+```
+
+An empty list means no recognized signals met the threshold; it does not prove
+there are no weaker signals. Try `--confidence low` to include them. The human
+report says `No providers detected` and suggests the same.
+
+For a directory containing this `package.json` and an empty `vercel.json`:
+
+```json
+{
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "@vercel/analytics": "^1.0.0"
+  }
+}
+```
+
+`stack scan --json` prints:
 
 ```json
 {
   "hits": [
     {
+      "provider": "supabase",
+      "confidence": "high",
+      "sources": [
+        "package.json:@supabase/supabase-js"
+      ]
+    },
+    {
       "provider": "vercel",
       "confidence": "high",
-      "sources": ["vercel.json"]
+      "sources": [
+        "package.json:@vercel/analytics",
+        "vercel.json"
+      ]
     }
   ]
 }
 ```
 
-When no signals meet the threshold, JSON is `{"hits": []}` and the human
-report says `No providers detected` and suggests `--confidence low`. Both
-exit successfully. This can mean there are no recognized signals **or** that
-all signals are below the threshold. An empty result returns before Phantom
-preflight and does not create `.stack.toml`, including with `--yes`. A
-non-terminal `--auto` without `--yes` still errors before the empty report;
-use `--json` for a headless read-only scan.
+Vercel's configuration file raises its confidence to high even though its
+analytics dependency is a medium signal.
+
+## Adding providers
 
 With qualifying results, `--auto` runs the Phantom preflight, seeds
 `.stack.toml` if needed, and asks before adding each registered provider;
 `--yes` implies `--auto` and adds without prompting. Providers already in the
-stack are skipped. Review the report and confidence before using these modes,
-since adding can provision or configure services.
+stack are skipped. An empty result returns before Phantom preflight and does
+not create `.stack.toml`, including with `--yes`. Review the report and
+confidence before using these modes, since adding can provision or configure
+services.
+
+## Errors
+
+Every error below exits 1 before any result is reported, so a partial scan is
+never mistaken for a complete one. In `--json` mode the message is plain text on
+stderr and stdout is empty. If both the confidence and the path are invalid,
+the confidence error is reported first.
+
+**Unknown confidence.** Retry with `low`, `medium` or `high`:
+
+```text
+Unknown confidence "hgih". Use one of: low, medium, high, for example `stack scan --confidence medium`.
+```
+
+**Missing path.** Check your working directory and spelling (`pwd`,
+`ls -ld ./apps/api`). The scan does not create a missing path:
+
+```text
+Path "./apps/api" does not exist. Check the spelling, or run `stack scan` from your project root.
+```
+
+**Path is a file.** Pass the project directory, not its `package.json`:
+
+```text
+Path "./apps/api/package.json" is a file, not a directory. Pass the project folder instead, for example `stack scan --path ./apps/api`.
+```
+
+**Malformed `package.json`.** The path in the message is derived from `--path`.
+Fix the JSON syntax (for example, a trailing comma or a missing brace) and
+rerun. The CLI checks JSON syntax only, not the full manifest schema or the
+syntax of the other scanned files:
+
+```text
+Invalid JSON in dependency manifest "package.json". Fix it and retry the scan.
+```
+
+**Unreadable `package.json`.** The text after the colon names the cause and the
+fix; for a permission error it reads `permission denied` and suggests a
+`chmod u+r` command. Make `package.json` a readable regular file, then retry:
+
+```text
+Cannot read dependency manifest "package.json": it is a directory, not a file. Remove or rename it, then retry.
+```
+
+**`--auto` without a terminal.** Use `--json` for a read-only report, or `--yes`
+only when you intend to add qualifying providers without prompts:
+
+```text
+stack scan --auto asks before each add and there is no terminal. Use --yes to add high-confidence hits headlessly, or --json for the report.
+```
