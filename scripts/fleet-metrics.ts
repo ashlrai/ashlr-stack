@@ -1,6 +1,4 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { readFleetJsonl } from "../packages/cli/src/lib/fleet-jsonl.ts";
+import { fleetRunsPath, readFleetJsonl } from "../packages/cli/src/lib/fleet-jsonl.ts";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
 const name = (value: unknown) => (typeof value === "string" && NAME.test(value) ? value : "unknown");
@@ -127,7 +125,7 @@ if (import.meta.main) {
     process.exitCode = 1;
   } else {
     try {
-      console.log(JSON.stringify(await fleetMetrics(args[2] ?? join(homedir(), ".ashlr-runs/metrics/jobs.jsonl"), args[0]!, args[1]!), null, 2));
+      console.log(JSON.stringify(await fleetMetrics(args[2] ?? fleetRunsPath("metrics", "jobs.jsonl"), args[0]!, args[1]!), null, 2));
     } catch {
       console.error("Cannot summarize metrics: check the ISO window and readable JSONL source (maximum 32 MiB).");
       process.exitCode = 1;
