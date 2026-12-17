@@ -49,20 +49,12 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 
 [Phantom wiring in `stack apply`](phantom-wiring-status.md): the vault inventory check, what each result means, and what the generated webhook examples do and do not verify.
 
-[Phantom wire code map](phantom-wire-code-map.md) points to the guide and implementation.
-
-Previous locations of the webhook guidance include the
-[verification comment context](phantom-wire-comment-context.md) and the
-[example source map](phantom-wire-example-source-map.md).
-
-The [former webhook example boundary page](phantom-wire-example-boundary.md) points to the current guidance and generator.
-
 ## The `stack apply` placeholder change
 
 In 0.2.1, `stack apply` stopped trying to write placeholder secrets into Phantom. Start with the [placeholder history](apply-placeholder-history.md) or the [placeholder FAQ](apply-placeholder-faq.md), then [troubleshooting `stack apply`](apply-troubleshooting.md) or [inspecting a result](apply-observation.md).
 
 - For operators: [FAQ, remediation and upgrade questionnaire](apply-placeholder-faq.md), [migration and migration questions](apply-placeholder-migration.md), [operator questions](apply-operator-questions.md), [operator checklist and migration unknowns](apply-placeholder-operator-checklist.md), [verify real values](apply-operator-verification.md), [review existing placeholders](apply-placeholder-review-checklist.md), [user impact](apply-user-impact.md), [upgrade check](apply-upgrade-check.md), [upgrade questions](apply-placeholder-upgrade-questions.md) and [upgrade note](apply-upgrade-note.md).
 - History: [placeholder history and timeline](apply-placeholder-history.md), [history](stack-apply-history.md), [where to find the history](apply-history-location.md), [historical command](apply-placeholder-command-history.md), [removal](apply-placeholder-removal.md) and [wiring history](apply-wiring-history.md).
-- Terminology: [short changelog glossary](apply-changelog-reader-glossary.md) and [terminology, examples and changelog wording](apply-placeholder-terminology.md) (previous path: [wiring terminology](apply-wiring-terminology.md)).
-- Changelog entries for the change: [reader guide, exact locations, release timeline, glossary and file differences](apply-changelog-reader-guide.md) (previous path: [reader note](apply-placeholder-reader-note.md)), [notes for upgraders](apply-changelog-reader-guide.md#upgrading-from-the-old-wiring), [term citations by entry](apply-changelog-reader-guide.md#term-citations-by-entry), [root and site comparison, consistency check and 0.2.1 cross-reference](apply-changelog-reader-guide.md#entry-by-entry-comparison), [maintenance and 0.2.1 review checklist](apply-changelog-reader-guide.md#maintaining-these-notes) and [site entry reference](apply-site-entry-reference.md).
+- Terminology: [short changelog glossary](apply-changelog-reader-glossary.md) and [terminology, examples and changelog wording](apply-placeholder-terminology.md).
+- Changelog entries for the change: [reader guide, exact locations, release timeline, glossary and file differences](apply-changelog-reader-guide.md), [notes for upgraders](apply-changelog-reader-guide.md#upgrading-from-the-old-wiring), [term citations by entry](apply-changelog-reader-guide.md#term-citations-by-entry), [root and site comparison, consistency check and 0.2.1 cross-reference](apply-changelog-reader-guide.md#entry-by-entry-comparison), [maintenance and 0.2.1 review checklist](apply-changelog-reader-guide.md#maintaining-these-notes) and [site entry reference](apply-site-entry-reference.md).
 - The same entries seen from the changelog side: [why the old wording stays](apply-changelog-reader-guide.md#why-the-old-wording-stays-in-the-changelogs), [reading the report](apply-changelog-reader-guide.md#reading-the-report), [comparison](apply-changelog-reader-guide.md#the-021-fix-entry), [placeholder timeline](changelog-placeholder-timeline.md) and [site change reference](site-apply-change-reference.md).
