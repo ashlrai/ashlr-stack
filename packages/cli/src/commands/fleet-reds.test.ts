@@ -432,6 +432,15 @@ test("a ✗ TODO failure followed by a real ✗ failure reports the real failure
   }
 });
 
+test("a ✗ failure marked # SKIP is excluded while unmarked ✗ failures are reported", () => {
+  const skipped = "✗ unavailable fixture (1ms) # SKIP";
+  const log = `${skipped}\n✗ handles SKIP tokens (2ms)\n✗ later failure (3ms)`;
+
+  expect(failingTests(skipped)).toEqual([]);
+  expect(failingTests(log)).toEqual(["handles SKIP tokens", "later failure"]);
+  expect(firstFailingTest(log)).toBe("handles SKIP tokens");
+});
+
 test("unmarked TAP failures are reported, including names that only resemble a directive", () => {
   expect(firstFailingTest("ok 1 - passing\nnot ok 2 - plain failure")).toBe("plain failure");
   expect(firstFailingTest("not ok 1 no dash failure")).toBe("no dash failure");
