@@ -78,6 +78,12 @@ describe("stack add <unknown provider>", () => {
     expect(out).not.toContain("No .stack.toml");
   });
 
+  it("a prefix of one provider suggests it", () => {
+    const { stdout, stderr, code } = runCli(["add", "verc"], mkTmp());
+    expect(code).toBe(1);
+    expect(stdout + stderr).toContain('Unknown provider "verc". Did you mean vercel?');
+  });
+
   it("a name with no close match names it and shows the command to run", () => {
     const { stdout, stderr, code } = runCli(["add", "zzzzzzzz"], mkTmp());
     expect(code).toBe(1);
