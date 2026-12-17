@@ -20,7 +20,7 @@ function missingFileTargets(destinations: string[], document: URL): string[] {
   );
 }
 
-test.each(["phantom-wire-example-boundary.md", "phantom-wiring-status.md"])(
+test.each(["phantom-wiring-status.md", "phantom-wire-example-source-map.md"])(
   "relative file links in %s resolve from the document",
   (filename) => {
     const document = new URL(filename, docs);

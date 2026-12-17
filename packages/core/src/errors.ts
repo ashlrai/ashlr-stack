@@ -180,12 +180,24 @@ function editDistance(a: string, b: string): number {
   return prev[b.length];
 }
 
-/** The candidate within `max` edits of `name` (case-insensitive), if any. */
+/**
+ * The candidate within `max` edits of `name` (case-insensitive), if any. The
+ * limit shrinks for short names (one edit per three letters), so `mcp` does
+ * not "mean" `ci` and `token` does not "mean" `open`.
+ */
 export function closestName(name: string, candidates: string[], max = 2): string | undefined {
+  // `ver` is not near `vercel` by edit distance, but it is plainly a prefix:
+  // accept a prefix of 3+ letters when exactly one candidate starts with it.
+  if (max > 0 && name.length >= 3) {
+    const lower = name.toLowerCase();
+    const starts = candidates.filter((n) => n.toLowerCase().startsWith(lower));
+    if (starts.length === 1) return starts[0];
+  }
+  const limit = Math.min(max, Math.max(1, Math.floor(name.length / 3)));
   const best = candidates
     .map((n) => ({ n, d: editDistance(name.toLowerCase(), n.toLowerCase()) }))
     .sort((x, y) => x.d - y.d)[0];
-  return best && best.d <= max ? best.n : undefined;
+  return best && best.d <= limit ? best.n : undefined;
 }
 
 export class ProviderNotFoundError extends StackError {

@@ -57,6 +57,21 @@ describe("option diagnostics", () => {
     );
   });
 
+  test("an unknown option nothing is close to lists what the command accepts", () => {
+    expect(
+      describeUnknownFlag({
+        flag: "--yes",
+        command: "stack remove",
+        options: ["--json", "--env"],
+      }),
+    ).toBe(
+      "Unknown option --yes for `stack remove`. It accepts --env, --json. Run `stack remove --help` for its options.",
+    );
+    expect(describeUnknownFlag({ flag: "--yes", command: "stack x", options: [] })).toContain(
+      "It takes no options.",
+    );
+  });
+
   test.each([undefined, "--json"])("unknown options with suggestion %s", (suggestion) => {
     const hint = suggestion ? " Did you mean --json?" : "";
     expect(describeUnknownFlag({ flag: "--jsn", command: "stack list", suggestion })).toBe(

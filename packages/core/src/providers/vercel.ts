@@ -84,7 +84,7 @@ const vercel: Provider = {
     return { id: project.id, displayName: project.name };
   },
 
-  async materialize(ctx, resource, auth): Promise<Materialized> {
+  async materialize(_ctx, resource, auth): Promise<Materialized> {
     return {
       secrets: { [TOKEN_SECRET]: auth.token },
       urls: {

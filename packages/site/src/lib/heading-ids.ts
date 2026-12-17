@@ -3,7 +3,7 @@
  * links and `DocsToc.astro` builds the on-this-page nav — both must derive
  * the *same* slug from the same heading, so the logic lives here.
  */
-export function slugifyHeading(input: string): string {
+function slugifyHeading(input: string): string {
   return input
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")

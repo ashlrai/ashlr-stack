@@ -20,7 +20,7 @@ export interface CliResult {
   code: number;
 }
 
-export interface RunCliOptions {
+interface RunCliOptions {
   /** Kill the child after this many milliseconds. Default: no limit. */
   timeout?: number;
   /** `code` when the child has no exit status. Default 0, as the per-file copies had. */
@@ -51,7 +51,7 @@ export function runCli(
   };
 }
 
-export interface TmpDirs {
+interface TmpDirs {
   /** Create a temp directory named `<prefix>XXXXXX`, removed after the current test. */
   (prefix: string): string;
   /** Remove an existing directory after the current test. Returns `dir`. */

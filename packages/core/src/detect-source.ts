@@ -1,7 +1,7 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
-import { SourceDirectoryNotFoundError, fsError } from "./errors.ts";
+import { dirname, join, resolve } from "node:path";
+import { SourceDirectoryNotFoundError, fsError, isEnoent } from "./errors.ts";
 
 /**
  * Source-level provider detection. Reads package.json / requirements.txt /
@@ -424,4 +424,114 @@ async function scanEnvExample(
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// ── shared read-only scan report ───────────────────────────────────────────
+
+/** One row of the `stack scan --json` payload — the CLI and MCP shapes match. */
+export interface ScanReportHit {
+  provider: string;
+  confidence: DetectionConfidence;
+  sources: string[];
+}
+
+export type ScanReport = { ok: true; hits: ScanReportHit[] } | { ok: false; problem: string };
+
+export interface ScanReportOptions {
+  /** The raw `--confidence` value; "" or unset means no flag was given. */
+  confidence?: string;
+  /** Confidence floor when `confidence` is unset: "high" under `--yes`, else "medium". */
+  defaultMinimum?: DetectionConfidence;
+  /** Directory `requested` resolves against. Default: process.cwd(). */
+  cwd?: string;
+}
+
+/**
+ * The read-only half of `stack scan`: validate the confidence flag and the
+ * path, read the dependency manifest once (a malformed one is a refusal, not
+ * a partial report), run `scanSource`, and apply the confidence floor.
+ *
+ * Shared by the CLI's `--json` branch and the MCP server's in-process
+ * `stack_scan` handler so both emit the same `{ hits }` payload and the same
+ * refusal text. `requested` is quoted in error text exactly as typed; it
+ * resolves against `opts.cwd` — for the CLI that is the process cwd, for MCP
+ * the tool call's validated project directory.
+ */
+export async function buildScanReport(
+  requested: string,
+  opts: ScanReportOptions = {},
+): Promise<ScanReport> {
+  const rawConfidence = (opts.confidence ?? "").trim().toLowerCase();
+  if (
+    rawConfidence &&
+    rawConfidence !== "low" &&
+    rawConfidence !== "medium" &&
+    rawConfidence !== "high"
+  ) {
+    return {
+      ok: false,
+      problem: `Unknown confidence "${opts.confidence}". Use one of: low, medium, high, for example \`stack scan --confidence medium\`.`,
+    };
+  }
+  const cwd = resolve(opts.cwd ?? ".", requested);
+  const problem = scanPathProblem(requested, cwd);
+  if (problem) return { ok: false, problem };
+
+  // The shared scanner tolerates broken manifests to collect other signals;
+  // the report must not present that partial scan as a complete result.
+  const manifestPath = join(cwd, "package.json");
+  const manifestLabel = join(requested, "package.json");
+  let manifest: string | undefined;
+  try {
+    manifest = await readFile(manifestPath, "utf8");
+  } catch (err) {
+    if (!isEnoent(err)) {
+      return {
+        ok: false,
+        problem: fsError(
+          "SOURCE_FILE_UNREADABLE",
+          "read",
+          manifestPath,
+          err,
+          `read dependency manifest "${manifestLabel}"`,
+        ).message,
+      };
+    }
+  }
+  if (manifest !== undefined) {
+    try {
+      JSON.parse(manifest);
+    } catch {
+      return {
+        ok: false,
+        problem: `Invalid JSON in dependency manifest "${manifestLabel}". Fix it and retry the scan.`,
+      };
+    }
+  }
+
+  const minimum = (rawConfidence || opts.defaultMinimum || "medium") as DetectionConfidence;
+  const hits = await scanSource(cwd, { preloadedPackageJson: manifest });
+  const order: Record<DetectionConfidence, number> = { low: 0, medium: 1, high: 2 };
+  return {
+    ok: true,
+    hits: hits
+      .filter((h) => order[h.confidence] >= order[minimum])
+      .map((h) => ({ provider: h.provider, confidence: h.confidence, sources: [...h.signals] })),
+  };
+}
+
+/**
+ * Why `--path` cannot be scanned, with the fix, or undefined for a directory.
+ * A missing path and a file need different fixes, so they get different
+ * messages.
+ */
+function scanPathProblem(requested: string, absolute: string): string | undefined {
+  try {
+    if (statSync(absolute).isDirectory()) return undefined;
+    return `Path "${requested}" is a file, not a directory. Pass the project folder instead, for example \`stack scan --path ${dirname(requested)}\`.`;
+  } catch (err) {
+    if (isEnoent(err) || (err as NodeJS.ErrnoException).code === "ENOTDIR")
+      return `Path "${requested}" does not exist. Check the spelling, or run \`stack scan\` from your project root.`;
+    return fsError("SOURCE_DIRECTORY_UNREADABLE", "read", requested, err).message;
+  }
 }

@@ -16,7 +16,7 @@ export interface Contract {
   /** The `ashlr.doctor` v1 wrapper every tool's `doctor --json` carries. */
   doctor?: DoctorRules;
 }
-export interface DoctorRules {
+interface DoctorRules {
   kind: string;
   schema_version: number;
   required: string[];
@@ -25,7 +25,7 @@ export interface DoctorRules {
   check_required: string[];
   check_id_pattern: string;
 }
-export interface FieldRule {
+interface FieldRule {
   type: "string" | "integer" | "object" | "array";
   const?: string | number;
   pattern?: string;

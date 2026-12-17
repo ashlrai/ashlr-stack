@@ -1,11 +1,10 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { type Dirent, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
-import { isEnoent, isRecord } from "@ashlr/stack-core";
+import { isEnoent, isRecord, sha256Hex } from "@ashlr/stack-core";
 import { fileStartsWithShebang } from "../../../core/src/phantom-process.ts";
 import {
   type FleetSourceStatus,
@@ -239,12 +238,12 @@ export function parseWorktreePorcelain(text: string): WorktreeInfo[] {
   return out;
 }
 
-export type GcClass = "preserve" | "collect-candidate";
+type GcClass = "preserve" | "collect-candidate";
 /** Evidence basis: verified PR result, verified EMPTY result, DONE-NOOP, or inferred EMPTY. */
-export type GcBasis = "result-pr" | "result-empty" | "done-noop" | "empty-inferred";
-export type ResultClass = "pr" | "empty" | "archived" | "denied" | "abort" | "other" | "none";
+type GcBasis = "result-pr" | "result-empty" | "done-noop" | "empty-inferred";
+type ResultClass = "pr" | "empty" | "archived" | "denied" | "abort" | "other" | "none";
 
-export interface GcEntry {
+interface GcEntry {
   name: string;
   path: string;
   class: GcClass;
@@ -311,8 +310,6 @@ function lastResultClass(text: string): { cls: Exclude<ResultClass, "none"> | nu
   if (line.startsWith("RESULT ABORT ")) return { cls: "abort", line };
   return { cls: "other", line };
 }
-
-const sha256Hex = (buf: Buffer | string) => createHash("sha256").update(buf).digest("hex");
 
 /** Bounded regular-file read returning raw bytes (for the rules sha256 pin). */
 async function readFleetBytes(path: string, maxBytes = 1024 * 1024) {

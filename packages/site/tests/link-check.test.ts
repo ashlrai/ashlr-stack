@@ -138,49 +138,94 @@ function checkLinks(files: string[]): { broken: string[]; fileLinks: number } {
 }
 
 test("relative file links and anchors resolve in docs/apply-history-location.md", () => {
+  expectRelativeFileLinksInsideRepo(APPLY_HISTORY_LOCATION);
   const { broken, fileLinks } = checkLinks([APPLY_HISTORY_LOCATION]);
   expect(fileLinks).toBeGreaterThan(0);
   expect(broken).toEqual([]);
 });
 
-function expectRelativeFileLinksInsideRepo(doc: string): void {
+function checkRelativeFileLinksInsideRepo(
+  doc: string,
+  markdown = readFileSync(doc, "utf8"),
+): { fileLinks: number; broken: string[] } {
   const repo = realpathSync(ROOT);
   const targets: string[] = [];
-  marked.walkTokens(marked.lexer(readFileSync(doc, "utf8")), (token) => {
+  marked.walkTokens(marked.lexer(markdown), (token) => {
     if (token.type !== "link" || !token.href || /^(?:[a-z][a-z\d+.-]*:|[\/#?])/i.test(token.href)) {
       return;
     }
     targets.push(token.href);
   });
 
-  expect(targets.length).toBeGreaterThan(0);
+  const broken: string[] = [];
   for (const target of targets) {
     const path = resolve(dirname(doc), decodeURIComponent(target.split(/[?#]/, 1)[0]));
-    expect(statSync(path, { throwIfNoEntry: false })?.isFile(), target).toBe(true);
+    if (!statSync(path, { throwIfNoEntry: false })?.isFile()) {
+      broken.push(`missing file: ${target}`);
+      continue;
+    }
     const location = relative(repo, realpathSync(path));
     const outsideRepo = isAbsolute(location) || location === ".." || location.startsWith(`..${sep}`);
-    expect(outsideRepo, target).toBe(false);
+    if (outsideRepo) broken.push(`outside repository: ${target}`);
   }
+  return { fileLinks: targets.length, broken };
 }
 
-test("relative file links in docs/phantom-wire-comment-context.md resolve inside the repository", () => {
-  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-comment-context.md"));
+function expectRelativeFileLinksInsideRepo(doc: string, markdown = readFileSync(doc, "utf8")): void {
+  const { fileLinks, broken } = checkRelativeFileLinksInsideRepo(doc, markdown);
+  expect(fileLinks).toBeGreaterThan(0);
+  expect(broken).toEqual([]);
+}
+
+test("relative file links in docs/phantom-wire-example-review.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-example-review.md"));
 });
 
-test("relative file links in docs/phantom-wire-code-map.md resolve inside the repository", () => {
-  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-code-map.md"));
+test("relative file link check reports a missing Markdown fixture target", () => {
+  const fixture = join(ROOT, "packages/site/tests/__fixtures__/relative-file-links.md");
+  expect(checkRelativeFileLinksInsideRepo(fixture)).toEqual({
+    fileLinks: 2,
+    broken: ["missing file: ./missing-target.md"],
+  });
 });
 
 test("relative file links in docs/apply-wiring-history.md resolve inside the repository", () => {
   expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
 });
 
-test.each(["docs/apply-placeholder-reader-note.md", "docs/apply-changelog-reader-guide.md"])(
+test("relative file links in docs/phantom-wire-signature-status.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-signature-status.md"));
+});
+
+test.each([
+  "docs/apply-changelog-reader-guide.md",
+  "docs/README.md",
+  "docs/phantom-wire-signature-review.md",
+  "docs/changelog-apply-reader-questions.md",
+  "docs/apply-changelog-reader-glossary.md",
+  "docs/changelog-placeholder-timeline.md",
+  "docs/phantom-wiring-status.md",
+  "docs/phantom-wire-data-flow.md",
+  "docs/apply-placeholder-upgrade-questions.md",
+  "docs/phantom-wire-assumptions.md",
+  "docs/phantom-wire-review-questions.md",
+])(
   "relative file links in %s resolve inside the repository",
   (doc) => {
     expectRelativeFileLinksInsideRepo(join(ROOT, doc));
   },
 );
+
+test("the reader guide link check reports a missing relative file in a fixture", () => {
+  const guide = join(ROOT, "docs/apply-changelog-reader-guide.md");
+  const fixture = "[Changelog](../CHANGELOG.md#unreleased)";
+  const missing = "./missing-reader-guide-fixture.md#section";
+
+  expectRelativeFileLinksInsideRepo(guide, fixture);
+  expect(() =>
+    expectRelativeFileLinksInsideRepo(guide, `${fixture}\n\n[Missing](${missing})`),
+  ).toThrow(missing);
+});
 
 // The docs pages are .astro, which the markdown checks above do not read. A raw
 // <h2> gets no generated id, so every in-site anchor needs an explicit id="".

@@ -1,29 +1,9 @@
 import { type StackConfig, readConfig } from "@ashlr/stack-core/config";
 import { formatJson } from "@ashlr/stack-core/json-file";
+import { buildListReport } from "@ashlr/stack-core/reports";
 import { defineCommand } from "citty";
 import { exitWithJsonError } from "../lib/json-error.ts";
-import { type ServiceReportEntry, serviceReportEntries } from "../lib/service-report.ts";
 import { colors } from "../ui.ts";
-
-/**
- * Stable machine shape for `stack list --json`. Fields may be added but
- * existing ones must not change meaning. Secret *names* only, never values.
- */
-interface ListReport {
-  schema: "ashlr.stack.list/v1";
-  project_id: string | null;
-  template: string | null;
-  services: ServiceReportEntry[];
-}
-
-function buildListReport(config: StackConfig): ListReport {
-  return {
-    schema: "ashlr.stack.list/v1",
-    project_id: config.stack.project_id ?? null,
-    template: config.stack.template ?? null,
-    services: serviceReportEntries(config),
-  };
-}
 
 export const listCommand = defineCommand({
   meta: { name: "list", description: "List services configured in this stack." },

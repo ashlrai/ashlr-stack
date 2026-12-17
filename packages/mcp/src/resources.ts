@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-export const RESOURCE_FILES = [".stack.toml", ".stack.local.toml", ".mcp.json"] as const;
+const RESOURCE_FILES = [".stack.toml", ".stack.local.toml", ".mcp.json"] as const;
 
 const URI_PREFIX = "stack://current/";
 

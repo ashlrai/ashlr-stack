@@ -334,7 +334,7 @@ function failureSummary(reports: DoctorReport[], preflightRefused: boolean): str
   return `${parts.join(", and ")}; see the red lines above.`.replace(/^./, (c) => c.toUpperCase());
 }
 
-export async function runReconcile(cwd: string, json: boolean): Promise<void> {
+async function runReconcile(cwd: string, json: boolean): Promise<void> {
   const config = await readConfig(cwd).catch(() => undefined);
   const configured = config ? Object.keys(config.services) : [];
 

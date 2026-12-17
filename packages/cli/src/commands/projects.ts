@@ -6,6 +6,7 @@ import {
   unregisterProject,
 } from "@ashlr/stack-core";
 import { formatJson } from "@ashlr/stack-core/json-file";
+import { buildProjectsReport } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { noConfigMessage } from "../lib/not-in-stack.ts";
@@ -19,34 +20,6 @@ import { colors, intro, outro, outroError } from "../ui.ts";
  *   stack projects remove <name|path>
  *   stack projects where <name>
  */
-/**
- * Stable machine shape for `stack projects list --json`. Fields may be added
- * but existing ones must not change meaning.
- */
-interface ProjectsReport {
-  schema: "ashlr.stack.projects/v1";
-  total: number;
-  projects: Array<{
-    name: string;
-    path: string;
-    project_id: string;
-    template: string | null;
-    services: string[];
-    last_seen: string;
-  }>;
-}
-
-async function buildProjectsReport(): Promise<ProjectsReport> {
-  const projects = (await listProjects()).map((p) => ({
-    name: p.name,
-    path: p.path,
-    project_id: p.project_id,
-    template: p.template ?? null,
-    services: [...p.services],
-    last_seen: p.last_seen,
-  }));
-  return { schema: "ashlr.stack.projects/v1", total: projects.length, projects };
-}
 
 const projectsListCommand = defineCommand({
   meta: { name: "list", description: "List every Stack-enabled project on this machine." },

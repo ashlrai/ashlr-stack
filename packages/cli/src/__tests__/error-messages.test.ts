@@ -464,6 +464,33 @@ describe("--debug", () => {
     expect(r.stderr).toMatch(/^\s+at /m);
   });
 
+  test("a directory given to `stack scan` points at --path", () => {
+    const r = stack(["scan", "./app"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Pass it as `stack scan --path ./app`.");
+    expect(r.out).not.toContain("Quote a value");
+  });
+
+  test("an unknown subcommand lists the valid ones", () => {
+    const r = stack(["templates", "show"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Unknown command `show`. Use one of: list, apply.");
+  });
+
+  test("a short unknown command is not matched to an unrelated one", () => {
+    const r = stack(["mcp"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Unknown command `mcp`. Run `stack --help` to list commands.");
+    expect(r.out).not.toContain("Did you mean");
+  });
+
+  test("an unknown category suggests the nearest and the list", () => {
+    const r = stack(["providers", "--category", "databse"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('Unknown category "databse". Did you mean database?');
+    expect(r.out).toContain("Run `stack providers`");
+  });
+
   test("takeDebugFlag leaves wrapped commands' own --debug alone", () => {
     expect(takeDebugFlag(["list", "--debug"])).toEqual({ argv: ["list"], debug: true });
     expect(takeDebugFlag(["--debug", "list"])).toEqual({ argv: ["list"], debug: true });

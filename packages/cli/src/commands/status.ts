@@ -1,6 +1,7 @@
 import { type StackConfig, hasConfig, readConfig } from "@ashlr/stack-core/config";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { PhantomTimeoutError, listSecrets, probePhantomInstalled } from "@ashlr/stack-core/phantom";
+import { type ServiceReportEntry, serviceReportEntries } from "@ashlr/stack-core/reports";
 import { defineCommand } from "citty";
 import { exitWithJsonError } from "../lib/json-error.ts";
 import {
@@ -10,7 +11,6 @@ import {
   PROVIDERS_STEP,
   formatNextStep,
 } from "../lib/next-step.ts";
-import { type ServiceReportEntry, serviceReportEntries } from "../lib/service-report.ts";
 import {
   STATUS_CHECK_CONCURRENCY,
   STATUS_CHECK_TIMEOUT_MS,

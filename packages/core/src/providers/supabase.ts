@@ -155,7 +155,7 @@ const supabase: Provider = {
   },
 
   async materialize(
-    ctx: ProviderContext,
+    _ctx: ProviderContext,
     resource: Resource,
     auth: AuthHandle,
   ): Promise<Materialized> {
