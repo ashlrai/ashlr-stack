@@ -178,6 +178,7 @@ test("relative file links in docs/apply-wiring-history.md resolve inside the rep
 test.each([
   "docs/apply-placeholder-reader-note.md",
   "docs/apply-changelog-reader-guide.md",
+  "docs/apply-changelog-reader-glossary.md",
   "docs/phantom-wire-example-source-map.md",
   "docs/phantom-wiring-status.md",
 ])(
