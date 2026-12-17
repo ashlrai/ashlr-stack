@@ -668,7 +668,7 @@ test.each([
     codePaths: ["a.ts"],
   },
 ])("CLI reports a zero TODO count for $name", async ({ files, codePaths }) => {
-  const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { mkdir, mkdtemp, readFile, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
@@ -684,14 +684,18 @@ test.each([
     for (const [name, body] of Object.entries(files)) await writeFile(join(repo, name), body);
     expect(spawnSync("git", ["-C", repo, "add", "."]).status).toBe(0);
     await installGh(bin);
-    const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
+    const report = join(dir, "report.md");
+    const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json", "--md", report], {
       env: ghEnv(bin),
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
     const json = JSON.parse(result.stdout);
     expect(json.repos).toHaveLength(1);
+    expect(json.repos[0].name).toBe("clean-fixture");
+    expect(json.repos[0].code.files).toBe(codePaths.length);
     expect(json.repos[0].deadCode.todoFixmeCount).toBe(0);
+    expect(await readFile(report, "utf8")).toMatch(/^- Dead code: .*; TODO\/FIXME: 0$/m);
     await expect(gitGrepCount(repo, TODO_MARKER_PATTERN, codePaths)).resolves.toBe(0);
   } finally {
     await rm(dir, { recursive: true, force: true });
