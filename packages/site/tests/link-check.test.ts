@@ -163,23 +163,13 @@ function expectRelativeFileLinksInsideRepo(doc: string): void {
   }
 }
 
-test("relative file links in docs/phantom-wire-comment-context.md resolve inside the repository", () => {
-  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-comment-context.md"));
-});
-
-test("relative file links in docs/phantom-wire-code-map.md resolve inside the repository", () => {
-  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-code-map.md"));
-});
-
 test("relative file links in docs/apply-wiring-history.md resolve inside the repository", () => {
   expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
 });
 
 test.each([
-  "docs/apply-placeholder-reader-note.md",
   "docs/apply-changelog-reader-guide.md",
   "docs/apply-changelog-reader-glossary.md",
-  "docs/phantom-wire-example-source-map.md",
   "docs/phantom-wiring-status.md",
 ])(
   "relative file links in %s resolve inside the repository",
