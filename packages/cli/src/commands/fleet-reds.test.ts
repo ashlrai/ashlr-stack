@@ -314,6 +314,12 @@ for (const [reporter, output] of [
   });
 }
 
+test("a lone TAP not ok line ending in # TODO reports no failures", () => {
+  const log = "not ok 1 - deferred assertion # TODO";
+  expect(failingTests(log)).toEqual([]);
+  expect(firstFailingTest(log)).toBeNull();
+});
+
 test("a TAP not ok line marked SKIP is not a failure", () => {
   expect(firstFailingTest("not ok 1 - unavailable feature # SKIP")).toBeNull();
 });
