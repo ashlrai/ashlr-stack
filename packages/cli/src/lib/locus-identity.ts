@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { isEnoent } from "../../../core/src/errors.ts";
 import { parseJsonRecord } from "../../../core/src/fleet/is-record.ts";
 import { pickEnv } from "../../../core/src/phantom-process.ts";
 
@@ -101,8 +102,7 @@ export function readPinnedAlias(
   } catch {
     return { kind: "unreadable" };
   }
-  const code = (r.error as { code?: string } | undefined)?.code;
-  if (code === "ENOENT") return { kind: "not_installed" };
+  if (isEnoent(r.error)) return { kind: "not_installed" };
   // whoami exits non-zero when nothing is pinned (or the pin cannot be read).
   // Checked by status, not by `error`: some Bun versions also set `error` for a
   // plain non-zero exit. A timeout or a kill leaves status null (unreadable).

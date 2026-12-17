@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
 import { scanSource } from "@ashlr/stack-core/detect-source";
 import { fsError, isEnoent } from "@ashlr/stack-core/errors";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -140,7 +141,7 @@ export const scanCommand = defineCommand({
           sources: h.signals,
         })),
       };
-      process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
+      process.stdout.write(formatJson(output));
       return;
     }
 

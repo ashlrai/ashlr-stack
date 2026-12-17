@@ -16,6 +16,7 @@ import {
   toServiceEntry,
   writeConfig,
 } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors, intro, outro, outroError, prompts } from "../ui.ts";
@@ -283,7 +284,7 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
       services_added: servicesAdded,
       services_kept: servicesKept,
     };
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    process.stdout.write(formatJson(report));
   } catch (err) {
     fail((err as Error).message);
   }

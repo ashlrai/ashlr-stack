@@ -1,4 +1,5 @@
 import { getService, readConfig, scanSource, writeConfig } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -292,5 +293,5 @@ async function runRemoveJson(
     upstream_kept: true,
     keep_remote: keepRemote,
   };
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(formatJson(report));
 }

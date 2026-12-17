@@ -1,4 +1,5 @@
 import { type StackConfig, readConfig } from "@ashlr/stack-core/config";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand } from "citty";
 import { exitWithJsonError } from "../lib/json-error.ts";
 import { type ServiceReportEntry, serviceReportEntries } from "../lib/service-report.ts";
@@ -40,7 +41,7 @@ export const listCommand = defineCommand({
       } catch (err) {
         exitWithJsonError(err);
       }
-      process.stdout.write(`${JSON.stringify(buildListReport(config), null, 2)}\n`);
+      process.stdout.write(formatJson(buildListReport(config)));
       return;
     }
 

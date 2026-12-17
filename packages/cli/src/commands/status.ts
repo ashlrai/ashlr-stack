@@ -1,4 +1,5 @@
 import { type StackConfig, hasConfig, readConfig } from "@ashlr/stack-core/config";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { PhantomTimeoutError, listSecrets, probePhantomInstalled } from "@ashlr/stack-core/phantom";
 import { defineCommand } from "citty";
 import { exitWithJsonError } from "../lib/json-error.ts";
@@ -269,7 +270,7 @@ export const statusCommand = defineCommand({
         ...(loaded.secretCountError ? { secretCountError: loaded.secretCountError } : {}),
         ...(loaded.installedError ? { installedError: loaded.installedError } : {}),
       });
-      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      process.stdout.write(formatJson(report));
       return;
     }
 

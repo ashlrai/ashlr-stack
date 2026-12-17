@@ -1,3 +1,4 @@
+import { formatJson } from "@ashlr/stack-core/json-file";
 import {
   PROVIDER_CATEGORY_NAMES as CATEGORIES,
   buildProvidersReport,
@@ -39,7 +40,7 @@ export const providersCommand = defineCommand({
     }
     const report = await buildProvidersReport(category);
     if (args.json) {
-      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      process.stdout.write(formatJson(report));
       return;
     }
 

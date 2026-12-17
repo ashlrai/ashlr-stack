@@ -8,6 +8,7 @@ import {
   readConfig,
   writeConfig,
 } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { buildTemplatesReport } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { unknownTemplateMessage } from "../lib/not-in-stack.ts";
@@ -24,7 +25,7 @@ const templatesListCommand = defineCommand({
   },
   async run({ args }) {
     if (args.json) {
-      process.stdout.write(`${JSON.stringify(await buildTemplatesReport(), null, 2)}\n`);
+      process.stdout.write(formatJson(await buildTemplatesReport()));
       return;
     }
     intro("stack templates");

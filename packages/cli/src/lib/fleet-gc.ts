@@ -328,9 +328,8 @@ async function readFleetBytes(path: string, maxBytes = 1024 * 1024) {
       await file.close();
     }
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
     return {
-      status: (code === "ENOENT" ? "missing" : "invalid") as FleetSourceStatus,
+      status: (isEnoent(error) ? "missing" : "invalid") as FleetSourceStatus,
       bytes: null,
     };
   }
