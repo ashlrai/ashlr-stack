@@ -169,9 +169,9 @@ List provider presets, or apply a preset through the service setup flow. These p
 ### `stack scan [--path <path>] [--auto] [--yes] [--confidence <tier>] [--json]`
 
 In an existing repo, detect services Stack could manage. Scans:
-- `package.json` dependencies (e.g., `@supabase/supabase-js` → Supabase).
-- `.env.example` / `.env` keys (e.g., `SENTRY_DSN` → Sentry).
-- Config files (`next.config.js`, `wrangler.toml`, etc.).
+- Dependency manifests (`package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`).
+- `.env.example`, `.env.sample`, and `.env.template` variable names (actual `.env` files are not scanned).
+- Provider config files (`vercel.json`, `wrangler.toml`, `supabase/config.toml`, `fly.toml`, `render.yaml`, `.github/workflows`, etc.).
 
 `--path` picks the directory (default `.`); a missing or non-directory path exits 1. `--confidence low|medium|high` sets the minimum tier to report and act on; the default is `medium`, or `high` with `--yes`, and an unknown tier exits 1. With `--auto`, offer setup for detections. `--json` emits detections without provisioning; `--yes` implies automatic setup at the selected confidence threshold. Without a terminal, plain `stack scan` prints the same read-only report and `--auto` without `--yes` exits 1. There is no `scan --dry-run` flag.
 
@@ -561,10 +561,10 @@ When the user describes *what they're building* rather than *which providers to 
 ```bash
 # 1. Pick providers from a brief and freeze as a Recipe
 stack recommend "B2B SaaS with auth, AI, and payments" --save
-# → .stack/recipes/saas-auth-ai-payments.toml
+# → .stack/recipes/b2b-saas-with-auth-ai-and-payments.toml
 
 # 2. Provision the saved recipe; optional wiring results require verification
-stack apply saas-auth-ai-payments
+stack apply b2b-saas-with-auth-ai-and-payments
 ```
 
 Same flow from an agent over MCP:
@@ -572,8 +572,8 @@ Same flow from an agent over MCP:
 ```
 User: I'm building a SaaS — help me pick and wire the stack.
 Agent: [calls stack_recommend { query: "B2B SaaS with auth, AI, and payments", save: true }]
-       → recipe id: saas-auth-ai-payments
-       [calls stack_apply { recipe_id: "saas-auth-ai-payments" }]
+       → recipe id: b2b-saas-with-auth-ai-and-payments
+       [calls stack_apply { recipe_id: "b2b-saas-with-auth-ai-and-payments" }]
        → setup report; inspect provider failures and optional wiring results.
 ```
 

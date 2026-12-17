@@ -63,13 +63,15 @@ export class CostTracker {
       totalInputTokens: 0,
       totalOutputTokens: 0,
       totalCostUsd: 0,
-      perBackend: {},
+      // No prototype: a backend named "__proto__" or "constructor" is a
+      // normal key, never inherited or silently set on Object.prototype.
+      perBackend: Object.create(null),
     };
     for (const r of this.records) {
       summary.totalInputTokens += r.inputTokens;
       summary.totalOutputTokens += r.outputTokens;
       summary.totalCostUsd += r.costUsd;
-      if (!summary.perBackend[r.backend]) {
+      if (!Object.hasOwn(summary.perBackend, r.backend)) {
         summary.perBackend[r.backend] = { inputTokens: 0, outputTokens: 0, costUsd: 0, calls: 0 };
       }
       const slot = summary.perBackend[r.backend];

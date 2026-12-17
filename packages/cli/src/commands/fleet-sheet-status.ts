@@ -18,9 +18,9 @@ import { type FleetSourceStatus, fleetRunsPath, readFleetJsonl } from "../lib/fl
  * one run: did a LATER execution write that sheet, or is it still stale?
  */
 
-export const defaultRunsPath = (): string => fleetRunsPath("stacksync", "job-runs.jsonl");
+const defaultRunsPath = (): string => fleetRunsPath("stacksync", "job-runs.jsonl");
 
-export interface SheetStatusReportWithSource extends SheetStatusReport {
+interface SheetStatusReportWithSource extends SheetStatusReport {
   /** Underlying table read result; anything but "ok" means the surface is degraded. */
   source: FleetSourceStatus;
 }
@@ -44,7 +44,7 @@ export async function collectSheetStatusReport(
   };
 }
 
-export interface SheetReconcileReportWithSource extends Omit<SheetReconcileReport, "verdict"> {
+interface SheetReconcileReportWithSource extends Omit<SheetReconcileReport, "verdict"> {
   /** "unknown" when the table could not be read — a missing record is not evidence. */
   verdict: SheetReconcileVerdict | "unknown";
   source: FleetSourceStatus;
@@ -83,7 +83,7 @@ const AGE_UNITS: [number, string][] = [
   [60_000, "m"],
 ];
 /** "3h" / "45m" / "12s" — compact enough for a one-line-per-sheet glance. */
-export const ageLabel = (ms: number): string => {
+const ageLabel = (ms: number): string => {
   for (const [unit, label] of AGE_UNITS) if (ms >= unit) return `${Math.floor(ms / unit)}${label}`;
   return `${Math.floor(ms / 1000)}s`;
 };

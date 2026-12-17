@@ -63,7 +63,7 @@ HOME=$(mktemp -d) bun test                  # full suite, isolated home
 bunx tsc --noEmit -p tsconfig.json
 bunx biome check .
 bun run packages/cli/src/index.ts --help   # the CLI from source
-bash scripts/fast-check.sh                 # typecheck + test packages changed vs origin/main
+bash scripts/fast-check.sh [base]          # typecheck + isolated-home tests for changed packages (default origin/main)
 ```
 
 `scripts/fast-check.sh` includes uncommitted work but only looks under
@@ -77,10 +77,10 @@ but many tests read docs by name; CONTRIBUTING.md shows how to find them. The fu
 
 Things that trip agents up:
 
-- **No TTY.** Agent shells have no TTY. `stack scan` without flags prints the human report; use `stack scan --json` to parse it. `stack scan --auto` without `--yes` exits 1, since it would ask before each add. See [scan troubleshooting](docs/scan-troubleshooting.md) for errors and recovery. `stack init` skips the template picker; pass `--template <name>` (see `stack templates list`).
+- **No TTY.** Agent shells have no TTY. `stack scan` without flags prints the human report; use `stack scan --json` to parse it. `stack scan --auto` without `--yes` exits 1, since it would ask before each add. See the [scan guide](docs/scan-guide.md#errors) for errors and recovery. `stack init` skips the template picker; pass `--template <name>` (see `stack templates list`).
 - **`stack init --dryRun` still writes.** It provisions nothing, but it writes `.stack.toml`, `.stack.local.toml` and `.gitignore` and registers the project in `~/.stack/projects.json`. Run it in a scratch directory, and set `STACK_REGISTRY_DIR` to a temp dir to keep `~/.stack` clean.
 - **MCP from source needs the CLI too.** Point the server at the source CLI with `STACK_BIN` (see `packages/mcp/README.md`), or build `packages/cli` so `dist/index.js` exists. Otherwise every tool call fails with "Could not run the 'stack' CLI".
-- **MCP tests run the built bundles.** `packages/mcp/__tests__/server.test.ts` drives `packages/mcp/dist/server.js` and `packages/cli/dist/index.js` and only builds them when they are missing. After changing CLI or MCP source, run `bun run --cwd packages/cli build && bun run --cwd packages/mcp build` before trusting an MCP test failure. Root `bun run build` works too but also builds the site, which rewrites tracked files (see below).
+- **MCP smoke tests rebuild both bundles.** `packages/mcp/__tests__/server.test.ts` builds the CLI and MCP packages before exercising `packages/mcp/dist/server.js` and `packages/cli/dist/index.js`.
 - **`stack onboard` edits files in your home directory.** Without `--apply` it only prints a plan. Use `--home <dir>` to point it at a scratch directory.
 - **`bun run build` rewrites tracked site files** (`packages/site/public/install.ps1`, `packages/site/src/data/CHANGELOG.md`, `public/llms*.txt`, `public/mcp.json`, `public/openapi.json`, `public/.well-known/ai-plugin.json`, `src/data/site-facts.json` and the generated CLI/MCP/facts references in `src/lib/`). Review the generated diff after a local build and keep only changes relevant to your work. Preserve any pre-existing site edits when cleaning up generated files.
 - **Templates are embedded.** The CLI reads starter templates from `packages/core/src/templates.generated.ts`, not from `templates/`, so the npm bundle and the standalone binaries carry them. After adding or editing `templates/<name>/stack.toml`, run `node scripts/gen-bundled-templates.mjs` and commit the result; `packages/core/src/__tests__/templates.test.ts` fails when it is stale.
@@ -143,7 +143,7 @@ The full checklist is [docs/adding-a-provider.md](docs/adding-a-provider.md).
 
 Pull requests and the merge queue need only the **CI Gate** check: typecheck,
 the Tier-1 security tests, `bun run check:crypto` and two secret scans (the
-table is in [CONTRIBUTING.md](CONTRIBUTING.md#what-ci-requires)). The full set
+summary is in [CONTRIBUTING.md](CONTRIBUTING.md#what-ci-requires)). The full set
 below mirrors the daily run on `main` in `.github/workflows/ci.yml`, and a red
 daily run opens a FIX-MAIN issue, so run it locally before a large change. Every
 line runs from the repo root:

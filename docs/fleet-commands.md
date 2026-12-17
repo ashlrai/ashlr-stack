@@ -92,7 +92,53 @@ same contract dispatchd applies today. It does not change dispatchd's lane
 admission — it reports what a capability-driven scheduler would see. Declare
 resources in `capabilities.json` beside the queue directory
 (`{ "schema": "fleet.capabilities.v1", "resources": { "<id>": { "roles": [...],
-"capabilities": [...], "tiers": [...] } } }`); absent or invalid declarations
-fall back to the implementer default and are counted in `capabilitiesDropped`.
+"capabilities": [...], "tiers": [...] } } }`); absent declarations (missing file
+or unlisted resource) fall back to the implementer default without incrementing
+`sources.capabilitiesDropped`. Invalid per-resource entries inside a valid
+`capabilities.json` fall back to the implementer default and increment
+`sources.capabilitiesDropped` (a malformed or wrong-schema file sets
+`sources.capabilities` to `"invalid"` with `sources.capabilitiesDropped: 0`).
+
+## Outcome trends report
+
+Run from a Stack checkout with Bun (`scripts/fleet-metrics.ts`):
+
+```sh
+bun scripts/fleet-metrics.ts 2026-01-01T00:00:00Z 2026-01-08T00:00:00Z
+# Optional third argument: path to a different jobs.jsonl
+```
+
+The read-only JSON report groups event counts by lane and repo, using `unknown` when a name is missing or invalid. Both window endpoints are inclusive. `finish` and `reap` events count as reaps. Counts are events, so repeated events count repeatedly. Compare equal-length windows to see trends.
+
+Merge yield is the number of distinct PR URLs published by a group in the window that have a `MERGED` outcome by the window end, divided by distinct PR URLs published by that group in the window. It is null with no PRs. Outcomes are joined by URL regardless of file order; outcomes after the window are excluded. Open PRs remain in the denominator, so recent cohorts can have an understated yield. A URL published in multiple groups contributes to each group. Rows without a PR URL do not enter the denominator.
+
+Each group's `checks` counts use the same published PRs as merge yield. Each PR counts once as `pending`, `skipped`, `failed`, `success`, or `unknown`, based on its newest outcome by the window end. For equal timestamps, the last row wins. Older `red` and `green` values count as `failed` and `success`. A legacy `checks_red: true` also counts as `failed` when `checks` is absent or null. A legacy `false` alone, an unrecognized check value, or a missing outcome counts as `unknown`.
+
+Failure signatures are fixed categories: precheck skips, empty finishes/reaps, empty publishes, and publish errors. They count events and can overlap across a job; they do not expose error text, codes, job IDs, or URLs. Lane and repo are input metadata and should themselves contain no secrets. Unrecognized events are ignored; recognized events with invalid timestamps are counted separately. The report requires explicit ISO timestamps with a timezone and a complete, valid JSONL regular file of at most 32 MiB; missing, malformed, oversized, or symlink sources fail rather than presenting partial results as complete.
+
+## Job run records
+
+The source core package exports `runJobStages`, `appendJobRunRecord`,
+`JOB_RUN_SCHEMA`, and `SYNC_STAGES` from `packages/core/src/fleet/job-run.ts`.
+This is a library API, not a CLI command or an automatic integration with a
+running Stacksync deployment. Check the installed package version before using it.
+
+`runJobStages` runs supplied stages in order. Each stage receives mutable
+`rowsIn` and `rowsOut` counters. A thrown error stops execution, preserves that
+stage's partial counts, and marks later stages skipped. The returned
+`fleet.job-run.v1` record includes stage timings, overall counts, status, and
+the last error. Callers must check `record.status`; stage failures are returned
+in the record rather than thrown. Invalid or negative counts become zero.
+
+By default the runner writes one JSON line to stdout. Set `logLine: false` to
+silence it, or provide a sink. `tablePath` also appends a JSONL record, creating
+parent directories as needed. If that append fails, the returned and logged
+record carries `persistError`; there is no persisted record for that attempt.
+Errors are flattened and length-limited, but are not redacted. Do not include
+secrets or row payloads in error messages or other caller-supplied fields.
+A throwing log sink can still reject the call.
+
+`SYNC_STAGES` names the conventional Stacksync stages; callers supply the actual
+stage functions. Records describe only runs that use this API.
 
 For authoring and reviewing fleet jobs, see [Fleet job prompts](fleet-job-prompts.md).

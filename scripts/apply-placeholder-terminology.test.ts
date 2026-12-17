@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, relative, sep } from "node:path";
 
 // This glossary absorbed the former apply-terminology-examples.md and
 // apply-wiring-terminology.md guides; their checks live here. The JSON examples
@@ -122,14 +123,20 @@ describe("apply placeholder terminology", () => {
     ]);
   });
 
-  test("the glossary links both changelogs and every relative file link resolves", () => {
+  test("the glossary links both changelogs and every relative file link resolves inside the repository", () => {
     expect(doc).toContain("](../CHANGELOG.md)");
     expect(doc).toContain("](../packages/site/src/data/CHANGELOG.md)");
     const links = relativeFileLinks(doc);
     expect(links.length).toBeGreaterThan(0);
+    const repository = realpathSync(root);
     for (const link of links) {
       const url = new URL(link, guideUrl);
       expect(statSync(url, { throwIfNoEntry: false })?.isFile(), `Broken relative file link: ${link}`).toBe(true);
+      const target = relative(repository, realpathSync(url));
+      expect(
+        target === ".." || target.startsWith(`..${sep}`) || isAbsolute(target),
+        `Relative file link points outside the repository: ${link}`,
+      ).toBe(false);
     }
   });
 });

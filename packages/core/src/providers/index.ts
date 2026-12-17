@@ -65,7 +65,9 @@ export function listProviderNames(): string[] {
 }
 
 export async function getProvider(name: string): Promise<Provider> {
-  const loader = registry[name];
-  if (!loader) throw new ProviderNotFoundError(name);
+  // Own keys only: `registry` is a plain object, so a name like "constructor"
+  // or "toString" would otherwise resolve to an Object.prototype member.
+  const loader = Object.hasOwn(registry, name) ? registry[name] : undefined;
+  if (!loader) throw new ProviderNotFoundError(name, Object.keys(registry));
   return loader();
 }

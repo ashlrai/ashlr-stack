@@ -17,7 +17,7 @@ What `stack_apply` does:
 - Writes optional commented webhook stub files for supported recipe providers; the app must implement and verify their handlers.
 - Attempts credential, MCP and split-config writes during setup. These effects are not atomic and failures can leave partial state. The final doctor call is informational and does not establish application acceptance.
 
-If the user requests skipping optional wiring (e.g. `/stack:apply rec_xxx --noWire`), call with `no_wire: true`. The wrapper forwards the CLI flag `--noWire`; provider setup, credential storage and config writes still occur. This is not a dry run. Confirm the requested recipe and provider effects before calling.
+If the user requests skipping optional wiring (e.g. `/stack:apply b2b-saas-with-auth-ai-and-payments --noWire`), call with `no_wire: true`. The wrapper forwards the CLI flag `--noWire`; provider setup, credential storage and config writes still occur. This is not a dry run. Confirm the requested recipe and provider effects before calling.
 
 Read the returned text, including failures and skips, and summarize:
 - Which providers were added

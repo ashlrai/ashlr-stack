@@ -86,19 +86,25 @@ test("blank-line-separated entries survive CRLF line endings", () => {
   expect(parseLatestRelease(loose.replace(/\n/g, "\r\n"))).toEqual(parseLatestRelease(loose));
 });
 
-// Per-entry Unicode: parseReleaseEntries splits a Unicode release without altering any code point.
-// @ts-expect-error plain .mjs module without type declarations
-import { parseReleaseEntries } from "./freshness/lib.mjs";
+// Multi-entry Unicode: parseLatestRelease keeps every Unicode bullet and continuation verbatim.
 const multi = read("./__fixtures__/changelog/unicode-multi-entry.md");
 
 test("each Unicode bullet is retained exactly, with its continuation line", () => {
   const release = parseLatestRelease(multi);
   expect(release.heading).toBe("9.1.0 (2026-11-03)");
-  expect(parseReleaseEntries(release.entry)).toEqual([
-    "- **`stack añadir`** — « guillemets », “curly quotes”, and an em dash — kept verbatim.",
-    "- Ключевые слова: Привет, мир; हिन्दी; ไทย; 🧑🏽‍💻 (skin tone + ZWJ).\n  Continuation line keeps ñ and 日本語.",
-    "- NFC é (U+00E9) and NFD e + U+0301 stay distinct: é vs é.",
-  ]);
+  expect(release.entry).toBe(
+    [
+      "### Added",
+      "",
+      "- **`stack añadir`** — « guillemets », “curly quotes”, and an em dash — kept verbatim.",
+      "- Ключевые слова: Привет, мир; हिन्दी; ไทย; 🧑🏽‍💻 (skin tone + ZWJ).",
+      "  Continuation line keeps ñ and 日本語.",
+      "",
+      "### Fixed",
+      "",
+      "- NFC é (U+00E9) and NFD e + U+0301 stay distinct: é vs é.",
+    ].join("\n"),
+  );
   expect(release.entry).not.toContain("Older café entry");
 });
 
@@ -111,9 +117,6 @@ test("the parser does not normalize: NFC and NFD forms stay different", () => {
 test("Unicode entries survive CRLF line endings", () => {
   const crlf = multi.replace(/\n/g, "\r\n");
   expect(parseLatestRelease(crlf)).toEqual(parseLatestRelease(multi));
-  expect(parseReleaseEntries(parseLatestRelease(crlf).entry)).toEqual(
-    parseReleaseEntries(parseLatestRelease(multi).entry),
-  );
 });
 
 test("a Unicode release heading inside a fenced code block is ignored", () => {

@@ -1,9 +1,11 @@
 import {
   addSecret,
   addService,
+  closestName,
   findProviderRef,
   findSwap,
   hasConfig,
+  listProviderNames,
   readConfig,
   revealSecret,
   suggestSwaps,
@@ -11,6 +13,7 @@ import {
 } from "@ashlr/stack-core";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
 import { defineCommand } from "citty";
+import { noConfigMessage } from "../lib/not-in-stack.ts";
 import { removeVaultSecrets, requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
@@ -65,26 +68,25 @@ export const swapCommand = defineCommand({
     const fromRef = findProviderRef(from);
     const toRef = findProviderRef(to);
 
-    if (!fromRef) {
-      outroError(`Unknown provider "${from}". Run \`stack providers\` to see the catalog.`);
-      return;
-    }
-    if (!toRef) {
-      outroError(`Unknown provider "${to}". Run \`stack providers\` to see the catalog.`);
+    if (!fromRef || !toRef) {
+      const name = fromRef ? to : from;
+      const near = closestName(name, listProviderNames());
+      const hint = near ? ` Did you mean ${near}?` : "";
+      outroError(`Unknown provider "${name}".${hint} Run \`stack providers\` to see the catalog.`);
       return;
     }
 
     // ── 2. Same category check ────────────────────────────────────────────
     if (fromRef.category !== toRef.category) {
       outroError(
-        `Cannot swap: "${from}" is ${colors.bold(fromRef.category)} but "${to}" is ${colors.bold(toRef.category)}. Both providers must be in the same category.`,
+        `Cannot swap: "${from}" is ${colors.bold(fromRef.category)} but "${to}" is ${colors.bold(toRef.category)}. Both providers must be in the same category; run \`stack providers --category ${fromRef.category}\` for alternatives to ${from}.`,
       );
       return;
     }
 
     // ── 3. Confirm `from` is actually configured ──────────────────────────
     if (!hasConfig()) {
-      outroError("No .stack.toml found. Run `stack init` first.");
+      outroError(noConfigMessage());
       return;
     }
 
@@ -92,7 +94,11 @@ export const swapCommand = defineCommand({
     const fromEntry = config.services[from];
     if (!fromEntry) {
       outroError(
-        `"${from}" is not configured in this stack — nothing to swap from.\nRun \`stack list\` to see active services.`,
+        `"${from}" is not in this stack, so there is nothing to swap from. ${
+          config.services[to]
+            ? `${to} is already configured; run \`stack list\` to see the stack.`
+            : `Run \`stack add ${to}\` to add ${to} directly, or \`stack list\` to see what is configured.`
+        }`,
       );
       return;
     }
@@ -165,7 +171,9 @@ export const swapCommand = defineCommand({
         initialValue: true,
       });
       if (!confirmed || prompts.isCancel(confirmed)) {
-        outroError("Cancelled.");
+        outroError(
+          `Cancelled; nothing was changed. Run \`stack swap ${from} ${to}\` to try again.`,
+        );
         return;
       }
       console.log();
@@ -173,7 +181,6 @@ export const swapCommand = defineCommand({
 
     // ── 8. Provision `to` ─────────────────────────────────────────────────
     const spinner = prompts.spinner();
-    let toProvisioned = false;
 
     try {
       spinner.start(`Provisioning ${to}…`);
@@ -182,7 +189,6 @@ export const swapCommand = defineCommand({
         interactive: process.stdout.isTTY === true,
         ...spinnerBridge(spinner, `Provisioning ${to}…`),
       });
-      toProvisioned = true;
       spinner.stop(`${colors.green("●")} ${to} provisioned.`);
     } catch (err) {
       spinner.stop(colors.red("Provisioning failed."));

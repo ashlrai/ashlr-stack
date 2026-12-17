@@ -1,41 +1,9 @@
 import { type StackConfig, readConfig } from "@ashlr/stack-core/config";
+import { formatJson } from "@ashlr/stack-core/json-file";
+import { buildListReport } from "@ashlr/stack-core/reports";
 import { defineCommand } from "citty";
 import { exitWithJsonError } from "../lib/json-error.ts";
 import { colors } from "../ui.ts";
-
-/**
- * Stable machine shape for `stack list --json`. Fields may be added but
- * existing ones must not change meaning. Secret *names* only, never values.
- */
-interface ListReport {
-  schema: "ashlr.stack.list/v1";
-  project_id: string | null;
-  template: string | null;
-  services: Array<{
-    name: string;
-    provider: string;
-    resource_id: string | null;
-    region: string | null;
-    secrets: string[];
-    mcp: string | null;
-  }>;
-}
-
-function buildListReport(config: StackConfig): ListReport {
-  return {
-    schema: "ashlr.stack.list/v1",
-    project_id: config.stack.project_id ?? null,
-    template: config.stack.template ?? null,
-    services: Object.entries(config.services).map(([name, entry]) => ({
-      name,
-      provider: entry.provider,
-      resource_id: entry.resource_id ?? null,
-      region: entry.region ?? null,
-      secrets: [...(entry.secrets ?? [])],
-      mcp: entry.mcp ?? null,
-    })),
-  };
-}
 
 export const listCommand = defineCommand({
   meta: { name: "list", description: "List services configured in this stack." },
@@ -53,7 +21,7 @@ export const listCommand = defineCommand({
       } catch (err) {
         exitWithJsonError(err);
       }
-      process.stdout.write(`${JSON.stringify(buildListReport(config), null, 2)}\n`);
+      process.stdout.write(formatJson(buildListReport(config)));
       return;
     }
 

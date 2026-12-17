@@ -168,7 +168,7 @@ export const applyCommand = defineCommand({
 
     if (failures.length > 0) {
       outroError(
-        `Some providers failed: ${failures.map((f) => `${f.name}: ${f.message}`).join("; ")}`,
+        `Some providers failed: ${failures.map((f) => `${f.name}: ${f.message}`).join("; ")}. Fix the cause, then run \`stack apply ${recipe.id}\` again.`,
       );
       return;
     }
@@ -194,13 +194,15 @@ async function pickRecipe(id?: string): Promise<Recipe | null> {
   const all = await listRecipes();
   if (all.length === 0) {
     outroError(
-      "No recipes in .stack/recipes. Run `stack recommend` first, or ask Claude to synthesize one.",
+      'No recipes in .stack/recipes, so there is nothing to apply. Save one with `stack recommend "<what you are building>" --save`, then run `stack apply` again.',
     );
     return null;
   }
 
   if (!process.stdout.isTTY) {
-    outroError(`No recipe id given. Available: ${all.map((r) => r.id).join(", ")}.`);
+    outroError(
+      `No recipe id given, and there is no terminal to pick one in. Available: ${all.map((r) => r.id).join(", ")}. Run \`stack apply ${all[0].id}\`.`,
+    );
     return null;
   }
 

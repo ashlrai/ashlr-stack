@@ -1,10 +1,11 @@
+import { closestName } from "@ashlr/stack-core/errors";
 import type { ArgsDef, CommandDef } from "citty";
 
 /**
  * Find the first option on the command line that the resolved command does
  * not declare.
  *
- * citty 0.1.6 parses unknown options into `args` and never complains, so a
+ * citty parses unknown options into `args` and never complains, so a
  * typo was silently dropped and the command ran without it: `stack list --jsn`
  * printed the human list with exit 0, and `stack upgrade --json` printed a
  * banner an agent could not parse. runCli refuses the command instead.
@@ -19,7 +20,7 @@ import type { ArgsDef, CommandDef } from "citty";
  *   - negative numbers such as `-1`, which are values, not options,
  *   - `--no-<flag>` negation of a declared flag, and `--help`/`-h`.
  */
-export interface UnknownFlag {
+interface UnknownFlag {
   /** The option as typed, without any `=value`. */
   flag: string;
   /** The command it was given to, e.g. `stack templates list`. */
@@ -41,8 +42,12 @@ export interface UnknownFlag {
    * the positionals the command does take, in order.
    */
   extra?: string[];
+  /** For `extra`: the command's string options, to point a stray value at one (`--path`). */
+  valueOptions?: string[];
   /** A declared option was supplied without its value. */
   missingValue?: boolean;
+  /** The command's long options (kebab-cased, no `--help`), listed when nothing is close to the typo. */
+  options?: string[];
 }
 
 type Resolvable<T> = T | Promise<T> | (() => T) | (() => Promise<T>);
@@ -54,28 +59,6 @@ async function resolveValue<T>(value: Resolvable<T> | undefined): Promise<T | un
 const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 const camel = (name: string) => name.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 const isOption = (token: string) => token.startsWith("-") && token !== "-" && !/^-\d/.test(token);
-
-function distance(a: string, b: string): number {
-  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let prev = row[0];
-    row[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const next = row[j];
-      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = next;
-    }
-  }
-  return row[b.length];
-}
-
-/** The candidate within `max` edits of `name` (case-insensitive), if any. */
-export function closestName(name: string, candidates: string[], max = 2): string | undefined {
-  const best = candidates
-    .map((n) => ({ n, d: distance(name.toLowerCase(), n.toLowerCase()) }))
-    .sort((x, y) => x.d - y.d)[0];
-  return best && best.d <= max ? best.n : undefined;
-}
 
 function check(tokens: string[], args: ArgsDef, command: string, leaf = false): UnknownFlag | null {
   const long = new Set<string>(["help"]);
@@ -110,7 +93,13 @@ function check(tokens: string[], args: ArgsDef, command: string, leaf = false): 
     if (token === "--") break;
     if (!token.startsWith("-") || token === "-" || /^-\d/.test(token)) {
       seen++;
-      if (leaf && seen > positionals.length) return { flag: token, command, extra: positionals };
+      if (leaf && seen > positionals.length)
+        return {
+          flag: token,
+          command,
+          extra: positionals,
+          valueOptions: [...valued].filter((n) => n.length > 1),
+        };
       continue;
     }
     if (token.startsWith("--")) {
@@ -131,7 +120,8 @@ function check(tokens: string[], args: ArgsDef, command: string, leaf = false): 
         [...long].filter((n) => n !== "help"),
       );
       const suggestion = best ? `--${kebab(best)}` : undefined;
-      return { flag, command, suggestion };
+      const options = [...long].filter((n) => n !== "help").map((n) => `--${kebab(n)}`);
+      return { flag, command, suggestion, options };
     }
     const letters = token.slice(1).split("=")[0];
     for (const c of letters) {
@@ -194,6 +184,56 @@ export async function findUnknownFlag<T extends ArgsDef = ArgsDef>(
 }
 
 /**
+ * The deepest command a raw argv resolves to, walking citty's rule at each
+ * level: the first token that does not start with "-" names the subcommand
+ * (and a bare "--" ends the search). Mirrors citty's `_findSubCommand` —
+ * an exact key first, then each subcommand's `meta.alias` — so a name that
+ * resolves to nothing comes back as `missing` with the chain it was found
+ * under. Used both to report an unknown command without letting citty
+ * resolve every lazy subcommand, and to pick the command whose usage a
+ * parse error should print.
+ */
+// A command anywhere in the tree — citty's own SubCommandsDef types children
+// as CommandDef<any>; a specific CommandDef<T> is not assignable to
+// CommandDef<ArgsDef> under citty 0.2's stricter generics.
+// biome-ignore lint/suspicious/noExplicitAny: mirrors citty's SubCommandsDef
+type AnyCommand = CommandDef<any>;
+
+export async function resolveSubCommandChain(
+  cmd: AnyCommand,
+  rawArgs: string[],
+  parent?: AnyCommand,
+): Promise<{ target: AnyCommand; parent?: AnyCommand; missing?: string }> {
+  const subCommands = await resolveValue(
+    cmd.subCommands as Resolvable<Record<string, Resolvable<CommandDef>>> | undefined,
+  );
+  if (!subCommands || Object.keys(subCommands).length === 0) {
+    return { target: cmd, parent };
+  }
+  const end = rawArgs.indexOf("--");
+  const own = end < 0 ? rawArgs : rawArgs.slice(0, end);
+  const index = own.findIndex((arg) => !arg.startsWith("-"));
+  if (index < 0) return { target: cmd, parent };
+  const name = own[index] as string;
+  let sub = await resolveValue(subCommands[name]);
+  if (!sub) {
+    // citty also matches each subcommand's meta.alias.
+    for (const candidate of Object.values(subCommands)) {
+      const resolved = await resolveValue(candidate);
+      const meta = (await resolveValue(
+        resolved?.meta as Resolvable<{ alias?: string | string[] }> | undefined,
+      )) as { alias?: string | string[] } | undefined;
+      if (meta?.alias && [meta.alias].flat().includes(name)) {
+        sub = resolved;
+        break;
+      }
+    }
+  }
+  if (!sub) return { target: cmd, parent, missing: name };
+  return resolveSubCommandChain(sub, rawArgs.slice(index + 1), cmd);
+}
+
+/**
  * The command a raw argv resolves to, as typed (`stack env show`), following
  * the same "first token without a leading -" rule as citty.
  */
@@ -212,6 +252,72 @@ export async function commandPath<T extends ArgsDef = ArgsDef>(
   const sub = await resolveValue(subCommands[name]);
   if (!sub) return command;
   return commandPath(sub, rawArgs.slice(index + 1), `${command} ${name}`);
+}
+
+/**
+ * Verbs people try from other CLIs, mapped to what Stack calls them. Only
+ * consulted for top-level commands, after the typo check finds no near match.
+ */
+const COMMAND_ALIASES: Record<string, string> = {
+  install: "stack add <provider>",
+  provision: "stack add <provider>",
+  uninstall: "stack remove <provider>",
+  delete: "stack remove <provider>",
+  rm: "stack remove <provider>",
+  logout: "stack remove <provider>",
+  rotate: "stack login <provider>",
+  ls: "stack list",
+  new: "stack init",
+  secrets: "stack env",
+  keys: "stack env",
+  check: "stack doctor",
+  update: "stack upgrade",
+};
+
+/**
+ * What to say after "Unknown command `x`": the nearest real command when the
+ * name is a typo, the Stack equivalent of a verb from another CLI, else where
+ * to list them. `path` is the command typed so far (`stack`, `stack env`).
+ */
+export async function unknownCommandHint(
+  parent: AnyCommand,
+  name: string,
+  path: string,
+): Promise<string> {
+  const subCommands = await resolveValue(
+    parent.subCommands as Resolvable<Record<string, Resolvable<CommandDef>>> | undefined,
+  );
+  const near = closestName(name, Object.keys(subCommands ?? {}));
+  if (near) return `Did you mean \`${path} ${near}\`? Run \`${path} --help\` to list commands.`;
+  const alias = path === "stack" ? COMMAND_ALIASES[name] : undefined;
+  if (alias) return `Did you mean \`${alias}\`? Run \`${path} --help\` to list commands.`;
+  // A group (`stack env`, `stack templates`): name its subcommands here, so the
+  // fix is on the line instead of one more `--help` away.
+  const names = Object.keys(subCommands ?? {});
+  return path !== "stack" && names.length > 0
+    ? `Use one of: ${names.join(", ")}. Run \`${path} --help\` for details.`
+    : `Run \`${path} --help\` to list commands.`;
+}
+
+/**
+ * citty's "Missing required positional argument: URL" with the command's
+ * usage line appended, so the one-line error shows the exact command to run
+ * (the full usage block above it is easy to miss, and is dropped under --json).
+ */
+export async function describeUsageError(
+  message: string,
+  target: AnyCommand,
+  path: string,
+): Promise<string> {
+  const args = ((await resolveValue(target.args as Resolvable<ArgsDef>)) ?? {}) as ArgsDef;
+  const slots = Object.entries(args)
+    .filter(([, def]) => def.type === "positional")
+    .map(([key, def]) => {
+      const name = key.toUpperCase();
+      return (def as { required?: boolean }).required === false ? `[${name}]` : `<${name}>`;
+    });
+  const usage = slots.length > 0 ? ` Usage: \`${path} ${slots.join(" ")}\`.` : "";
+  return `${message}.${usage} Run \`${path} --help\` for details.`;
 }
 
 /** Find an unknown command on the way to a help target, without running it. */
@@ -235,6 +341,20 @@ export async function unknownHelpCommand<T extends ArgsDef = ArgsDef>(
   return unknownHelpCommand(sub, own.slice(index + 1), `${command} ${name}`);
 }
 
+/**
+ * `stack scan ./app` fails because the directory is `--path ./app`: when the
+ * command takes no positional but has a string option named for one, say so.
+ * Otherwise the usual two causes of a stray positional.
+ */
+function valueHint(unknown: UnknownFlag): string {
+  const named = (unknown.extra?.length === 0 ? unknown.valueOptions : undefined)?.find((n) =>
+    ["path", "from", "dir", "file", "platform"].includes(n),
+  );
+  return named
+    ? ` Pass it as \`${unknown.command} --${kebab(named)} ${unknown.flag}\`.`
+    : " Quote a value that contains spaces, or run the command once per value.";
+}
+
 /** One line naming the option, the closest declared one, and where to look. */
 export function describeUnknownFlag(unknown: UnknownFlag): string {
   if (unknown.missingValue) {
@@ -245,12 +365,17 @@ export function describeUnknownFlag(unknown: UnknownFlag): string {
       unknown.extra.length === 0
         ? "takes no arguments"
         : `takes ${unknown.extra.map((name) => `<${kebab(name)}>`).join(" ")}`;
-    return `Unexpected argument "${unknown.flag}" for \`${unknown.command}\`, which ${takes}. Quote a value that contains spaces, or run the command once per value. Run \`${unknown.command} --help\` for usage.`;
+    return `Unexpected argument "${unknown.flag}" for \`${unknown.command}\`, which ${takes}.${valueHint(unknown)} Run \`${unknown.command} --help\` for usage.`;
   }
   if (unknown.before) {
     return `Option ${unknown.flag} goes after the subcommand: run \`${unknown.command} ${unknown.flag}\` (see \`${unknown.command} --help\`).`;
   }
-  const hint = unknown.suggestion ? ` Did you mean ${unknown.suggestion}?` : "";
+  let hint = "";
+  if (unknown.suggestion) hint = ` Did you mean ${unknown.suggestion}?`;
+  else if (unknown.options)
+    hint = unknown.options.length
+      ? ` It accepts ${[...unknown.options].sort().join(", ")}.`
+      : " It takes no options.";
   return `Unknown option ${unknown.flag} for \`${unknown.command}\`.${hint} Run \`${unknown.command} --help\` for its options.`;
 }
 

@@ -2,10 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 import { type PreflightRunner, preflightMode, runAgentPreflight } from "../lib/agent-preflight.ts";
+import { CLI_ENTRY } from "./_cli.ts";
 
 function doc(verdict: string, blockedBy: string[] = []) {
   return JSON.stringify({
@@ -102,7 +102,6 @@ describe("runAgentPreflight (contract exit codes 0-3)", () => {
 });
 
 describe("stack exec with STACK_PHANTOM_PREFLIGHT", () => {
-  const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
   const created: string[] = [];
   afterEach(() => {
     while (created.length) rmSync(created.pop() as string, { recursive: true, force: true });

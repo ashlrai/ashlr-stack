@@ -1,5 +1,5 @@
 import type { ServiceEntry } from "../config.ts";
-import { StackError } from "../errors.ts";
+import { StackError, apiError } from "../errors.ts";
 import { fetchWithRetry } from "../http.ts";
 import type {
   AuthHandle,
@@ -63,30 +63,28 @@ const vercel: Provider = {
               "VERCEL_PROJECT_NOT_FOUND",
               `No Vercel project ${opts.existingResourceId}.`,
             )
-          : new StackError(
+          : apiError(
               "VERCEL_API_ERROR",
-              `Vercel refused to read project ${opts.existingResourceId} (HTTP ${found.status}).`,
+              `Vercel refused to read project ${opts.existingResourceId}`,
+              found.status,
             );
       return { id: found.project.id, displayName: found.project.name };
     }
     const name = generatedResourceName();
-    const res = await fetch(`${API}/v11/projects`, {
+    const res = await fetchWithRetry(`${API}/v11/projects`, {
       method: "POST",
       headers: authHeaders(auth.token),
       body: JSON.stringify({ name, framework: null }),
     });
     if (!res.ok) {
-      throw new StackError(
-        "VERCEL_CREATE_FAILED",
-        `Vercel project creation failed (HTTP ${res.status}).`,
-      );
+      throw apiError("VERCEL_CREATE_FAILED", "Vercel refused to create the project", res.status);
     }
     const project = (await res.json()) as { id: string; name: string };
     ctx.log({ level: "info", msg: `Vercel project ${project.name} created.` });
     return { id: project.id, displayName: project.name };
   },
 
-  async materialize(ctx, resource, auth): Promise<Materialized> {
+  async materialize(_ctx, resource, auth): Promise<Materialized> {
     return {
       secrets: { [TOKEN_SECRET]: auth.token },
       urls: {
@@ -124,6 +122,7 @@ const vercel: Provider = {
       authHeaders(auth.token),
       vercel,
       (status) => status === 204,
+      "Vercel refused to delete the project",
     );
   },
 };

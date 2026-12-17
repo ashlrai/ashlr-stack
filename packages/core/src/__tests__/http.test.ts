@@ -1,5 +1,23 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { StackError } from "../errors.ts";
 import { fetchWithRetry, parseRetryAfter } from "../http.ts";
+
+let realFetch: typeof fetch;
+beforeEach(() => {
+  realFetch = globalThis.fetch;
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+function stubFetch(handler: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>): void {
+  globalThis.fetch = Object.assign(handler, {
+    preconnect() {
+      throw new Error("Unexpected fetch preconnect in retry test.");
+    },
+  });
+}
 
 /**
  * `fetchWithRetry` is the single retry loop the rest of core leans on. If it
@@ -9,20 +27,12 @@ import { fetchWithRetry, parseRetryAfter } from "../http.ts";
  */
 
 describe("fetchWithRetry", () => {
-  let realFetch: typeof fetch;
-  beforeEach(() => {
-    realFetch = globalThis.fetch;
-  });
-  afterEach(() => {
-    globalThis.fetch = realFetch;
-  });
-
   test("happy path — returns the first successful response, no retry", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     const res = await fetchWithRetry("https://example.com/", undefined, {
       baseDelayMs: 1,
@@ -34,11 +44,11 @@ describe("fetchWithRetry", () => {
 
   test("429 triggers a retry, then succeeds", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       if (calls === 1) return new Response("rate limited", { status: 429 });
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     const res = await fetchWithRetry("https://example.com/", undefined, {
       baseDelayMs: 1,
@@ -50,10 +60,10 @@ describe("fetchWithRetry", () => {
 
   test("500 retries `retries` times then returns the final failing response", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       return new Response("server error", { status: 500 });
-    }) as unknown as typeof fetch;
+    });
 
     const res = await fetchWithRetry("https://example.com/", undefined, {
       retries: 2,
@@ -68,7 +78,7 @@ describe("fetchWithRetry", () => {
   test("honors Retry-After header (integer seconds form)", async () => {
     let calls = 0;
     const timestamps: number[] = [];
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       timestamps.push(Date.now());
       if (calls === 1) {
@@ -78,7 +88,7 @@ describe("fetchWithRetry", () => {
         });
       }
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     const start = Date.now();
     const res = await fetchWithRetry("https://example.com/", undefined, {
@@ -96,10 +106,10 @@ describe("fetchWithRetry", () => {
 
   test("POST does NOT retry by default (non-idempotent)", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       return new Response("server error", { status: 500 });
-    }) as unknown as typeof fetch;
+    });
 
     const res = await fetchWithRetry(
       "https://example.com/charge",
@@ -114,11 +124,11 @@ describe("fetchWithRetry", () => {
   test("a POST Request is not retried after a server or network failure", async () => {
     for (const networkFailure of [false, true]) {
       let calls = 0;
-      globalThis.fetch = (async () => {
+      stubFetch(async () => {
         calls++;
         if (networkFailure) throw new TypeError("fetch failed");
         return new Response(null, { status: 503 });
-      }) as unknown as typeof fetch;
+      });
       const request = new Request("https://example.com/charge", { method: "POST" });
       const result = fetchWithRetry(request, undefined, { baseDelayMs: 1 });
       if (networkFailure) await expect(result).rejects.toThrow("fetch failed");
@@ -129,10 +139,10 @@ describe("fetchWithRetry", () => {
 
   test("init method overrides the Request method when deciding whether to retry", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       return new Response(null, { status: 503 });
-    }) as unknown as typeof fetch;
+    });
     await fetchWithRetry(
       new Request("https://example.com"),
       { method: "POST" },
@@ -146,11 +156,11 @@ describe("fetchWithRetry", () => {
       const controller = new AbortController();
       const external = new AbortController();
       let calls = 0;
-      globalThis.fetch = (async () => {
+      stubFetch(async () => {
         calls++;
         setTimeout(() => controller.abort(new Error("cancelled")), 5);
         return new Response(null, { status: 503 });
-      }) as unknown as typeof fetch;
+      });
       const request = new Request("https://example.com", {
         signal: source === "request" ? controller.signal : undefined,
       });
@@ -166,11 +176,11 @@ describe("fetchWithRetry", () => {
 
   test("idempotent: true overrides method-based default, letting a POST retry", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       if (calls === 1) return new Response("nope", { status: 503 });
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     const res = await fetchWithRetry(
       "https://example.com/graphql",
@@ -183,11 +193,11 @@ describe("fetchWithRetry", () => {
 
   test("network errors retry for idempotent requests", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       if (calls === 1) throw new TypeError("fetch failed");
       return new Response("ok", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     const res = await fetchWithRetry("https://example.com/", undefined, {
       baseDelayMs: 1,
@@ -199,10 +209,10 @@ describe("fetchWithRetry", () => {
 
   test("network errors on non-idempotent requests bubble up immediately", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       throw new TypeError("fetch failed");
-    }) as unknown as typeof fetch;
+    });
 
     await expect(
       fetchWithRetry(
@@ -214,12 +224,44 @@ describe("fetchWithRetry", () => {
     expect(calls).toBe(1);
   });
 
+  test("a final network error names the host and what to check, keeping the cause", async () => {
+    const root = new Error("Unable to connect. Is the computer able to access the url?");
+    stubFetch(async () => {
+      throw root;
+    });
+    const err = await fetchWithRetry("https://api.example.com/v1/x?token=hidden", undefined, {
+      retries: 1,
+      baseDelayMs: 1,
+      maxDelayMs: 2,
+    }).catch((error: unknown) => error);
+    assert.ok(err instanceof StackError);
+    expect(err.code).toBe("NETWORK_UNREACHABLE");
+    expect(err.cause).toBe(root);
+    const message = err.message;
+    expect(message).toContain("Could not reach api.example.com (Unable to connect.");
+    expect(message).toContain("Check your internet connection, proxy or VPN, then retry.");
+    expect(message).not.toContain("token=hidden");
+    expect(message).not.toContain("may have reached it");
+  });
+
+  test("a failed POST warns that the request may have reached the provider", async () => {
+    stubFetch(async () => {
+      throw new TypeError("fetch failed");
+    });
+    const err = await fetchWithRetry("https://api.example.com/projects", {
+      method: "POST",
+    }).catch((error: unknown) => error);
+    assert.ok(err instanceof StackError);
+    expect(err.message).toContain("may have reached it");
+    expect(err.message).toContain("provider dashboard");
+  });
+
   test("custom retryOn is respected", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       return new Response("teapot", { status: 418 });
-    }) as unknown as typeof fetch;
+    });
 
     const res = await fetchWithRetry("https://example.com/", undefined, {
       retries: 2,
@@ -234,13 +276,13 @@ describe("fetchWithRetry", () => {
   test("respects an external AbortSignal and stops mid-retry", async () => {
     let calls = 0;
     const controller = new AbortController();
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       // Abort once we've made it past the initial try — the subsequent sleep
       // should be interrupted, not slept through.
       setTimeout(() => controller.abort(), 5);
       return new Response("slow", { status: 503 });
-    }) as unknown as typeof fetch;
+    });
 
     await expect(
       fetchWithRetry("https://example.com/", undefined, {
@@ -271,10 +313,10 @@ describe("parseRetryAfter", () => {
   test("parses HTTP-date form", () => {
     const future = new Date(Date.now() + 10_000).toUTCString();
     const parsed = parseRetryAfter(future);
-    expect(parsed).toBeDefined();
+    assert.ok(parsed !== undefined);
     // Allow drift from test overhead; we just need it to be in the right ballpark.
-    expect(parsed as number).toBeGreaterThan(5_000);
-    expect(parsed as number).toBeLessThanOrEqual(12_000);
+    expect(parsed).toBeGreaterThan(5_000);
+    expect(parsed).toBeLessThanOrEqual(12_000);
   });
 
   test("HTTP-date in the past clamps to 0", () => {
@@ -288,20 +330,12 @@ describe("parseRetryAfter", () => {
 });
 
 describe("fetchWithRetry abort handling", () => {
-  let realFetch: typeof fetch;
-  beforeEach(() => {
-    realFetch = globalThis.fetch;
-  });
-  afterEach(() => {
-    globalThis.fetch = realFetch;
-  });
-
   test("a pre-aborted caller signal rejects without calling fetch", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       return new Response("ok");
-    }) as unknown as typeof fetch;
+    });
     const ac = new AbortController();
     ac.abort();
     await expect(
@@ -312,10 +346,10 @@ describe("fetchWithRetry abort handling", () => {
 
   test("aborting during backoff stops the loop", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    stubFetch(async () => {
       calls++;
       return new Response("busy", { status: 503 });
-    }) as unknown as typeof fetch;
+    });
     const ac = new AbortController();
     const p = fetchWithRetry("https://x.test", undefined, {
       signal: ac.signal,
@@ -328,33 +362,43 @@ describe("fetchWithRetry abort handling", () => {
     expect(calls).toBe(1);
   });
 
-  test("either the init signal or the caller signal cancels the request", async () => {
-    const seen: AbortSignal[] = [];
-    globalThis.fetch = (async (_u: unknown, init?: RequestInit) => {
-      seen.push(init?.signal as AbortSignal);
-      return new Response("ok");
-    }) as unknown as typeof fetch;
-    const initCtl = new AbortController();
-    const callerCtl = new AbortController();
-    await fetchWithRetry(
-      "https://x.test",
-      { signal: initCtl.signal },
-      { signal: callerCtl.signal },
-    );
-    const merged = seen[0] as AbortSignal;
-    expect(merged.aborted).toBe(false);
-    callerCtl.abort();
-    expect(merged.aborted).toBe(true);
+  test.each(["native", "fallback"])(
+    "either signal cancels the request with %s signal merging",
+    async (implementation) => {
+      const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, "any");
+      if (implementation === "fallback") {
+        Object.defineProperty(AbortSignal, "any", { configurable: true, value: undefined });
+      }
 
-    const initCtl2 = new AbortController();
-    const callerCtl2 = new AbortController();
-    await fetchWithRetry(
-      "https://x.test",
-      { signal: initCtl2.signal },
-      { signal: callerCtl2.signal },
-    );
-    const merged2 = seen[1] as AbortSignal;
-    initCtl2.abort();
-    expect(merged2.aborted).toBe(true);
-  });
+      try {
+        for (const source of ["init", "caller"]) {
+          const seen: RequestInit["signal"][] = [];
+          stubFetch(async (_input, init) => {
+            seen.push(init?.signal);
+            return new Response("ok");
+          });
+          const init = new AbortController();
+          const caller = new AbortController();
+          await fetchWithRetry(
+            "https://x.test",
+            { signal: init.signal },
+            { signal: caller.signal },
+          );
+          const [merged] = seen;
+          assert.ok(merged);
+          expect(merged.aborted).toBe(false);
+          const controller = source === "init" ? init : caller;
+          const reason = new Error(`${source} cancelled`);
+          controller.abort(reason);
+          expect(merged.aborted).toBe(true);
+          expect(merged.reason).toBe(reason);
+        }
+      } finally {
+        if (implementation === "fallback") {
+          if (descriptor) Object.defineProperty(AbortSignal, "any", descriptor);
+          else Reflect.deleteProperty(AbortSignal, "any");
+        }
+      }
+    },
+  );
 });

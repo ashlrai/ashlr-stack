@@ -1,4 +1,4 @@
-import { StackError } from "../errors.ts";
+import { StackError, apiError } from "../errors.ts";
 import { type RetryOptions, fetchWithRetry } from "../http.ts";
 import { revealSecret } from "../phantom.ts";
 import type { AuthHandle, ProviderContext } from "./_base.ts";
@@ -202,6 +202,7 @@ export async function deleteUpstreamResource(
   headers: NonNullable<RequestInit["headers"]>,
   provider: { name: string; displayName: string },
   admitted: (status: number) => boolean,
+  refusal: string,
 ): Promise<void> {
   let res: Response;
   try {
@@ -213,8 +214,6 @@ export async function deleteUpstreamResource(
     );
   }
   if (admitted(res.status)) return;
-  throw new StackError(
-    `${provider.name.toUpperCase()}_DELETE_FAILED`,
-    `${provider.displayName} resource deletion failed (HTTP ${res.status}).`,
-  );
+  // Keep the bounded status, never the remote response body or secret values.
+  throw apiError(`${provider.name.toUpperCase()}_DELETE_FAILED`, refusal, res.status);
 }

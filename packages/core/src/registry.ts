@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { CONFIG_FILENAME, hasConfig, readConfig, resolveConfigPath } from "./config.ts";
+import { fsError } from "./errors.ts";
 import { readJsonFile, writeJsonFile } from "./json-file.ts";
 
 /**
@@ -50,7 +51,12 @@ async function readRegistryRaw(): Promise<RegistryFile> {
 }
 
 async function writeRegistryRaw(file: RegistryFile): Promise<void> {
-  await writeJsonFile(registryPath(), file);
+  const path = registryPath();
+  try {
+    await writeJsonFile(path, file);
+  } catch (err) {
+    throw fsError("REGISTRY_UNWRITABLE", "write", path, err);
+  }
 }
 
 export async function registerProject(cwd: string): Promise<RegistryEntry | undefined> {

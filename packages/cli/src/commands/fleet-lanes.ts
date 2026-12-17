@@ -1,14 +1,8 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
-import { nonNegInt } from "@ashlr/stack-core";
+import { isEnoent, isRecord, nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import {
-  type FleetRow,
-  fleetRunsPath,
-  isFleetRow,
-  readFleetJson,
-  readFleetJsonl,
-} from "../lib/fleet-jsonl.ts";
+import { type FleetRow, fleetRunsPath, readFleetJson, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 
 /** HOLD contents are never read; only public lane status fields are emitted. */
 export async function collectFleetLanes(directory: string) {
@@ -18,7 +12,7 @@ export async function collectFleetLanes(directory: string) {
     readFleetJsonl(join(directory, "jobs.jsonl"), { allowArray: true }),
     lstat(join(directory, "HOLD")).then(
       () => true,
-      (error: unknown) => (isFleetRow(error) && error.code === "ENOENT" ? false : null),
+      (error: unknown) => (isEnoent(error) ? false : null),
     ),
   ]);
   const latest = new Map<string, FleetRow>();
@@ -27,10 +21,10 @@ export async function collectFleetLanes(directory: string) {
     if (typeof id === "string") latest.set(id, { ...latest.get(id), ...row });
   }
   const known = queue.status === "ok" && jobs.status === "ok";
-  const lanes = Object.entries(isFleetRow(slots.data) ? slots.data : {})
+  const lanes = Object.entries(isRecord(slots.data) ? slots.data : {})
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([lane, value]) => {
-      const slot = isFleetRow(value) ? value : {};
+      const slot = isRecord(value) ? value : {};
       const target = nonNegInt(slot.target);
       const ceiling = slot.ceiling === undefined ? target : nonNegInt(slot.ceiling);
       const running = known

@@ -73,7 +73,11 @@ test("current and simulated future npm archives carry neutral, runtime-consisten
           expect(readme).not.toContain("CLI/MCP `0.1.1`");
         } else {
           expect(packaged.engines.node).toBe(">=20");
-          expect(packaged.scripts.build).toContain("--target node");
+          // The MCP build runs `bun src/build.ts`, which sets the Node target
+          // through Bun.build; the CLI passes `--target node` inline.
+          const buildScript = String(packaged.scripts.build).match(/\bbun (\S+\.ts)\b/)?.[1];
+          const buildSource = buildScript ? readFileSync(join(copy, buildScript), "utf8") : "";
+          expect(`${packaged.scripts.build}\n${buildSource}`).toMatch(/--target node|target: "node"/);
           expect(packaged.scripts.build).toContain("#!/usr/bin/env node");
           expect(readme).toContain("Node.js >= 20");
           expect(readme).toContain(

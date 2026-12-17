@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
   addService,
+  closestName,
   detectPackageManager,
   findProviderRef,
   getProvider,
@@ -9,8 +10,8 @@ import {
   listProviderNames,
 } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
+import { noConfigMessage } from "../lib/not-in-stack.ts";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
-import { closestName } from "../lib/unknown-flags.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
 export const addCommand = defineCommand({
@@ -86,7 +87,7 @@ export async function runAdd(args: AddArgs): Promise<void> {
 
   if (!hasConfig()) {
     intro(service ? title(service) : "stack add");
-    throw new Error("No .stack.toml found. Run `stack init` first.");
+    throw new Error(noConfigMessage());
   }
 
   // Interactive picker when no service argument is provided.
@@ -206,8 +207,6 @@ async function printUnknownProvider(service: string, available: string[]): Promi
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([cat, names]) => `  ${colors.bold(cat.padEnd(10))} ${names.sort().join("  ")}`);
   console.log();
-  console.log(`  Unknown provider ${colors.red(`"${service}"`)}.`);
-  console.log();
   console.log(colors.dim("  Available providers:"));
   for (const line of lines) console.log(line);
   console.log();
@@ -215,7 +214,7 @@ async function printUnknownProvider(service: string, available: string[]): Promi
   throw new Error(
     near
       ? `Unknown provider "${service}". Did you mean ${near}? Run \`stack add ${near}\`.`
-      : "Pick one from the catalog above.",
+      : `Unknown provider "${service}". Pick a name from the list above and run \`stack add <provider>\`, for example \`stack add supabase\`.`,
   );
 }
 

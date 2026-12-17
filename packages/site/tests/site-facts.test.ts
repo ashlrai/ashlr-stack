@@ -198,14 +198,11 @@ describe("site facts: generated files are current", () => {
   test("src/lib/site-facts.generated.ts values match the sources", () => {
     expect(F.SOURCE_VERSION).toBe(facts.sourceVersion);
     expect(F.PUBLISHED_VERSION).toBe(facts.publishedVersion);
-    expect(F.LATEST_RELEASE_VERSION).toBe(facts.latestRelease.version);
-    expect(F.LATEST_RELEASE_DATE).toBe(facts.latestRelease.date);
     expect(F.PROVIDER_COUNT).toBe(facts.providerCount);
     expect(F.PROVIDER_CATEGORY_COUNT).toBe(facts.categoryCount);
     expect(F.TEMPLATE_COUNT).toBe(facts.templateCount);
     expect(F.CLI_COMMAND_COUNT).toBe(facts.cliCommandCount);
     expect(F.MCP_TOOL_COUNT).toBe(facts.mcpToolCount);
-    expect(F.MCP_TOOL_NAMES).toEqual(facts.mcpToolNames);
     expect(F.INSTALL_CMD).toBe(ph.INSTALL_CMD);
     expect(F.MCP_STDIO_CONFIG).toContain(`@ashlr/stack@${facts.publishedVersion}`);
   });

@@ -91,3 +91,25 @@ describe("mcp-writer", () => {
     expect(parsed.customKey).toBe("keep-me");
   });
 });
+
+describe("headlessAuthError", () => {
+  test("replaces the provider's message with one command, the one this session should name", async () => {
+    const { headlessAuthError } = await import("../pipeline.ts");
+    const { StackError } = await import("../errors.ts");
+    const raw = new StackError(
+      "OPENAI_AUTH_REQUIRED",
+      "OpenAI: no valid key in vault and session is non-interactive.",
+    );
+    const err = headlessAuthError(raw, { name: "openai", displayName: "OpenAI" }, false, "add");
+    expect(err).toMatchObject({ code: "OPENAI_AUTH_REQUIRED" });
+    expect((err as Error).cause).toBe(raw);
+    const message = (err as Error).message;
+    expect(message).toContain("interactive terminal");
+    expect(message).toContain("Ask the user to run `stack add openai` in their own terminal");
+    expect(message).toContain("nothing was added");
+    expect(message).not.toContain("`stack login openai`");
+    expect(message).not.toContain("no valid key in vault");
+    // Interactive sessions keep the original error untouched.
+    expect(headlessAuthError(raw, { name: "openai", displayName: "OpenAI" }, true)).toBe(raw);
+  });
+});

@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
 /**
  * Regression: `stack apply` on a recipe with no providers — an empty wiring
@@ -13,21 +12,9 @@ import { fileURLToPath } from "node:url";
  * recipe that wires nothing still demanded a vault.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const newTmp = tmpDirs();
 
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-apply-empty-"));
-  createdDirs.push(dir);
-  return dir;
-}
+const mkTmp = () => newTmp("stack-apply-empty-");
 
 // The test spawns a full `bun` process that loads the real apply command;
 // on loaded machines a single spawn can take several seconds.

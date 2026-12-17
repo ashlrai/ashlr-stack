@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { isEnoent } from "../../../core/src/errors.ts";
+import { parseJsonRecord } from "../../../core/src/fleet/is-record.ts";
+import { pickEnv } from "../../../core/src/phantom-process.ts";
 
 /**
  * `stack exec --as <alias>`: read which Locus binding is pinned, so Stack can
@@ -12,17 +15,17 @@ import { spawnSync } from "node:child_process";
 /** Alias characters Stack will accept from `--as` and from Locus. */
 const ALIAS_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
-export function isSafeAlias(value: unknown): value is string {
+function isSafeAlias(value: unknown): value is string {
   return typeof value === "string" && ALIAS_RE.test(value);
 }
 
 /** Echo an alias back only when it is plainly an alias. */
-export function aliasLabel(value: string): string {
+function aliasLabel(value: string): string {
   return isSafeAlias(value) ? value : "<invalid alias>";
 }
 
-export const LOCUS_PROBE_TIMEOUT_MS = 5_000;
-export const LOCUS_PROBE_MAX_STDOUT = 64 * 1024;
+const LOCUS_PROBE_TIMEOUT_MS = 5_000;
+const LOCUS_PROBE_MAX_STDOUT = 64 * 1024;
 
 /**
  * Variables the probe keeps. Everything else (tokens, keys, phm_ values) is
@@ -46,15 +49,10 @@ const PROBE_ENV_KEYS = [
 ];
 
 export function probeEnv(source: NodeJS.ProcessEnv): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const key of PROBE_ENV_KEYS) {
-    const value = source[key];
-    if (typeof value === "string" && value !== "") env[key] = value;
-  }
-  return env;
+  return pickEnv(source, PROBE_ENV_KEYS, { omitEmpty: true });
 }
 
-export type PinnedAlias =
+type PinnedAlias =
   | { kind: "pinned"; alias: string }
   | { kind: "frozen"; alias: string }
   | { kind: "no_pin" }
@@ -63,14 +61,8 @@ export type PinnedAlias =
 
 /** Interpret `locus whoami --json` stdout. Unconfirmed shapes are unreadable. */
 export function parseWhoami(stdout: string): PinnedAlias {
-  let doc: unknown;
-  try {
-    doc = JSON.parse(stdout);
-  } catch {
-    return { kind: "unreadable" };
-  }
-  if (doc === null || typeof doc !== "object" || Array.isArray(doc)) return { kind: "unreadable" };
-  const w = doc as Record<string, unknown>;
+  const w = parseJsonRecord(stdout);
+  if (!w) return { kind: "unreadable" };
   if (!isSafeAlias(w.binding_alias)) return { kind: "unreadable" };
   if (typeof w.frozen !== "boolean" || typeof w.seal_ok !== "boolean") {
     return { kind: "unreadable" };
@@ -79,7 +71,7 @@ export function parseWhoami(stdout: string): PinnedAlias {
   return { kind: "pinned", alias: w.binding_alias };
 }
 
-export interface ProbeResult {
+interface ProbeResult {
   error?: { code?: string } | Error;
   status: number | null;
   stdout: string;
@@ -110,8 +102,7 @@ export function readPinnedAlias(
   } catch {
     return { kind: "unreadable" };
   }
-  const code = (r.error as { code?: string } | undefined)?.code;
-  if (code === "ENOENT") return { kind: "not_installed" };
+  if (isEnoent(r.error)) return { kind: "not_installed" };
   // whoami exits non-zero when nothing is pinned (or the pin cannot be read).
   // Checked by status, not by `error`: some Bun versions also set `error` for a
   // plain non-zero exit. A timeout or a kill leaves status null (unreadable).

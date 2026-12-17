@@ -1,6 +1,6 @@
 import type { ServiceEntry } from "../config.ts";
-import { StackError } from "../errors.ts";
-import { fetchWithRetry } from "../http.ts";
+import { StackError, apiError } from "../errors.ts";
+import { fetchWithRetry, responseReason } from "../http.ts";
 import type {
   AuthHandle,
   HealthStatus,
@@ -66,15 +66,17 @@ const neon: Provider = {
     }
     const name = generatedResourceName();
     const region = (opts.hints?.region as string | undefined) ?? "aws-us-east-2";
-    const res = await fetch(`${API}/projects`, {
+    const res = await fetchWithRetry(`${API}/projects`, {
       method: "POST",
       headers: authHeaders(auth.token),
       body: JSON.stringify({ project: { name, region_id: region } }),
     });
     if (!res.ok)
-      throw new StackError(
+      throw apiError(
         "NEON_CREATE_FAILED",
-        `Neon project creation failed (${res.status}): ${await res.text()}`,
+        "Neon refused to create the project",
+        res.status,
+        await responseReason(res),
       );
     const body = (await res.json()) as {
       project: NeonProject;
@@ -85,7 +87,7 @@ const neon: Provider = {
     return toResource(body.project);
   },
 
-  async materialize(ctx, resource, auth): Promise<Materialized> {
+  async materialize(_ctx, resource, auth): Promise<Materialized> {
     // Always fetch the connection URI from the API — the vault's DATABASE_URL
     // is a generic key that may belong to another project or another provider.
     // Don't trust it as a cache here.
@@ -126,6 +128,7 @@ const neon: Provider = {
       authHeaders(auth.token),
       neon,
       (status) => status === 404 || (status >= 200 && status < 300),
+      "Neon refused to delete the project",
     );
   },
 };

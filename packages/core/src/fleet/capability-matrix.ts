@@ -22,7 +22,7 @@
  * release-verifier need explicit declaration).
  */
 
-import { nonNegInt } from "./non-neg-int.ts";
+import { isRecord, parseJsonRecord } from "./is-record.ts";
 
 export const FLEET_ROLES = ["planner", "implementer", "reviewer", "release-verifier"] as const;
 export type FleetRole = (typeof FLEET_ROLES)[number];
@@ -56,9 +56,6 @@ const isTier = (value: unknown): value is string =>
 export const isFleetCapability = isTag;
 /** Well-formed tier name (`frontier`, `work`, `mid`, `fast`, …); vocabulary is open. */
 export const isFleetTier = isTier;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** Roles a resource serves when nothing narrows them: implementer only. */
 export const DEFAULT_RESOURCE_ROLES: readonly FleetRole[] = ["implementer"];
@@ -325,13 +322,8 @@ export interface ModelMap {
 export function parseModelMap(text: string): ModelMap {
   const map = new Map<string, string>();
   let dropped = 0;
-  let root: unknown;
-  try {
-    root = JSON.parse(text);
-  } catch {
-    return { map, dropped: 1, status: "invalid" };
-  }
-  if (!isRecord(root)) return { map, dropped: 1, status: "invalid" };
+  const root = parseJsonRecord(text);
+  if (!root) return { map, dropped: 1, status: "invalid" };
   for (const [key, value] of Object.entries(root)) {
     const dot = key.indexOf(".");
     const lane = dot < 0 ? key : key.slice(0, dot);

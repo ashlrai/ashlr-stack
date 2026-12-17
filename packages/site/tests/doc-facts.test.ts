@@ -11,7 +11,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { slugifyQuery } from "../../core/src/ai/recipe";
-import { PROVIDERS_REF } from "../../core/src/catalog";
+import { PROVIDER_CATEGORIES, PROVIDERS_REF } from "../../core/src/catalog";
 import { listProviderNames } from "../../core/src/providers/index";
 import { listTemplates } from "../../core/src/templates";
 import { TOOLS } from "../../mcp/src/tools";
@@ -31,7 +31,7 @@ function cliCommands(): string[] {
   const src = read("packages/cli/src/index.ts");
   const block = src.match(/\n {2}subCommands: \{\n([\s\S]*?)\n {2}\},/);
   if (!block) throw new Error("no subCommands block in packages/cli/src/index.ts");
-  return [...block[1].matchAll(/^\s+"?([\w-]+)"?:/gm)].map((m) => m[1]);
+  return [...block[1].matchAll(/^ {4}"?([\w-]+)"?:/gm)].map((m) => m[1]);
 }
 
 /** Resource URIs the MCP server can list (packages/mcp/src/server.ts). */
@@ -254,6 +254,76 @@ describe("doc facts: templates", () => {
     expect(query).toBeDefined();
     expect(guide).toContain(`stack apply ${slugifyQuery(query!)} --dryRun`);
     expect(guide).not.toContain("STACK_RECIPE_BASE_URL");
+  });
+
+  test("paired recommend --save and stack apply examples across agent docs match slugifyQuery()", () => {
+    const pairRe =
+      /stack recommend "([^"<>]+)" --save[\s\S]{0,200}?stack apply ([a-z0-9][a-z0-9-]*)/g;
+    for (const rel of [
+      "packages/site/src/data/agent-guide.txt",
+      "packages/site/public/llms.txt",
+      "packages/site/src/data/llms-full.txt",
+      "packages/site/public/llms-full.txt",
+      "packages/site/src/pages/docs/recommend.astro",
+    ]) {
+      const pairs = [...read(rel).matchAll(pairRe)];
+      expect(pairs.length, `${rel}: expected paired recommend --save -> apply example`).toBeGreaterThan(0);
+      for (const [, query, appliedId] of pairs) {
+        expect(appliedId, `${rel}: stack apply slug mismatch for "${query}"`).toBe(
+          slugifyQuery(query),
+        );
+      }
+    }
+  });
+
+  test("docs do not regress to nonexistent secret slots, flags, or recipe id shapes", () => {
+    const forbidden: Array<[string, string]> = [
+      ["packages/site/src/pages/docs/config.astro", "SUPABASE_STACK_PAT"],
+      ["packages/site/src/pages/docs/faq.astro", "SUPABASE_STACK_PAT"],
+      ["packages/site/src/pages/docs/add.astro", "CLERK_PUBLISHABLE_KEY"],
+      ["packages/site/src/lib/templates-ref.ts", "POSTHOG_PROJECT_API_KEY"],
+      ["docs/phantom-locus.md", "phantom add --rotate"],
+      ["packages/plugin/commands/recommend.md", "rec_xxx"],
+      ["packages/plugin/commands/apply.md", "rec_xxx"],
+      ["README.md", "`bun.lock`"],
+      ["packages/site/README.md", "where bun.lock lives"],
+      ["docs/PRIVACY.md", "source constant in the telemetry module"],
+      ["packages/site/src/pages/docs/privacy.astro", "constant in the telemetry module"],
+      ["packages/site/src/pages/docs/telemetry.astro", "constant in the telemetry module"],
+      ["packages/site/src/data/llms-full.txt", "`.env.example` / `.env`"],
+      ["packages/site/src/data/llms-full.txt", "`next.config.js`"],
+      ["packages/site/public/llms-full.txt", "`.env.example` / `.env`"],
+      ["packages/site/public/llms-full.txt", "`next.config.js`"],
+    ];
+    for (const [rel, token] of forbidden) {
+      expect(read(rel), `${rel} should not contain ${token}`).not.toContain(token);
+    }
+  });
+
+  test("provider detail page derives templates, uses valid breadcrumb URL, and covers every category", () => {
+    const page = read("packages/site/src/pages/providers/[slug].astro");
+    expect(page).toContain('url: "/docs/providers/"');
+    expect(page).not.toContain('url: "/providers/"');
+    expect(page).toContain("TEMPLATES_REF");
+    expect(page).not.toContain("TEMPLATES_WITH_PROVIDER");
+    const briefsBlock = page.match(/const CATEGORY_BRIEFS: Record<string, string> = \{([\s\S]*?)\};/)?.[1] ?? "";
+    for (const category of PROVIDER_CATEGORIES) {
+      expect(briefsBlock, `CATEGORY_BRIEFS missing ${category}`).toMatch(new RegExp(`\\b${category}:`));
+    }
+  });
+
+  test("openapi.json enums match catalog categories and env subcommands", () => {
+    const spec = JSON.parse(read("packages/site/public/openapi.json"));
+    const envSub = spec.paths["/cli/env"].get.parameters.find(
+      (p: { name: string }) => p.name === "sub",
+    );
+    expect(envSub.schema.enum).toEqual(["show", "export", "diff"]);
+    expect(spec.components.schemas.ProviderEntry.properties.category.enum).toEqual([
+      ...PROVIDER_CATEGORIES,
+    ]);
+    expect(spec.components.schemas.RecommendOutput.properties.hits.items.properties.category.enum).toEqual(
+      [...PROVIDER_CATEGORIES],
+    );
   });
 });
 

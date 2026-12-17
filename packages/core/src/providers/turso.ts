@@ -1,6 +1,6 @@
 import type { ServiceEntry } from "../config.ts";
-import { StackError } from "../errors.ts";
-import { fetchWithRetry } from "../http.ts";
+import { StackError, apiError } from "../errors.ts";
+import { fetchWithRetry, responseReason } from "../http.ts";
 import type {
   AuthHandle,
   HealthStatus,
@@ -56,7 +56,7 @@ const turso: Provider = {
   async provision(ctx, auth, opts: ProvisionOpts): Promise<Resource> {
     const orgs = await fetchOrganizations(auth.token);
     if (orgs.length === 0)
-      throw new StackError("TURSO_NO_ORGS", "Turso returned no organizations.");
+      throw new StackError("TURSO_NO_ORGS", "The Turso token cannot see any organization.");
     const orgSlug = (opts.hints?.orgSlug as string | undefined) ?? orgs[0].slug;
     if (opts.existingResourceId) {
       const [existingOrg, dbName] = opts.existingResourceId.split("/");
@@ -68,15 +68,17 @@ const turso: Provider = {
     }
     const dbName = generatedResourceName();
     const group = (opts.hints?.group as string | undefined) ?? "default";
-    const res = await fetch(`${API}/organizations/${orgSlug}/databases`, {
+    const res = await fetchWithRetry(`${API}/organizations/${orgSlug}/databases`, {
       method: "POST",
       headers: bearerHeaders(auth.token, { "content-type": "application/json" }),
       body: JSON.stringify({ name: dbName, group }),
     });
     if (!res.ok)
-      throw new StackError(
+      throw apiError(
         "TURSO_CREATE_FAILED",
-        `Turso DB creation failed (${res.status}): ${await res.text()}`,
+        `Turso refused to create database ${dbName}`,
+        res.status,
+        await responseReason(res),
       );
     const body = (await res.json()) as { database: { Name: string; Hostname: string } };
     ctx.log({ level: "info", msg: `Created Turso DB ${body.database.Name}.` });
@@ -91,7 +93,7 @@ const turso: Provider = {
     };
   },
 
-  async materialize(ctx, resource, auth): Promise<Materialized> {
+  async materialize(_ctx, resource, auth): Promise<Materialized> {
     const [orgSlug, dbName] = resource.id.split("/");
     const dbToken = await mintDbToken(auth.token, orgSlug, dbName);
     const hostname =
@@ -143,6 +145,7 @@ const turso: Provider = {
       bearerHeaders(auth.token),
       turso,
       (status) => status === 200 || status === 404,
+      "Turso refused to delete the database",
     );
   },
 };
@@ -183,9 +186,11 @@ async function mintDbToken(
     body: JSON.stringify({ expiration: "never", authorization: "full-access" }),
   });
   if (!res.ok)
-    throw new StackError(
+    throw apiError(
       "TURSO_TOKEN_FAILED",
-      `Turso token mint failed (${res.status}): ${await res.text()}`,
+      `Turso refused to issue an access token for database ${dbName}`,
+      res.status,
+      await responseReason(res),
     );
   const body = (await res.json()) as { jwt: string };
   return body.jwt;

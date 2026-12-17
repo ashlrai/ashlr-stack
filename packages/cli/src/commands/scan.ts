@@ -1,12 +1,10 @@
-import { statSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
-import { scanSource } from "@ashlr/stack-core/detect-source";
+import { buildScanReport } from "@ashlr/stack-core/detect-source";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
-import { requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
 /**
@@ -60,81 +58,31 @@ export const scanCommand = defineCommand({
     const isJson = args.json === true;
     // --yes implies --auto
     const isAuto = args.auto === true || isYes;
-
-    // Resolve confidence threshold:
-    //   explicit flag > default-for-mode (high when --yes, medium otherwise)
-    const rawConfidence = String(args.confidence).trim().toLowerCase();
-    const validTiers = ["low", "medium", "high"];
     const requested = String(args.path);
     // A relative name with leading or trailing spaces does not stat on Windows.
     // Resolve it first; error text still quotes the path the user passed.
     const cwd = resolve(requested);
 
-    // Reject bad input up front rather than scanning nothing and reporting
-    // "no providers" (an agent can't tell that from a clean repo).
-    let problem: string | undefined;
-    if (rawConfidence && !validTiers.includes(rawConfidence)) {
-      problem = `Unknown confidence "${args.confidence}". Use one of: ${validTiers.join(", ")}`;
-    } else if (!isDirectory(cwd)) {
-      problem = `Path "${requested}" does not exist or is not a directory.`;
-    }
-    if (problem) {
+    // Validation, the manifest gate and the scan itself live in core's
+    // buildScanReport so `stack scan --json` and the MCP `stack_scan` tool
+    // produce the same hits and the same refusal text.
+    const report = await buildScanReport(requested, {
+      confidence: String(args.confidence),
+      defaultMinimum: isYes ? "high" : "medium",
+    });
+    if (!report.ok) {
       if (isJson) {
-        console.error(problem);
+        console.error(report.problem);
         process.exit(EXIT_CODES.ERROR);
       }
-      outroError(problem);
+      outroError(report.problem);
       return;
     }
-
-    // The shared scanner tolerates broken manifests to collect other signals;
-    // the CLI must not present that partial scan as a complete result.
-    const manifestPath = join(cwd, "package.json");
-    const manifestLabel = join(requested, "package.json");
-    let manifest: string | undefined;
-    try {
-      manifest = await readFile(manifestPath, "utf8");
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        problem = `Cannot read dependency manifest "${manifestLabel}".`;
-      }
-    }
-    if (manifest !== undefined) {
-      try {
-        JSON.parse(manifest);
-      } catch {
-        problem = `Invalid JSON in dependency manifest "${manifestLabel}". Fix it and retry the scan.`;
-      }
-    }
-    if (problem) {
-      if (isJson) {
-        console.error(problem);
-        process.exit(EXIT_CODES.ERROR);
-      }
-      outroError(problem);
-      return;
-    }
-
-    const minimum: "low" | "medium" | "high" = rawConfidence
-      ? (rawConfidence as "low" | "medium" | "high")
-      : isYes
-        ? "high"
-        : "medium";
-
-    const hits = await scanSource(cwd);
-    const order: Record<string, number> = { low: 0, medium: 1, high: 2 };
-    const filtered = hits.filter((h) => order[h.confidence] >= order[minimum]);
+    const filtered = report.hits;
 
     // ── --json mode ────────────────────────────────────────────────────────────
     if (isJson) {
-      const output = {
-        hits: filtered.map((h) => ({
-          provider: h.provider,
-          confidence: h.confidence,
-          sources: h.signals,
-        })),
-      };
-      process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
+      process.stdout.write(formatJson({ hits: filtered }));
       return;
     }
 
@@ -172,7 +120,7 @@ export const scanCommand = defineCommand({
             ? colors.yellow("●")
             : colors.dim("●");
       console.log(
-        `  ${dot} ${h.provider.padEnd(12)} ${colors.dim(h.signals.slice(0, 3).join("  "))}`,
+        `  ${dot} ${h.provider.padEnd(12)} ${colors.dim(h.sources.slice(0, 3).join("  "))}`,
       );
     }
     console.log();
@@ -186,10 +134,13 @@ export const scanCommand = defineCommand({
     }
 
     // ── --auto / --yes path ────────────────────────────────────────────────
+    // The Phantom preflight and provisioning pipeline are only needed past
+    // this point; keep them off the read-only report path.
+    const [{ requirePhantom }, { addService }] = await Promise.all([
+      import("../lib/phantom-preflight.ts"),
+      import("@ashlr/stack-core"),
+    ]);
     await requirePhantom();
-    // The provisioning pipeline is only needed past this point; keep it off the
-    // read-only report path.
-    const { addService } = await import("@ashlr/stack-core");
 
     if (!hasConfig(cwd)) {
       await writeConfig(emptyConfig("from-scan"), cwd);
@@ -228,7 +179,7 @@ export const scanCommand = defineCommand({
 
       // Interactive prompt (TTY + --auto, no --yes)
       const shouldAdd = await prompts.confirm({
-        message: `Add ${h.provider}? (${h.signals.slice(0, 2).join(", ")})`,
+        message: `Add ${h.provider}? (${h.sources.slice(0, 2).join(", ")})`,
         initialValue: true,
       });
       if (prompts.isCancel(shouldAdd) || !shouldAdd) continue;
@@ -251,11 +202,3 @@ export const scanCommand = defineCommand({
     outro(colors.green("scan complete."));
   },
 });
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}

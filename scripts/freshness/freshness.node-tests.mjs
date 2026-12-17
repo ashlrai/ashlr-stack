@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildContext, check, GENERATORS, listTargets, parseBlocks, stripFencedCode, sync } from './lib.mjs';
+import { buildContext, check, GENERATORS, listTargets, parseBlocks, stripFencedCode } from './lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const V = '9.9.9';

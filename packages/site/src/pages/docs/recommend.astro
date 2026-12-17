@@ -78,9 +78,9 @@ const faq = faqPageSchema(
 
   <Code
     code={`stack recommend "B2B SaaS with auth, AI, and payments" --save
-# → .stack/recipes/b2b-saas-with-auth-ai-and-paymen.toml
+# → .stack/recipes/b2b-saas-with-auth-ai-and-payments.toml
 
-stack apply b2b-saas-with-auth-ai-and-paymen`}
+stack apply b2b-saas-with-auth-ai-and-payments`}
     lang="bash"
     theme="github-dark-dimmed"
   />
@@ -540,14 +540,14 @@ Claude > I'll pick the providers first and freeze a recipe so you can
           error tracking, and Postgres", save: true })
 
          Top picks: clerk (Auth), stripe (Payments), sentry (Errors),
-         neon (Database). Saved as recipe "saas-with-auth-payments-error".
+         neon (Database). Saved as recipe "saas-with-auth-payments-error-tracking".
 
          Want me to apply it now? This runs \`stack add\` for each and
          checks which secrets are already in Phantom.
 
 You > Yes.
 
-Claude > (calls stack_apply { recipe_id: "saas-with-auth-payments-error" })
+Claude > (calls stack_apply { recipe_id: "saas-with-auth-payments-error-tracking" })
 
          Setup report: inspect added, skipped and failed entries.
          Optional wiring counts and doctor checks need separate verification.`}

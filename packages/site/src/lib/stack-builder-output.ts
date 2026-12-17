@@ -1,7 +1,7 @@
 import type { Provider } from "./providers";
 import type { ProviderRef } from "./providers-ref";
 
-export interface JoinedProvider {
+interface JoinedProvider {
   display: Provider;
   ref: ProviderRef | null;
 }
@@ -50,7 +50,7 @@ export function formatOptionalStackMcp(hasCatalogMcp: boolean): string {
   return hasCatalogMcp ? STACK_MCP_BOOTSTRAP : "";
 }
 
-export interface StackAddPlan {
+interface StackAddPlan {
   commands: string;
   unsupported: string[];
 }

@@ -28,9 +28,10 @@ evaluate). It reads only project files and environment variables: no vault
 open, no keychain access. Stack prints the verdict and, when blocked, the
 critical check ids. It never prints secret names or values.
 
-If `phantom` is missing, or is a version without `agent doctor --json`, the
-preflight prints a one-line warning and `stack exec` continues. Run
-`phantom agent doctor` for the full report with fix commands.
+If `phantom` is missing, `stack exec` and `stack doctor` exit 1 before
+preflight runs. If `phantom` is installed but is a version without
+`agent doctor --json`, the preflight prints a one-line warning and `stack exec`
+continues. Run `phantom agent doctor` for the full report with fix commands.
 
 ## In `stack doctor`
 

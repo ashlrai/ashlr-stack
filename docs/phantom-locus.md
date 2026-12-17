@@ -2,7 +2,7 @@
 
 Ashlr Stack provisions services. It relies on two companions for the
 credential and identity layers, and works best inside the Phantom workbench.
-This guide covers the Stack 0.3 release candidate (this checkout: <!-- fresh:begin version-pin -->0.3.16<!-- fresh:end -->). Check
+This guide covers the Stack 0.3 releases (this checkout: <!-- fresh:begin version-pin -->0.3.16<!-- fresh:end -->). Check
 `stack --version` and command help when using an older installed release.
 
 | Layer | Tool | Question it answers |
@@ -67,5 +67,6 @@ personal or company key. Check `locus --version` and
 When a repo is enrolled in Phantom, Phantom detects Phantom Secrets and Locus
 as companions. Agents should call Stack's MCP tools from a Locus-pinned
 session. Do not request secret values through MCP or copy them into agent
-context. Automatic key rotation is not enabled by Stack; `phantom add --rotate` is only used when you
-explicitly run a rotate flow.
+context. Stack does not enable automatic key rotation and never rotates or
+overwrites existing vault entries on its own; manage key replacement directly
+through Phantom Secrets in a trusted terminal.

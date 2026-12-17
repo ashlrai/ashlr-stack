@@ -7,12 +7,12 @@ import { removeVaultSecrets } from "./phantom-preflight.ts";
 /**
  * Minimal description of a provider to provision.
  */
-export interface ProvisionTarget {
+interface ProvisionTarget {
   name: string;
   hints?: { region?: string };
 }
 
-export interface ProvisionLoopResult {
+interface ProvisionLoopResult {
   succeeded: string[];
   failures: Array<{ name: string; message: string }>;
 }

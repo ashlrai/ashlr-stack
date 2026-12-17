@@ -7,35 +7,11 @@
  */
 export const SOURCE_VERSION = "0.3.16";
 export const PUBLISHED_VERSION = "0.3.16";
-// Latest source CHANGELOG heading, not a publication observation.
-export const LATEST_RELEASE_VERSION = "0.3.16";
-export const LATEST_RELEASE_DATE = "2026-12-14";
 export const PROVIDER_COUNT = 39;
 export const PROVIDER_CATEGORY_COUNT = 13;
 export const TEMPLATE_COUNT = 7;
 export const CLI_COMMAND_COUNT = 47;
 export const MCP_TOOL_COUNT = 19;
-export const MCP_TOOL_NAMES: string[] = [
-  "stack_init",
-  "stack_import",
-  "stack_scan",
-  "stack_add",
-  "stack_remove",
-  "stack_list",
-  "stack_info",
-  "stack_status",
-  "stack_env_show",
-  "stack_env_diff",
-  "stack_doctor",
-  "stack_sync",
-  "stack_providers",
-  "stack_projects_list",
-  "stack_deps",
-  "stack_templates_list",
-  "stack_upgrade",
-  "stack_recommend",
-  "stack_apply",
-];
 export const PLUGIN_SLASH_COMMANDS: string[] = [
   "/stack:add",
   "/stack:apply",

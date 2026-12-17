@@ -144,7 +144,13 @@ describe("config", () => {
       const cwd = freshCwd();
       writeFileSync(join(cwd, CONFIG_FILENAME), '[stack]\nversion = "1"');
       writeFileSync(join(cwd, file), "[broken");
-      await expect(readConfig(cwd)).rejects.toThrow();
+      const err = await readConfig(cwd).catch((e: Error) => e);
+      // Names the file and line and says what to do, not smol-toml's bare
+      // "Invalid TOML document" plus a code frame.
+      expect(err).toMatchObject({ code: "CONFIG_INVALID" });
+      expect((err as Error).message).toContain(`${join(cwd, file)} is not valid TOML at line 1:`);
+      expect((err as Error).message).toContain("Fix the syntax at that line");
+      expect((err as Error).message).not.toContain("Invalid TOML document");
       expect(readFileSync(join(cwd, file), "utf-8")).toBe("[broken");
     },
   );

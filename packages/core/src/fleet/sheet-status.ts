@@ -1,3 +1,4 @@
+import { isRecord } from "./is-record.ts";
 import { JOB_RUN_SCHEMA } from "./job-run.ts";
 import { nonNegInt } from "./non-neg-int.ts";
 
@@ -38,9 +39,6 @@ export interface SheetAttempt {
   lastError: { stage: string; message: string } | null;
 }
 
-const isRow = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
-
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
 /**
@@ -63,7 +61,7 @@ export function toSheetAttempt(row: Record<string, unknown>): SheetAttempt | nul
   if (row.stages !== undefined && row.stages !== null) {
     if (!Array.isArray(row.stages)) return null;
     for (const stage of row.stages) {
-      if (!isRow(stage) || !nonEmpty(stage.stage) || !nonEmpty(stage.status)) return null;
+      if (!isRecord(stage) || !nonEmpty(stage.stage) || !nonEmpty(stage.status)) return null;
       if (!stage.stage.startsWith(WRITE_SHEET_STAGE_PREFIX)) continue;
       sawWriteStage = true;
       // Keep the last write stage's committed count: on a failed stage it is
@@ -76,7 +74,7 @@ export function toSheetAttempt(row: Record<string, unknown>): SheetAttempt | nul
   if (row.status === "ok" && !sawWriteStage) wroteSheet = false;
 
   let lastError: SheetAttempt["lastError"] = null;
-  if (isRow(row.lastError) && nonEmpty(row.lastError.stage) && nonEmpty(row.lastError.message))
+  if (isRecord(row.lastError) && nonEmpty(row.lastError.stage) && nonEmpty(row.lastError.message))
     lastError = { stage: row.lastError.stage, message: row.lastError.message };
 
   return {

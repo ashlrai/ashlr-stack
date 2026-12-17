@@ -21,8 +21,8 @@ it("identifies the historical marker as a failed attempt, never an operator valu
 it("directs operators to enter real values and treats incomplete inventory as unknown", () => {
   expect(checklist).toContain("`phantom add <NAME>`");
   expect(checklist).toContain("`phantom add OPENAI_API_KEY`");
-  expect(checklist).toContain("enter the real value when prompted");
-  expect(checklist).toContain("do not put the value in command");
-  expect(checklist).toContain("`skipped`, not missing");
+  expect(checklist).toContain("Enter the real value when prompted");
+  expect(checklist.replace(/\s+/g, " ")).toContain("keep it out of command arguments");
+  expect(checklist).toContain("Treat skipped providers as unchecked");
   expect(checklist).toContain("`--noWire` skips both name checks and webhook");
 });

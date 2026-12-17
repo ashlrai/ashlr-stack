@@ -238,7 +238,7 @@ export class LocalSLMBackend implements InferenceBackend {
     }
 
     throw new NoInferenceBackendError(
-      `No local inference endpoint reachable${lastError ? ` (last error: ${lastError.message})` : ""}`,
+      `No local inference endpoint reachable${lastError ? ` (last error: ${lastError.message})` : ""}. Start a local OpenAI-compatible server (for example Ollama on 127.0.0.1:11434), or skip the AI step and use \`stack providers\` to pick services by hand.`,
       attempted,
     );
   }
@@ -279,14 +279,19 @@ export class LocalSLMBackend implements InferenceBackend {
     }
 
     if (!res.ok) {
-      const text = await safeText(res);
-      throw new Error(`${ep.name} HTTP ${res.status}: ${text.slice(0, 200)}`);
+      const text = (await safeText(res)).trim().replace(/\s+/g, " ");
+      const detail = text === "" ? "" : ` — ${text.slice(0, 120)}`;
+      throw new Error(
+        `${ep.name} answered HTTP ${res.status} (${httpStatusAdvice(res.status)})${detail}`,
+      );
     }
 
     const json = (await res.json()) as ChatCompletionResponse;
     const raw = json.choices?.[0]?.message?.content ?? "";
     if (!raw) {
-      throw new Error(`${ep.name} returned empty assistant message`);
+      throw new Error(
+        `${ep.name} returned an empty assistant message. Retry, or try a larger model.`,
+      );
     }
     const recipe = parseRecipeDraft(raw);
 
@@ -399,21 +404,25 @@ function buildUserPrompt(req: InferenceRequest): string {
 export function parseRecipeDraft(raw: string): RecipeDraft {
   const candidate = extractJsonObject(raw);
   if (!candidate) {
-    throw new Error("Inference response did not contain a JSON object");
+    throw new Error("The local model replied without a JSON object. Retry, or try a larger model.");
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(candidate);
   } catch (err) {
-    throw new Error(`Inference response was not valid JSON: ${(err as Error).message}`);
+    throw new Error(
+      `The local model returned malformed JSON (${(err as Error).message}). Retry, or try a larger model.`,
+    );
   }
   if (!parsed || typeof parsed !== "object") {
-    throw new Error("Inference response JSON was not an object");
+    throw new Error("The local model's JSON was not an object. Retry, or try a larger model.");
   }
   const obj = parsed as Record<string, unknown>;
   const providersRaw = obj.providers;
   if (!Array.isArray(providersRaw)) {
-    throw new Error("Inference response missing `providers` array");
+    throw new Error(
+      "The local model's reply had no `providers` array. Retry, or try a larger model.",
+    );
   }
   const providers: RecipeProvider[] = [];
   for (const entry of providersRaw) {
@@ -425,7 +434,7 @@ export function parseRecipeDraft(raw: string): RecipeDraft {
     providers.push({ name, rationale });
   }
   if (providers.length === 0) {
-    throw new Error("Inference response contained no usable providers");
+    throw new Error("The local model named no usable providers. Retry, or try a larger model.");
   }
   const notes = typeof obj.notes === "string" ? obj.notes : undefined;
   return { providers, notes };
@@ -475,4 +484,14 @@ async function safeText(res: Response): Promise<string> {
   } catch {
     return "";
   }
+}
+
+/** What an HTTP status from a local SLM endpoint usually means + the fix. */
+function httpStatusAdvice(status: number): string {
+  if (status === 401 || status === 403) return "check the endpoint's API key";
+  if (status === 404)
+    return "the model is probably not loaded — check the model name in LM Studio/Ollama";
+  if (status === 429) return "the server is busy; retry in a moment";
+  if (status >= 500) return "the server is failing; check its logs";
+  return "unexpected response";
 }

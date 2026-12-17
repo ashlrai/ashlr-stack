@@ -12,6 +12,8 @@
  *   - Abortable via the passed `AbortSignal` — stops the loop between attempts.
  */
 
+import { StackError, errorMessage } from "./errors.ts";
+
 export interface RetryOptions {
   /** How many retry attempts (after the initial try). Default: 3. */
   retries?: number;
@@ -61,7 +63,7 @@ export async function fetchWithRetry(
     isIdempotent(init?.method ?? (input instanceof Request ? input.method : undefined));
   const requestSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
   const mergedInit = mergeSignal({ ...init, signal: requestSignal }, opts.signal);
-  const signal = mergedInit?.signal ?? undefined;
+  const signal = mergedInit.signal ?? undefined;
 
   let attempt = 0;
   while (true) {
@@ -82,7 +84,7 @@ export async function fetchWithRetry(
       // accepted by the remote before the connection dropped.
       if (signal?.aborted) throw abortError(signal);
       if (isAbortError(err)) throw err;
-      if (!idempotent || attempt >= retries) throw err;
+      if (!idempotent || attempt >= retries) throw networkError(input, err, idempotent);
       const waitMs = computeDelay(undefined, attempt, baseDelayMs, maxDelayMs);
       await sleep(waitMs, signal);
       attempt++;
@@ -90,9 +92,64 @@ export async function fetchWithRetry(
   }
 }
 
+/**
+ * The provider's own one-line explanation from a failed response, for an
+ * error message: the `message` / `error` / `detail` field of a JSON body, or
+ * the first line of a plain-text one. Bounded to 200 characters and never the
+ * whole body, which can be an HTML error page or echo the request back.
+ */
+export async function responseReason(res: Response): Promise<string | undefined> {
+  let text: string;
+  try {
+    text = (await res.text()).trim();
+  } catch {
+    return undefined;
+  }
+  if (!text || text.startsWith("<")) return undefined;
+  let reason: unknown = text.split("\n")[0];
+  try {
+    const body = JSON.parse(text) as Record<string, unknown> | null;
+    const nested = body?.error as Record<string, unknown> | string | undefined;
+    reason =
+      body?.message ??
+      (typeof nested === "string" ? nested : nested?.message) ??
+      body?.error_description ??
+      body?.detail;
+  } catch {
+    /* plain text: keep the first line */
+  }
+  if (typeof reason !== "string") return undefined;
+  const line = reason.replace(/\s+/g, " ").trim().replace(/\.$/, "");
+  if (!line) return undefined;
+  return line.length > 200 ? `${line.slice(0, 199)}…` : line;
+}
+
 // ---------------------------------------------------------------------------
 // Internals
 // ---------------------------------------------------------------------------
+
+/**
+ * A connection-level failure, rewritten to name the host. Bun's own message
+ * ("Unable to connect. Is the computer able to access the url?") names
+ * neither the host nor what to do. Only the host is shown: a URL can carry
+ * query parameters, and the original error stays on `cause` for --debug.
+ */
+function networkError(input: string | URL | Request, err: unknown, idempotent: boolean): unknown {
+  if (err instanceof StackError) return err;
+  let host = "the provider API";
+  try {
+    host = new URL(input instanceof Request ? input.url : input).host;
+  } catch {
+    /* keep the generic name */
+  }
+  const reason = errorMessage(err);
+  const sent = idempotent
+    ? ""
+    : " The request may have reached it before the connection failed, so check the provider dashboard for a new resource before retrying.";
+  return new StackError("NETWORK_UNREACHABLE", `Could not reach ${host} (${reason}).${sent}`, {
+    cause: err,
+  });
+}
 
 function isIdempotent(method?: string): boolean {
   if (!method) return true; // fetch defaults to GET
@@ -172,14 +229,11 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
  * `AbortSignal.any` where available; falling back to a manual linkage on older
  * runtimes.
  */
-function mergeSignal(
-  init: RequestInit | undefined,
-  external?: AbortSignal,
-): RequestInit | undefined {
+function mergeSignal(init: RequestInit, external?: AbortSignal): RequestInit {
   if (!external) return init;
-  const existing = init?.signal ?? undefined;
+  const existing = init.signal;
   if (!existing) return { ...init, signal: external };
-  const anyFn = (AbortSignal as unknown as { any?: (signals: AbortSignal[]) => AbortSignal }).any;
+  const anyFn = AbortSignal.any;
   if (typeof anyFn === "function") {
     return { ...init, signal: anyFn([existing, external]) };
   }

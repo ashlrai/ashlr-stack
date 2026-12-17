@@ -69,6 +69,8 @@ describe("MCP stack_add without a terminal", () => {
       const text = (res.content as Array<{ type: string; text: string }>)[0]?.text ?? "";
       expect(text).toContain("interactive terminal");
       expect(text).toContain(`\`stack add ${provider}\``);
+      // One command only: the generic `stack login` hint used to follow it.
+      expect(text).not.toContain("`stack login");
       // Nothing was stored or prompted for.
       expect(h.callsTo("add")).toEqual([]);
     }, 20_000);

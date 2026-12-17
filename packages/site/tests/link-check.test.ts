@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { marked } from "marked";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..", "..", "..");
+const APPLY_HISTORY_LOCATION = join(ROOT, "docs/apply-history-location.md");
 
 function githubSlug(heading: string): string {
   return heading
@@ -70,15 +72,24 @@ test("relative markdown links and anchors resolve across shipped docs", () => {
     "packages/cli/README.md",
     "packages/mcp/README.md",
     "packages/plugin/README.md",
+    ...collectMarkdown(join(ROOT, "packages/plugin/commands")).map((p) => relative(ROOT, p)),
     "packages/site/README.md",
-    "packages/site/DEPLOY.md",
     "packages/telemetry-worker/README.md",
-    ...collectMarkdown(join(ROOT, "docs")).map((p) => relative(ROOT, p)),
+    ...collectMarkdown(join(ROOT, "docs"))
+      .filter((p) => p !== APPLY_HISTORY_LOCATION)
+      .map((p) => relative(ROOT, p)),
+    ...collectMarkdown(join(ROOT, "scripts")).map((p) => relative(ROOT, p)),
     ...collectMarkdown(join(ROOT, "templates")).map((p) => relative(ROOT, p)),
   ].map((rel) => join(ROOT, rel));
 
+  expect(files.length).toBeGreaterThan(20);
+  expect(checkLinks(files).broken).toEqual([]);
+});
+
+function checkLinks(files: string[]): { broken: string[]; fileLinks: number } {
   const anchorCache = new Map<string, Set<string>>();
   const broken: string[] = [];
+  let fileLinks = 0;
 
   for (const file of files) {
     const lines = readFileSync(file, "utf8").split(/\r?\n/);
@@ -95,6 +106,7 @@ test("relative markdown links and anchors resolve across shipped docs", () => {
         const target = m[1];
         if (/^(https?:|mailto:|tel:|data:)/.test(target)) continue;
         const [filePart, anchor] = target.split("#");
+        if (filePart) fileLinks++;
         const targetPath = filePart ? resolve(dirname(file), filePart) : file;
         if (!existsSync(targetPath)) {
           broken.push(`${relative(ROOT, file)}:${i + 1} -> missing target ${target}`);
@@ -122,6 +134,123 @@ test("relative markdown links and anchors resolve across shipped docs", () => {
     }
   }
 
-  expect(files.length).toBeGreaterThan(20);
+  return { broken, fileLinks };
+}
+
+test("relative file links and anchors resolve in docs/apply-history-location.md", () => {
+  expectRelativeFileLinksInsideRepo(APPLY_HISTORY_LOCATION);
+  const { broken, fileLinks } = checkLinks([APPLY_HISTORY_LOCATION]);
+  expect(fileLinks).toBeGreaterThan(0);
   expect(broken).toEqual([]);
+});
+
+function checkRelativeFileLinksInsideRepo(
+  doc: string,
+  markdown = readFileSync(doc, "utf8"),
+): { fileLinks: number; broken: string[] } {
+  const repo = realpathSync(ROOT);
+  const targets: string[] = [];
+  marked.walkTokens(marked.lexer(markdown), (token) => {
+    if (token.type !== "link" || !token.href || /^(?:[a-z][a-z\d+.-]*:|[\/#?])/i.test(token.href)) {
+      return;
+    }
+    targets.push(token.href);
+  });
+
+  const broken: string[] = [];
+  for (const target of targets) {
+    const path = resolve(dirname(doc), decodeURIComponent(target.split(/[?#]/, 1)[0]));
+    if (!statSync(path, { throwIfNoEntry: false })?.isFile()) {
+      broken.push(`missing file: ${target}`);
+      continue;
+    }
+    const location = relative(repo, realpathSync(path));
+    const outsideRepo = isAbsolute(location) || location === ".." || location.startsWith(`..${sep}`);
+    if (outsideRepo) broken.push(`outside repository: ${target}`);
+  }
+  return { fileLinks: targets.length, broken };
+}
+
+function expectRelativeFileLinksInsideRepo(doc: string, markdown = readFileSync(doc, "utf8")): void {
+  const { fileLinks, broken } = checkRelativeFileLinksInsideRepo(doc, markdown);
+  expect(fileLinks).toBeGreaterThan(0);
+  expect(broken).toEqual([]);
+}
+
+test("relative file links in docs/phantom-wire-example-review.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-example-review.md"));
+});
+
+test("relative file link check reports a missing Markdown fixture target", () => {
+  const fixture = join(ROOT, "packages/site/tests/__fixtures__/relative-file-links.md");
+  expect(checkRelativeFileLinksInsideRepo(fixture)).toEqual({
+    fileLinks: 2,
+    broken: ["missing file: ./missing-target.md"],
+  });
+});
+
+test("relative file links in docs/apply-wiring-history.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
+});
+
+test("relative file links in docs/phantom-wire-signature-status.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-signature-status.md"));
+});
+
+test.each([
+  "docs/apply-changelog-reader-guide.md",
+  "docs/README.md",
+  "docs/phantom-wire-signature-review.md",
+  "docs/changelog-apply-reader-questions.md",
+  "docs/apply-changelog-reader-glossary.md",
+  "docs/changelog-placeholder-timeline.md",
+  "docs/phantom-wiring-status.md",
+  "docs/phantom-wire-data-flow.md",
+  "docs/apply-placeholder-upgrade-questions.md",
+  "docs/phantom-wire-assumptions.md",
+  "docs/phantom-wire-review-questions.md",
+])(
+  "relative file links in %s resolve inside the repository",
+  (doc) => {
+    expectRelativeFileLinksInsideRepo(join(ROOT, doc));
+  },
+);
+
+test("the reader guide link check reports a missing relative file in a fixture", () => {
+  const guide = join(ROOT, "docs/apply-changelog-reader-guide.md");
+  const fixture = "[Changelog](../CHANGELOG.md#unreleased)";
+  const missing = "./missing-reader-guide-fixture.md#section";
+
+  expectRelativeFileLinksInsideRepo(guide, fixture);
+  expect(() =>
+    expectRelativeFileLinksInsideRepo(guide, `${fixture}\n\n[Missing](${missing})`),
+  ).toThrow(missing);
+});
+
+// The docs pages are .astro, which the markdown checks above do not read. A raw
+// <h2> gets no generated id, so every in-site anchor needs an explicit id="".
+test("in-site /docs links and anchors in .astro pages resolve", () => {
+  const dir = resolve(ROOT, "packages/site/src/pages/docs");
+  const pages = new Map(
+    readdirSync(dir)
+      .filter((name) => name.endsWith(".astro"))
+      .map((name) => [name.replace(/\.astro$/, ""), readFileSync(resolve(dir, name), "utf8")]),
+  );
+  const broken: string[] = [];
+  for (const [name, source] of pages) {
+    for (const match of source.matchAll(/href="\/docs\/([\w-]*)\/?(?:#([\w-]+))?"/g)) {
+      const target = pages.get(match[1] || "index");
+      if (target === undefined || (match[2] && !target.includes(`id="${match[2]}"`))) {
+        broken.push(`${name}.astro: ${match[0]}`);
+      }
+    }
+  }
+  expect(broken).toEqual([]);
+});
+
+test("the CI page quotes the refusal that stack ci prints", async () => {
+  const { CI_UNAVAILABLE } = await import("../../cli/src/commands/ci.ts");
+  const page = readFileSync(resolve(ROOT, "packages/site/src/pages/docs/ci.astro"), "utf8");
+  // A boolean keeps a failure from dumping the whole page.
+  expect(page.replaceAll("\\`", "`").includes(CI_UNAVAILABLE)).toBe(true);
 });
