@@ -1,7 +1,18 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
 import { webhookStubFor } from "../packages/core/src/ai/phantom-wire.ts";
 
+const VERIFICATION_REMINDER = "TODO(security): signature verification is NOT implemented here.";
+
 describe("Phantom wire generated example comment inventory", () => {
+  it("links to the generator and shows its verification reminder in the wiring guide", () => {
+    const guide = readFileSync(new URL("../docs/phantom-wiring-status.md", import.meta.url), "utf8");
+    expect(guide).toContain("](../packages/core/src/ai/phantom-wire.ts)");
+
+    const webhookExamples = guide.split("\n## Webhook examples\n")[1]?.split("\n## ")[0];
+    expect(webhookExamples).toContain(`//   // ${VERIFICATION_REMINDER}`);
+  });
+
   it.each(["stripe", "clerk", "supabase", "github"])(
     "keeps the signature-verification warning and guidance as comments in the %s example",
     (provider) => {
@@ -17,7 +28,7 @@ describe("Phantom wire generated example comment inventory", () => {
         .map((line) => line.trim());
       expect(lines.join("\n")).toContain(
         [
-          "// TODO(security): signature verification is NOT implemented here. The",
+          `// ${VERIFICATION_REMINDER} The`,
           "// header check above proves only that a signature header arrived; its",
           "// value is never compared to anything. Until this TODO is done, `body`",
           "// is unauthenticated, attacker-controlled input — anyone who can POST",
