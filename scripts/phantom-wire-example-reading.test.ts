@@ -12,6 +12,18 @@ function occurrenceCount(text: string, needle: string): number {
 }
 
 describe("Phantom wire example reading note", () => {
+  it("presents the verification reminder before the open verification question", () => {
+    const docUrl = new URL("../docs/phantom-wire-example-review.md", import.meta.url);
+    const doc = readFileSync(docUrl, "utf8");
+    const reminderPosition = doc.indexOf(QUOTED_SECURITY_REMINDER);
+    const questionPosition = doc.indexOf(
+      "## How will this handler verify the provider's signature before trusting the request body?",
+    );
+
+    expect(reminderPosition).toBeGreaterThanOrEqual(0);
+    expect(questionPosition).toBeGreaterThan(reminderPosition);
+  });
+
   it("quotes the security reminder exactly once and matches the generated stub", async () => {
     const docUrl = new URL("../docs/phantom-wiring-status.md", import.meta.url);
     const doc = readFileSync(docUrl, "utf8");
