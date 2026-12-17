@@ -144,10 +144,10 @@ test("relative file links and anchors resolve in docs/apply-history-location.md"
   expect(broken).toEqual([]);
 });
 
-function expectRelativeFileLinksInsideRepo(doc: string): void {
+function expectRelativeFileLinksInsideRepo(doc: string, markdown = readFileSync(doc, "utf8")): void {
   const repo = realpathSync(ROOT);
   const targets: string[] = [];
-  marked.walkTokens(marked.lexer(readFileSync(doc, "utf8")), (token) => {
+  marked.walkTokens(marked.lexer(markdown), (token) => {
     if (token.type !== "link" || !token.href || /^(?:[a-z][a-z\d+.-]*:|[\/#?])/i.test(token.href)) {
       return;
     }
@@ -186,6 +186,17 @@ test.each([
     expectRelativeFileLinksInsideRepo(join(ROOT, doc));
   },
 );
+
+test("the reader guide link check reports a missing relative file in a fixture", () => {
+  const guide = join(ROOT, "docs/apply-changelog-reader-guide.md");
+  const fixture = "[Changelog](../CHANGELOG.md#unreleased)";
+  const missing = "./missing-reader-guide-fixture.md#section";
+
+  expectRelativeFileLinksInsideRepo(guide, fixture);
+  expect(() =>
+    expectRelativeFileLinksInsideRepo(guide, `${fixture}\n\n[Missing](${missing})`),
+  ).toThrow(missing);
+});
 
 // The docs pages are .astro, which the markdown checks above do not read. A raw
 // <h2> gets no generated id, so every in-site anchor needs an explicit id="".
