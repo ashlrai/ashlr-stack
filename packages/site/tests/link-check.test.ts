@@ -179,6 +179,7 @@ test.each([
   "docs/phantom-wire-data-flow.md",
   "docs/apply-placeholder-upgrade-questions.md",
   "docs/phantom-wire-assumptions.md",
+  "docs/phantom-wire-review-questions.md",
 ])(
   "relative file links in %s resolve inside the repository",
   (doc) => {
