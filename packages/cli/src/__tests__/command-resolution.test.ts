@@ -72,7 +72,7 @@ describe("unknownCommandHint", () => {
 
   test("those verb aliases are not offered under a nested command", async () => {
     expect(await unknownCommandHint(env, "install", "stack env")).toBe(
-      "Run `stack env --help` to list commands.",
+      "Use one of: show, pull. Run `stack env --help` for details.",
     );
   });
 
