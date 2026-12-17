@@ -138,6 +138,7 @@ function checkLinks(files: string[]): { broken: string[]; fileLinks: number } {
 }
 
 test("relative file links and anchors resolve in docs/apply-history-location.md", () => {
+  expectRelativeFileLinksInsideRepo(APPLY_HISTORY_LOCATION);
   const { broken, fileLinks } = checkLinks([APPLY_HISTORY_LOCATION]);
   expect(fileLinks).toBeGreaterThan(0);
   expect(broken).toEqual([]);
