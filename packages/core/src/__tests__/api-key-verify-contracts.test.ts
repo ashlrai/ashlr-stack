@@ -148,7 +148,7 @@ describe("api-key provider verify contracts", () => {
         vaultWith({ [spec.secretName]: spec.key });
         if (spec.http) respond(200, spec.okBody);
 
-        const status = await (await spec.load()).healthcheck(ctx(), {} as never);
+        const status = await (await spec.load()).healthcheck!(ctx(), {} as never);
 
         expect(status.kind).toBe("ok");
       });
@@ -157,7 +157,7 @@ describe("api-key provider verify contracts", () => {
         vaultWith({});
         respond(200, spec.okBody);
 
-        const status = await (await spec.load()).healthcheck(ctx(), {} as never);
+        const status = await (await spec.load()).healthcheck!(ctx(), {} as never);
 
         expect(status).toEqual({ kind: "error", detail: `${spec.secretName} missing from vault` });
         expect(seen).toEqual([]);
@@ -172,7 +172,7 @@ describe("api-key provider verify contracts", () => {
           await expect(provider.login(ctx())).rejects.toMatchObject({
             code: `${spec.name.toUpperCase()}_AUTH_REQUIRED`,
           });
-          expect(await provider.healthcheck(ctx(), {} as never)).toEqual({
+          expect(await provider.healthcheck!(ctx(), {} as never)).toEqual({
             kind: "error",
             detail: "key invalid",
           });
@@ -182,7 +182,7 @@ describe("api-key provider verify contracts", () => {
           vaultWith({ [spec.secretName]: spec.key });
           respond(200, spec.emptyBody);
 
-          const status = await (await spec.load()).healthcheck(ctx(), {} as never);
+          const status = await (await spec.load()).healthcheck!(ctx(), {} as never);
 
           // Stripe accepts any 200 JSON object; null is the only non-account body.
           expect(status.kind).toBe("error");
@@ -192,7 +192,7 @@ describe("api-key provider verify contracts", () => {
           vaultWith({ [spec.secretName]: spec.key });
           globalThis.fetch = (() => Promise.reject(new Error("offline"))) as never;
 
-          const status = await (await spec.load()).healthcheck(ctx(), {} as never);
+          const status = await (await spec.load()).healthcheck!(ctx(), {} as never);
 
           expect(status).toEqual({ kind: "error", detail: "key invalid" });
         });
@@ -218,7 +218,7 @@ describe("api-key provider verify contracts", () => {
         vaultWith({ FIREBASE_SERVICE_ACCOUNT_JSON: blob });
         const provider = (await import("../providers/firebase.ts")).default;
 
-        expect(await provider.healthcheck(ctx(), {} as never)).toEqual({
+        expect(await provider.healthcheck!(ctx(), {} as never)).toEqual({
           kind: "error",
           detail: "key invalid",
         });
