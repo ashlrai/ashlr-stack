@@ -42,6 +42,8 @@ interface UnknownFlag {
    * the positionals the command does take, in order.
    */
   extra?: string[];
+  /** For `extra`: the command's string options, to point a stray value at one (`--path`). */
+  valueOptions?: string[];
   /** A declared option was supplied without its value. */
   missingValue?: boolean;
 }
@@ -89,7 +91,13 @@ function check(tokens: string[], args: ArgsDef, command: string, leaf = false): 
     if (token === "--") break;
     if (!token.startsWith("-") || token === "-" || /^-\d/.test(token)) {
       seen++;
-      if (leaf && seen > positionals.length) return { flag: token, command, extra: positionals };
+      if (leaf && seen > positionals.length)
+        return {
+          flag: token,
+          command,
+          extra: positionals,
+          valueOptions: [...valued].filter((n) => n.length > 1),
+        };
       continue;
     }
     if (token.startsWith("--")) {
@@ -279,8 +287,12 @@ export async function unknownCommandHint(
   const near = closestName(name, Object.keys(subCommands ?? {}));
   if (near) return `Did you mean \`${path} ${near}\`? Run \`${path} --help\` to list commands.`;
   const alias = path === "stack" ? COMMAND_ALIASES[name] : undefined;
-  return alias
-    ? `Did you mean \`${alias}\`? Run \`${path} --help\` to list commands.`
+  if (alias) return `Did you mean \`${alias}\`? Run \`${path} --help\` to list commands.`;
+  // A group (`stack env`, `stack templates`): name its subcommands here, so the
+  // fix is on the line instead of one more `--help` away.
+  const names = Object.keys(subCommands ?? {});
+  return path !== "stack" && names.length > 0
+    ? `Use one of: ${names.join(", ")}. Run \`${path} --help\` for details.`
     : `Run \`${path} --help\` to list commands.`;
 }
 
@@ -326,6 +338,20 @@ export async function unknownHelpCommand<T extends ArgsDef = ArgsDef>(
   return unknownHelpCommand(sub, own.slice(index + 1), `${command} ${name}`);
 }
 
+/**
+ * `stack scan ./app` fails because the directory is `--path ./app`: when the
+ * command takes no positional but has a string option named for one, say so.
+ * Otherwise the usual two causes of a stray positional.
+ */
+function valueHint(unknown: UnknownFlag): string {
+  const named = (unknown.extra?.length === 0 ? unknown.valueOptions : undefined)?.find((n) =>
+    ["path", "from", "dir", "file", "platform"].includes(n),
+  );
+  return named
+    ? ` Pass it as \`${unknown.command} --${kebab(named)} ${unknown.flag}\`.`
+    : " Quote a value that contains spaces, or run the command once per value.";
+}
+
 /** One line naming the option, the closest declared one, and where to look. */
 export function describeUnknownFlag(unknown: UnknownFlag): string {
   if (unknown.missingValue) {
@@ -336,7 +362,7 @@ export function describeUnknownFlag(unknown: UnknownFlag): string {
       unknown.extra.length === 0
         ? "takes no arguments"
         : `takes ${unknown.extra.map((name) => `<${kebab(name)}>`).join(" ")}`;
-    return `Unexpected argument "${unknown.flag}" for \`${unknown.command}\`, which ${takes}. Quote a value that contains spaces, or run the command once per value. Run \`${unknown.command} --help\` for usage.`;
+    return `Unexpected argument "${unknown.flag}" for \`${unknown.command}\`, which ${takes}.${valueHint(unknown)} Run \`${unknown.command} --help\` for usage.`;
   }
   if (unknown.before) {
     return `Option ${unknown.flag} goes after the subcommand: run \`${unknown.command} ${unknown.flag}\` (see \`${unknown.command} --help\`).`;
