@@ -319,24 +319,22 @@ test("CLI excludes untracked source markers from the tracked-source count", asyn
   }
 });
 
-test("CLI counts a HACK marker in an eligible code file toward the TODO count", async () => {
+test.each(["HACK", "XXX"])("CLI counts a %s marker in an eligible code file toward the TODO count", async (marker) => {
   const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
-  const dir = await mkdtemp(join(tmpdir(), "hygiene-hack-"));
+  const dir = await mkdtemp(join(tmpdir(), "hygiene-single-marker-"));
   try {
     const bin = join(dir, "bin");
     const root = join(dir, "repos");
     await mkdir(bin);
     await mkdir(root);
-    const repo = join(root, "hack-fixture");
+    const repo = join(root, "marker-fixture");
     await mkdir(repo);
     expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
-    // One real HACK marker in code; HACKY/HACKS suffixes and a HACK in a
-    // non-code file must not count.
-    await writeFile(join(repo, "source.ts"), "// HACK: work around upstream bug\nconst HACKY = 1;\n");
-    await writeFile(join(repo, "NOTES.md"), "HACK: documentation marker\n");
+    await writeFile(join(repo, "source.ts"), `// ${marker}: work around upstream bug\nconst ${marker}Y = 1;\n`);
+    await writeFile(join(repo, "NOTES.md"), `${marker}: documentation marker\n`);
     expect(spawnSync("git", ["-C", repo, "add", "."]).status).toBe(0);
     await installGh(bin);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
