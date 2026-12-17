@@ -1,4 +1,7 @@
-#!/usr/bin/env bun
+// No shebang on purpose: Bun 1.3's bundler emits a second copy of modules the
+// entry imports when the entry starts with `#!` (about 54 KB of dist/index.js,
+// parsed on every run). Run from source with `bun run src/index.ts`; the build
+// script gives dist/index.js its node shebang. See src/__tests__/bundle.test.ts.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";

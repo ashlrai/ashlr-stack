@@ -1,10 +1,14 @@
-#!/usr/bin/env bun
 /**
  * ashlr-stack MCP server.
  *
  * Exposes every major `stack` CLI command as an MCP tool, plus the current
  * project's .stack.toml as an MCP resource so Claude can read it without a
  * tool call. Keeps the server thin — all behaviour lives in the CLI.
+ *
+ * No shebang on purpose: with `#!` on the entry, Bun 1.3's bundler emitted the
+ * SDK's types.js (every zod protocol schema) twice into dist/server.js, and
+ * both copies were built on every server start. `bun run src/server.ts` runs
+ * the source; the build script gives dist/server.js its node shebang.
  */
 
 import { spawn } from "node:child_process";
