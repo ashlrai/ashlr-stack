@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### Since v0.3.16
+## 0.3.17 (2026-12-17)
 
 **Changed**
 
