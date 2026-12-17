@@ -207,6 +207,14 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
 
+## 0.3.19 (2026-12-17)
+
+Fix release. The detailed notes stay under Unreleased → Since v0.3.16 to preserve existing documentation links.
+
+### Fixed
+
+- Resolved Bun 1.2.0 compatibility failures in `spawnSync` handling and the OAuth callback server teardown hang so the full Bun 1.2.0 test suite passes cleanly (#1882).
+
 ## 0.3.18 (2026-12-17)
 
 Fix release. The detailed notes stay under Unreleased → Since v0.3.16 to preserve existing documentation links.
