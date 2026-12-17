@@ -46,6 +46,8 @@ interface UnknownFlag {
   valueOptions?: string[];
   /** A declared option was supplied without its value. */
   missingValue?: boolean;
+  /** The command's long options (kebab-cased, no `--help`), listed when nothing is close to the typo. */
+  options?: string[];
 }
 
 type Resolvable<T> = T | Promise<T> | (() => T) | (() => Promise<T>);
@@ -118,7 +120,8 @@ function check(tokens: string[], args: ArgsDef, command: string, leaf = false): 
         [...long].filter((n) => n !== "help"),
       );
       const suggestion = best ? `--${kebab(best)}` : undefined;
-      return { flag, command, suggestion };
+      const options = [...long].filter((n) => n !== "help").map((n) => `--${kebab(n)}`);
+      return { flag, command, suggestion, options };
     }
     const letters = token.slice(1).split("=")[0];
     for (const c of letters) {
@@ -367,7 +370,12 @@ export function describeUnknownFlag(unknown: UnknownFlag): string {
   if (unknown.before) {
     return `Option ${unknown.flag} goes after the subcommand: run \`${unknown.command} ${unknown.flag}\` (see \`${unknown.command} --help\`).`;
   }
-  const hint = unknown.suggestion ? ` Did you mean ${unknown.suggestion}?` : "";
+  let hint = "";
+  if (unknown.suggestion) hint = ` Did you mean ${unknown.suggestion}?`;
+  else if (unknown.options)
+    hint = unknown.options.length
+      ? ` It accepts ${[...unknown.options].sort().join(", ")}.`
+      : " It takes no options.";
   return `Unknown option ${unknown.flag} for \`${unknown.command}\`.${hint} Run \`${unknown.command} --help\` for its options.`;
 }
 
