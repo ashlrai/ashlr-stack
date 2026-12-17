@@ -144,7 +144,10 @@ test("relative file links and anchors resolve in docs/apply-history-location.md"
   expect(broken).toEqual([]);
 });
 
-function expectRelativeFileLinksInsideRepo(doc: string, markdown = readFileSync(doc, "utf8")): void {
+function checkRelativeFileLinksInsideRepo(
+  doc: string,
+  markdown = readFileSync(doc, "utf8"),
+): { fileLinks: number; broken: string[] } {
   const repo = realpathSync(ROOT);
   const targets: string[] = [];
   marked.walkTokens(marked.lexer(markdown), (token) => {
@@ -154,15 +157,37 @@ function expectRelativeFileLinksInsideRepo(doc: string, markdown = readFileSync(
     targets.push(token.href);
   });
 
-  expect(targets.length).toBeGreaterThan(0);
+  const broken: string[] = [];
   for (const target of targets) {
     const path = resolve(dirname(doc), decodeURIComponent(target.split(/[?#]/, 1)[0]));
-    expect(statSync(path, { throwIfNoEntry: false })?.isFile(), target).toBe(true);
+    if (!statSync(path, { throwIfNoEntry: false })?.isFile()) {
+      broken.push(`missing file: ${target}`);
+      continue;
+    }
     const location = relative(repo, realpathSync(path));
     const outsideRepo = isAbsolute(location) || location === ".." || location.startsWith(`..${sep}`);
-    expect(outsideRepo, target).toBe(false);
+    if (outsideRepo) broken.push(`outside repository: ${target}`);
   }
+  return { fileLinks: targets.length, broken };
 }
+
+function expectRelativeFileLinksInsideRepo(doc: string, markdown = readFileSync(doc, "utf8")): void {
+  const { fileLinks, broken } = checkRelativeFileLinksInsideRepo(doc, markdown);
+  expect(fileLinks).toBeGreaterThan(0);
+  expect(broken).toEqual([]);
+}
+
+test("relative file links in docs/phantom-wire-example-review.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-example-review.md"));
+});
+
+test("relative file link check reports a missing Markdown fixture target", () => {
+  const fixture = join(ROOT, "packages/site/tests/__fixtures__/relative-file-links.md");
+  expect(checkRelativeFileLinksInsideRepo(fixture)).toEqual({
+    fileLinks: 2,
+    broken: ["missing file: ./missing-target.md"],
+  });
+});
 
 test("relative file links in docs/apply-wiring-history.md resolve inside the repository", () => {
   expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
