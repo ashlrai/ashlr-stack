@@ -361,15 +361,11 @@ export function renderSiteFactsTs(f: SiteFacts, ph: Record<string, string>): str
  */
 export const SOURCE_VERSION = ${JSON.stringify(f.sourceVersion)};
 export const PUBLISHED_VERSION = ${JSON.stringify(f.publishedVersion)};
-// Latest source CHANGELOG heading, not a publication observation.
-export const LATEST_RELEASE_VERSION = ${JSON.stringify(f.latestRelease.version)};
-export const LATEST_RELEASE_DATE = ${JSON.stringify(f.latestRelease.date)};
 export const PROVIDER_COUNT = ${f.providerCount};
 export const PROVIDER_CATEGORY_COUNT = ${f.categoryCount};
 export const TEMPLATE_COUNT = ${f.templateCount};
 export const CLI_COMMAND_COUNT = ${f.cliCommandCount};
 export const MCP_TOOL_COUNT = ${f.mcpToolCount};
-export const MCP_TOOL_NAMES: string[] = ${JSON.stringify(f.mcpToolNames, null, 2)};
 export const PLUGIN_SLASH_COMMANDS: string[] = ${JSON.stringify(
     f.pluginCommands.map((c) => `/stack:${c.name}`),
     null,
