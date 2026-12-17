@@ -8,6 +8,7 @@ import {
   listSecrets,
   readConfig,
 } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { INSTALL_STEP } from "../lib/next-step.ts";
@@ -97,7 +98,7 @@ async function runEnvShowJson(env: string): Promise<void> {
       orphans: [...vaultKeys].filter((k) => !declared.includes(k)).sort(),
       totals: { declared: declared.length, in_vault: vaultKeys.size },
     };
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    process.stdout.write(formatJson(report));
   } catch (err) {
     fail((err as Error).message);
   }
@@ -131,7 +132,7 @@ async function runEnvDiffJson(): Promise<void> {
       missing,
       totals: { declared: declared.size, missing: missing.length },
     };
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    process.stdout.write(formatJson(report));
     if (missing.length > 0) process.exitCode = EXIT_CODES.ERROR;
   } catch (err) {
     fail((err as Error).message);

@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
 import { buildScanReport } from "@ashlr/stack-core/detect-source";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -81,7 +82,7 @@ export const scanCommand = defineCommand({
 
     // ── --json mode ────────────────────────────────────────────────────────────
     if (isJson) {
-      process.stdout.write(`${JSON.stringify({ hits: filtered }, null, 2)}\n`);
+      process.stdout.write(formatJson({ hits: filtered }));
       return;
     }
 

@@ -8,6 +8,7 @@ import {
   listSecrets,
   readConfig,
 } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { notInStackMessage } from "../lib/not-in-stack.ts";
@@ -180,5 +181,5 @@ async function runInfoJson(service: string): Promise<void> {
     })),
     health,
   };
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(formatJson(report));
 }

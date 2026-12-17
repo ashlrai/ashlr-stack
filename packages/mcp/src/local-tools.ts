@@ -15,6 +15,8 @@
  * into the project `cwd`) still spawns the CLI unchanged, and non-JSON
  * invocations spawn too so human-formatted output stays the CLI's alone.
  */
+import { formatJson } from "@ashlr/stack-core/json-file";
+
 interface StackResult {
   stdout: string;
   stderr: string;
@@ -66,7 +68,7 @@ export async function runCatalogTool(
         category = match;
       }
       return {
-        stdout: `${JSON.stringify(await buildProvidersReport(category), null, 2)}\n`,
+        stdout: formatJson(await buildProvidersReport(category)),
         stderr: "",
         code: 0,
       };
@@ -75,7 +77,7 @@ export async function runCatalogTool(
       if (input.json !== true) return undefined;
       const { buildTemplatesReport } = await import("@ashlr/stack-core/reports");
       return {
-        stdout: `${JSON.stringify(await buildTemplatesReport(), null, 2)}\n`,
+        stdout: formatJson(await buildTemplatesReport()),
         stderr: "",
         code: 0,
       };
@@ -93,7 +95,7 @@ export async function runCatalogTool(
       if (!built.ok) {
         if (built.reason === "query") {
           return {
-            stdout: `${JSON.stringify(built.output, null, 2)}\n`,
+            stdout: formatJson(built.output),
             stderr: "",
             code: 1,
           };
@@ -101,7 +103,7 @@ export async function runCatalogTool(
         return { stdout: "", stderr: `${built.message}\n`, code: 1 };
       }
       return {
-        stdout: `${JSON.stringify(built.output, null, 2)}\n`,
+        stdout: formatJson(built.output),
         stderr: "",
         code: 0,
       };

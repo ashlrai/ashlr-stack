@@ -5,6 +5,7 @@ import {
   registerProject,
   unregisterProject,
 } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { buildProjectsReport } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -31,7 +32,7 @@ const projectsListCommand = defineCommand({
   },
   async run({ args }) {
     if (args.json) {
-      process.stdout.write(`${JSON.stringify(await buildProjectsReport(), null, 2)}\n`);
+      process.stdout.write(formatJson(await buildProjectsReport()));
       return;
     }
     intro("stack projects");

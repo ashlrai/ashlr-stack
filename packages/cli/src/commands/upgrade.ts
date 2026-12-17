@@ -1,4 +1,5 @@
 import { errorMessage, explainUnexpected } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand } from "citty";
 import pkg from "../../package.json" with { type: "json" };
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -88,7 +89,7 @@ export async function runUpgrade(
     if (applied) await install(current, latest);
     if (options.json) {
       process.stdout.write(
-        `${JSON.stringify(applied ? { ...report, status: "upgraded", install: null } : report, null, 2)}\n`,
+        formatJson(applied ? { ...report, status: "upgraded", install: null } : report),
       );
     } else if (applied) {
       outro(colors.green(`Upgraded to ${latest}; version and help health checks passed.`));
