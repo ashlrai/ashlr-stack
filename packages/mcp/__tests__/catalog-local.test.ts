@@ -40,6 +40,9 @@ beforeAll(async () => {
       cwd: root,
       env: {
         HOME: root,
+        // os.homedir() reads USERPROFILE on Windows, so pin the registry to the temp root too.
+        USERPROFILE: root,
+        STACK_REGISTRY_DIR: join(root, ".stack"),
         CLI_MARKER: marker,
         STACK_BIN: fake,
         PATH: process.env.PATH ?? "",

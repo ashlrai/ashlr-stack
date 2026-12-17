@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.3.17 (2026-12-17)
+### Since v0.3.16
 
 **Changed**
 
@@ -206,6 +206,14 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 ### Documentation
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
+
+## 0.3.17 (2026-12-17)
+
+Error-message and contributor-tooling release. The detailed notes for this release are listed under Unreleased → Since v0.3.16, which stays in place to preserve existing documentation links.
+
+### Changed
+
+- CLI and MCP error messages name what was refused and how to fix it: unknown options list what the command accepts, stray positionals point at the right flag, missing arguments print the exact usage, and provider API refusals give the HTTP status and the fix.
 
 ## 0.3.16 (2026-12-14)
 
