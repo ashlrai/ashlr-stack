@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { copyFile, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, join, normalize, resolve } from "node:path";
 import { StackError, fsError } from "./errors.ts";
 import { isRecord } from "./fleet/is-record.ts";
 import { sha256Hex } from "./hash.ts";
@@ -173,14 +173,17 @@ function inspectFile(spec: ClientSpec, path: string): Inspection {
       return { state: "error", error: "config is not a JSON object" };
     }
     const servers = parsed.mcpServers;
-    if (servers !== undefined && (servers === null || typeof servers !== "object")) {
+    if (
+      servers !== undefined &&
+      (servers === null || typeof servers !== "object" || Array.isArray(servers))
+    ) {
       return { state: "error", error: "mcpServers is not an object" };
     }
     const entry = servers?.[GATEWAY_SERVER_NAME];
     if (entry === undefined) return { state: "not-wired" };
     return sameJson(entry, spec.entry) ? { state: "wired" } : { state: "differs" };
-  } catch (err) {
-    return { state: "error", error: `could not parse ${path}: ${(err as Error).message}` };
+  } catch {
+    return { state: "error", error: `Invalid JSON in ${path}.` };
   }
 }
 
@@ -324,6 +327,26 @@ export interface UndoResult {
   refused: Array<{ entry: ManifestEntry; reason: string }>;
 }
 
+function validManifestEntry(entry: ManifestEntry | null, home: string): boolean {
+  if (
+    !entry ||
+    !AGENT_CLIENTS.includes(entry.client) ||
+    typeof entry.postHash !== "string" ||
+    !/^[a-f0-9]{64}$/.test(entry.postHash) ||
+    typeof entry.configPath !== "string" ||
+    normalize(entry.configPath) !== entry.configPath ||
+    resolve(entry.configPath) !== resolve(configPathFor(entry.client, home))
+  )
+    return false;
+  if (entry.backupPath === null) return true;
+  const prefix = `${entry.configPath}.stack-bak-`;
+  return (
+    typeof entry.backupPath === "string" &&
+    entry.backupPath.startsWith(prefix) &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/.test(entry.backupPath.slice(prefix.length))
+  );
+}
+
 export async function undoOnboarding(opts: { home?: string } = {}): Promise<UndoResult> {
   const home = opts.home ?? homedir();
   const mPath = manifestPath(home);
@@ -331,22 +354,34 @@ export async function undoOnboarding(opts: { home?: string } = {}): Promise<Undo
     throw new Error(
       "No onboarding manifest found; nothing to undo. Run `stack onboard --apply` first if you expected changes to revert.",
     );
-  let manifest: OnboardManifest;
+  const text = await readFile(mPath, "utf8");
+  let manifest: OnboardManifest | null;
   try {
-    manifest = await readJsonFile<OnboardManifest>(mPath);
-    if (!Array.isArray(manifest?.entries)) throw new Error("missing entries list");
-  } catch (err) {
+    manifest = parseJsonText<OnboardManifest>(text);
+  } catch {
+    manifest = null;
+  }
+  if (
+    manifest?.schema !== "ashlr.stack.onboard/v1" ||
+    typeof manifest.createdAt !== "string" ||
+    !Array.isArray(manifest.entries) ||
+    !manifest.entries.every((entry) => validManifestEntry(entry, home)) ||
+    new Set(manifest.entries.map((entry) => entry.client)).size !== manifest.entries.length
+  ) {
     throw new StackError(
       "ONBOARD_MANIFEST_INVALID",
-      `Cannot undo: ${mPath} is not a valid onboarding manifest (${(err as Error).message}).`,
-      { cause: err },
+      `Cannot undo with the invalid onboarding manifest at ${mPath}.`,
     );
   }
   const restored: ManifestEntry[] = [];
   const refused: UndoResult["refused"] = [];
   for (const entry of manifest.entries) {
-    if (!existsSync(entry.configPath)) {
-      refused.push({ entry, reason: "config file no longer exists" });
+    const config = lstatSync(entry.configPath, { throwIfNoEntry: false });
+    if (!config?.isFile()) {
+      refused.push({
+        entry,
+        reason: config ? "config is not a regular file" : "config file no longer exists",
+      });
       continue;
     }
     try {
@@ -356,10 +391,17 @@ export async function undoOnboarding(opts: { home?: string } = {}): Promise<Undo
       }
       if (entry.backupPath === null) {
         await rm(entry.configPath);
-      } else if (!existsSync(entry.backupPath)) {
-        refused.push({ entry, reason: "backup file is missing" });
-        continue;
       } else {
+        // A symlink or directory at the backup path is not our backup: restoring
+        // through it could copy an arbitrary file over the client config.
+        const backup = lstatSync(entry.backupPath, { throwIfNoEntry: false });
+        if (!backup?.isFile()) {
+          refused.push({
+            entry,
+            reason: backup ? "backup is not a regular file" : "backup file is missing",
+          });
+          continue;
+        }
         await copyFile(entry.backupPath, entry.configPath);
       }
     } catch (err) {

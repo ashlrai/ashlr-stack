@@ -491,6 +491,9 @@ describe("operation-owned credential persistence", () => {
     expect(h.callsTo("remove").map((c) => c.args[0])).toEqual([
       "SUPABASE_DB_PASSWORD_inert-project",
     ]);
+    expect(error).toMatchObject({ code: "ADD_SERVICE_PARTIAL_FAILURE" });
+    expect((error as Error).message).toContain("has been torn down");
+    expect((error as Error).message).not.toContain("Nothing was left behind");
     expect((error as Error).message).toContain(
       "1 resource credential(s); manual vault reconciliation is required",
     );
@@ -521,6 +524,8 @@ describe("operation-owned credential persistence", () => {
     const error = await runSupabase("inert-project").catch((e: Error) => e);
     expect(error).toMatchObject({ code: "ADD_SERVICE_PARTIAL_FAILURE" });
     expect((error as Error).message).toContain("preserved");
+    expect((error as Error).message).not.toContain("delete it");
+    expect((error as Error).message).toContain("stack add supabase --use");
     expect(f.events).toEqual(["verify", "materialize"]);
     expect(h.callsTo("add")).toEqual([]);
     expect(h.callsTo("remove")).toEqual([]);
@@ -657,6 +662,8 @@ describe("operation-owned credential persistence", () => {
     };
     const error = await run(p).catch((e: Error) => e);
     expect((error as Error).message).toContain('step "config write"');
+    expect(error).toMatchObject({ code: "ADD_SERVICE_PARTIAL_FAILURE" });
+    expect((error as Error).message).toContain("Check .stack.toml and .stack.local.toml");
     expect(h.callsTo("add").map((c) => c.args[0])).toEqual(["RESOURCE_KEY", "FIXTURE_KEY"]);
     expect(h.callsTo("remove").map((c) => c.args[0])).toEqual(["RESOURCE_KEY", "FIXTURE_KEY"]);
     const mcp = JSON.parse(readFileSync(join(cwd, ".mcp.json"), "utf8"));

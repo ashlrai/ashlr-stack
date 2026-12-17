@@ -118,6 +118,17 @@ describe("command errors", () => {
     },
     25_000,
   );
+  test("object property names are reported as unknown commands", () => {
+    const r = stack(["hasOwnProperty", "--json"]);
+    expect(r.code).toBe(1);
+    expect(JSON.parse(r.stdout).error).toContain("Unknown command `hasOwnProperty`");
+  });
+
+  test("a leading --debug leaves subcommand JSON parseable", () => {
+    const r = stack(["--debug", "providers", "--json"]);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout).schema).toBe("ashlr.stack.providers/v1");
+  });
 
   test("--version still prints the version", () => {
     const r = stack(["--version"]);

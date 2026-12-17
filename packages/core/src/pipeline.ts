@@ -155,7 +155,7 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
           else keptSecrets.push(key);
         }
       }
-      const keptNote =
+      let cleanupNote =
         (keptSecrets.length > 0
           ? ` Phantom kept ${keptSecrets.join(", ")}; run \`phantom remove <NAME>\` in a terminal for each before retrying.`
           : "") +
@@ -167,49 +167,54 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
         try {
           await removeMcpEntry(writtenMcp, cwd);
         } catch {
-          /* best-effort */
+          cleanupNote += " Check .mcp.json for the entry Stack could not remove.";
         }
+      }
+      if (failStep === "config write") {
+        cleanupNote += " Check .stack.toml and .stack.local.toml for partial writes.";
       }
       // 3. Tear down the upstream resource (if provider supports it).
       if (existingResourceId) {
         throw new StackError(
           "ADD_SERVICE_PARTIAL_FAILURE",
-          `Reattaching ${provider.displayName} failed at step "${failStep}". The requested existing upstream resource was preserved; no automatic upstream teardown was attempted. Original error: ${(err as Error).message}${keptNote}`,
+          `Reattaching ${provider.displayName} failed at step "${failStep}". The requested existing upstream resource was preserved; no automatic upstream teardown was attempted. Original error: ${(err as Error).message}${cleanupNote} After resolving the failure, retry with \`stack add ${provider.name} --use <resource-id>\`.`,
+          { hint: false },
         );
       }
       if (provider.deprovision) {
         // If deprovision itself throws, we still want to surface the original
         // failure AND note that teardown was incomplete — otherwise the caller
         // has no idea whether the upstream resource is still live.
-        let teardownErr: Error | undefined;
+        let teardownFailure: string | undefined;
         try {
           await provider.deprovision(ctx, auth, resource.id);
         } catch (derr) {
-          teardownErr = derr as Error;
+          teardownFailure = derr instanceof Error ? derr.message : "teardown unconfirmed";
         }
-        const teardownNote = teardownErr
-          ? `Attempted automatic teardown but it FAILED (${teardownErr.message}) — resource ${resource.id} may still exist. Clean it up manually on the ${provider.displayName} dashboard.`
+        const teardownFailed = teardownFailure !== undefined;
+        const teardownNote = teardownFailed
+          ? `Attempted automatic teardown but it FAILED (${teardownFailure}) — resource ${resource.id} may still exist. Clean it up manually on the ${provider.displayName} dashboard.`
           : `Upstream resource ${resource.id} has been torn down.`;
+        const partial = teardownFailed || cleanupNote.length > 0;
         throw new StackError(
-          teardownErr ? "ADD_SERVICE_PARTIAL_FAILURE" : "ADD_SERVICE_ROLLED_BACK",
-          `${teardownErr ? "Adding" : "Rolled back"} ${provider.displayName} after failure at step "${failStep}". ` +
+          partial ? "ADD_SERVICE_PARTIAL_FAILURE" : "ADD_SERVICE_ROLLED_BACK",
+          `${partial ? "Failed to add" : "Rolled back"} ${provider.displayName} after failure at step "${failStep}". ` +
             `${teardownNote} ` +
-            `Original error: ${(err as Error).message}${keptNote}`,
+            `Original error: ${(err as Error).message}${cleanupNote}`,
         );
       }
-      // No deprovision support — warn and direct to manual cleanup.
+      // Some adapters attach to an account even without --use. Only the
+      // operator can confirm that this call created a resource to clean up.
+      const review = `Check resource ${resource.id} in the ${provider.displayName} dashboard. Clean it up only if this attempt created it, then run \`stack doctor --fix\` to check local state.`;
       ctx.log({
         level: "warn",
-        msg: `[stack] Partial failure adding ${provider.displayName}. Upstream resource ID: ${resource.id}. This provider does not support automatic teardown — please delete it manually, then run \`stack doctor --fix\` to resync local state.`,
+        msg: `[stack] Partial failure adding ${provider.displayName}. ${review}`,
         data: { provider: provider.name, resourceId: resource.id },
       });
       throw new StackError(
         "ADD_SERVICE_PARTIAL_FAILURE",
-        `Adding ${provider.displayName} failed at step "${failStep}" after the upstream resource was created. ` +
-          `Resource ID: ${resource.id}. ` +
-          `Clean it up manually on the ${provider.displayName} dashboard, then run \`stack doctor --fix\`.${keptNote}`,
+        `Adding ${provider.displayName} failed at step "${failStep}". ${review}${cleanupNote}`,
       );
-      // .stack.toml is intentionally NOT written — the add was not atomic.
     }
   } finally {
     closeCredentialStage(ctx);

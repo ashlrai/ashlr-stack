@@ -106,7 +106,10 @@ describe("neon provider (mocked fetch)", () => {
     });
     await expect(
       addService({ providerName: "neonrollbackfixture", cwd: h.dir, interactive: false }),
-    ).rejects.toMatchObject({ code: "ADD_SERVICE_ROLLED_BACK" });
+    ).rejects.toMatchObject({
+      code: "ADD_SERVICE_PARTIAL_FAILURE",
+      message: expect.stringContaining("Phantom kept NEON_API_KEY"),
+    });
     expect(calls).toEqual({ created: 1, freshURI: 1, deleted: 1 });
     expect(readFileSync(`${h.dir}/.stack.toml`, "utf8")).toBe(before);
     expect((await readConfig(h.dir)).services.neonrollbackfixture).toBeUndefined();

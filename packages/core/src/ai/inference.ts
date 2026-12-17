@@ -238,7 +238,7 @@ export class LocalSLMBackend implements InferenceBackend {
     }
 
     throw new NoInferenceBackendError(
-      `No local inference endpoint reachable${lastError ? ` (last error: ${lastError.message})` : ""}. Start a local OpenAI-compatible server (for example Ollama on 127.0.0.1:11434), or skip the AI step and use \`stack providers\` to pick services by hand.`,
+      `Local inference failed${lastError ? ` (last error: ${lastError.message})` : ""}. Start a local OpenAI-compatible server (for example Ollama on 127.0.0.1:11434), or skip the AI step and use \`stack providers\` to pick services by hand.`,
       attempted,
     );
   }
@@ -266,27 +266,28 @@ export class LocalSLMBackend implements InferenceBackend {
     };
     if (ep.apiKey) headers.authorization = `Bearer ${ep.apiKey}`;
 
-    let res: Response;
+    let json: ChatCompletionResponse;
     try {
-      res = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
+      const res = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
         method: "POST",
         headers,
         body: JSON.stringify(body),
         signal: controller.signal,
+      }).catch(() => {
+        throw new Error(`Could not reach ${ep.name}.`);
       });
+      if (!res.ok) {
+        controller.abort();
+        throw new Error(
+          `${ep.name} answered HTTP ${res.status} (${httpStatusAdvice(res.status)}).`,
+        );
+      }
+      json = (await res.json().catch(() => {
+        throw new Error(`${ep.name} returned unreadable JSON.`);
+      })) as ChatCompletionResponse;
     } finally {
       clearTimeout(timer);
     }
-
-    if (!res.ok) {
-      const text = (await safeText(res)).trim().replace(/\s+/g, " ");
-      const detail = text === "" ? "" : ` — ${text.slice(0, 120)}`;
-      throw new Error(
-        `${ep.name} answered HTTP ${res.status} (${httpStatusAdvice(res.status)})${detail}`,
-      );
-    }
-
-    const json = (await res.json()) as ChatCompletionResponse;
     const raw = json.choices?.[0]?.message?.content ?? "";
     if (!raw) {
       throw new Error(
@@ -409,10 +410,8 @@ export function parseRecipeDraft(raw: string): RecipeDraft {
   let parsed: unknown;
   try {
     parsed = JSON.parse(candidate);
-  } catch (err) {
-    throw new Error(
-      `The local model returned malformed JSON (${(err as Error).message}). Retry, or try a larger model.`,
-    );
+  } catch {
+    throw new Error("The local model returned malformed JSON. Retry, or try a larger model.");
   }
   if (!parsed || typeof parsed !== "object") {
     throw new Error("The local model's JSON was not an object. Retry, or try a larger model.");
@@ -476,14 +475,6 @@ function extractJsonObject(raw: string): string | null {
 function estimateTokens(text: string): number {
   // ~4 chars/token is the standard back-of-envelope for English + code.
   return Math.max(1, Math.ceil(text.length / 4));
-}
-
-async function safeText(res: Response): Promise<string> {
-  try {
-    return await res.text();
-  } catch {
-    return "";
-  }
 }
 
 /** What an HTTP status from a local SLM endpoint usually means + the fix. */

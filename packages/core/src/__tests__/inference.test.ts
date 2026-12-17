@@ -263,9 +263,9 @@ describe("LocalSLMBackend — infer", () => {
     expect(calls).toBe(callsAfterTrip);
   });
 
-  test("rejects non-2xx with a readable error message", async () => {
-    const fetchImpl = (async () =>
-      new Response("model not loaded", { status: 503 })) as unknown as typeof fetch;
+  test("reports the inference HTTP status without reflecting the response body", async () => {
+    const response = new Response("private fixture detail", { status: 503 });
+    const fetchImpl = (async () => response) as unknown as typeof fetch;
 
     const backend = new LocalSLMBackend({
       endpoints: [{ name: "solo", baseUrl: "http://solo/v1", model: "m" }],
@@ -273,9 +273,11 @@ describe("LocalSLMBackend — infer", () => {
       costTracker: new CostTracker(),
     });
 
-    await expect(backend.infer({ query: "x", catalogContext: "" })).rejects.toBeInstanceOf(
-      NoInferenceBackendError,
-    );
+    const result = backend.infer({ query: "x", catalogContext: "" });
+    await expect(result).rejects.toBeInstanceOf(NoInferenceBackendError);
+    await expect(result).rejects.toThrow("HTTP 503");
+    await expect(result).rejects.not.toThrow("private fixture detail");
+    expect(response.bodyUsed).toBe(false);
   });
 
   test("healthy pings /models and returns true when any endpoint responds", async () => {

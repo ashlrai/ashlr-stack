@@ -170,8 +170,11 @@ describe("addService rollback", () => {
     await addService({ providerName: "keptsecret", cwd, interactive: false }).catch((e: Error) => {
       err = e;
     });
-    expect(err?.message).toMatch(/Rolled back Kept Secret/);
+    expect(err).toMatchObject({ code: "ADD_SERVICE_PARTIAL_FAILURE" });
+    expect(err?.message).toContain("Kept Secret");
+    expect(err?.message).toContain("Upstream resource res-kept has been torn down");
     expect(err?.message).toMatch(/Phantom kept SECRET_ONE/);
+    expect((await readVault(h.dir)).SECRET_ONE).toBe("val1");
     expect((await readVault(h.dir)).SECRET_TWO).toBe("someone-elses");
 
     Reflect.deleteProperty(providers, "keptsecret");
@@ -258,6 +261,7 @@ describe("addService rollback", () => {
     const msg = (err as Error).message;
     expect(msg).toMatch(/res-no-deprov/);
     expect(msg).toMatch(/stack doctor --fix/);
+    expect(msg).not.toContain("after the upstream resource was created");
 
     // Warning log contains resourceId
     const warnLog = logs.find((l) => l.level === "warn" && l.msg.includes("res-no-deprov"));

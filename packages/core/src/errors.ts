@@ -60,13 +60,12 @@ export function fixHintFor(code: string): string | undefined {
     case "CONFIG_INVALID":
       return "Fix the syntax at that line (it is plain TOML), then retry.";
     case "NETWORK_UNREACHABLE":
-      return "Check your internet connection, proxy or VPN, then retry. Add --debug for the underlying error.";
+      return "Check your internet connection, proxy or VPN, then retry.";
     case "ONBOARD_MANIFEST_INVALID":
-      return "Delete ~/.ashlr-stack/onboard-manifest.json (or fix its JSON), then run `stack onboard --apply` again.";
+      return "Keep the manifest and backups. Repair the manifest, then retry `stack onboard --undo`.";
     case "ADD_SERVICE_ROLLED_BACK":
-      return "Nothing was left behind. Fix the error above, then run `stack add <provider>` again.";
     case "ADD_SERVICE_PARTIAL_FAILURE":
-      return "Look for a leftover resource in the provider dashboard and delete it, then run `stack add <provider>` again.";
+      return "Resolve the reported failure and any remaining local cleanup before retrying `stack add <provider>`.";
     case "INVALID_RECIPE_ID":
       return "Example: `stack apply my-recipe`.";
     case "SUPABASE_KEYS_MISSING":

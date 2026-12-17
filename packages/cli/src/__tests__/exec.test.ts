@@ -106,6 +106,25 @@ unixDescribe("stack exec stdout", () => {
     expect(r.stdout).toBe("PAYLOAD\n");
   });
 
+  test("forwards child flags with and without a separator", () => {
+    const cwd = tmp("stack-exec-flags-");
+    writeFileSync(join(cwd, ".stack.toml"), '[stack]\nversion = "1"\n');
+    // GNU coreutils echo answers --help/--version itself, so echo the last
+    // argument through sh to see exactly what the child received.
+    const echoLast = ["sh", "-c", 'printf "%s\n" "$1"', "sh"];
+    for (const args of [
+      ["--", ...echoLast, "--help"],
+      [...echoLast, "--dry-run"],
+      [...echoLast, "--help"],
+      [...echoLast, "--version"],
+      [...echoLast, "--ashlr-handshake"],
+    ]) {
+      const r = runExec(args, cwd);
+      expect(r.code).toBe(0);
+      expect(r.stdout.trim()).toBe(args.at(-1)!);
+    }
+  });
+
   test("errors go to stderr, not stdout", () => {
     const cwd = tmp("stack-exec-noconf-");
     const r = runExec(["--", "true"], cwd);
