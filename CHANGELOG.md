@@ -207,6 +207,14 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
 
+## 0.3.18 (2026-12-17)
+
+Fix release. The detailed notes stay under Unreleased → Since v0.3.16 to preserve existing documentation links.
+
+### Fixed
+
+- The changelog keeps its Unreleased notes after a release, and two MCP tests pass on Windows (the local catalog test pins `USERPROFILE` and `STACK_REGISTRY_DIR`; the bundle test skips the POSIX execute-bit check on win32) (#1880).
+
 ## 0.3.17 (2026-12-17)
 
 Error-message and contributor-tooling release. The detailed notes for this release are listed under Unreleased → Since v0.3.16, which stays in place to preserve existing documentation links.
