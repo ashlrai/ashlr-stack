@@ -25,7 +25,8 @@ describe("stack add --dry-run", () => {
   const PREVIEW = "dry-run complete — nothing written.";
 
   it("rejects an empty attachment ID before planning a create", () => {
-    const { stdout, stderr, code } = runCli(["add", "vercel", "--use", "", "--dry-run"], mkTmp());
+    // Pass --use= rather than ["--use", ""] because Bun 1.2.0's spawnSync drops empty-string argv entries.
+    const { stdout, stderr, code } = runCli(["add", "vercel", "--use=", "--dry-run"], mkTmp());
     expect(code).toBe(1);
     expect(stdout + stderr).toContain("Pass a resource ID with --use");
     expect(stdout + stderr).not.toContain("create a new upstream resource");

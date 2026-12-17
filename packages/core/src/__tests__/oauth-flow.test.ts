@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { get as httpGet } from "node:http";
 import { StackError } from "../errors.ts";
 import { type PkceFlowOptions, runPkceFlow } from "../oauth.ts";
 
@@ -73,7 +74,18 @@ async function start(overrides: Partial<PkceFlowOptions> = {}) {
   const callback = (params: Record<string, string>, path = redirect.pathname) => {
     const target = new URL(path, redirect);
     for (const [k, v] of Object.entries(params)) target.searchParams.set(k, v);
-    return realFetch(target);
+    // Use a non-pooled node:http request so Bun 1.2.0's fetch keep-alive pool
+    // cannot hang or reuse stale sockets across back-to-back port 8787 servers.
+    return new Promise<Response>((resolve, reject) => {
+      const req = httpGet(target, { agent: false, headers: { connection: "close" } }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+        res.on("end", () =>
+          resolve(new Response(Buffer.concat(chunks), { status: res.statusCode ?? 500 })),
+        );
+      });
+      req.on("error", reject);
+    });
   };
   return { flow, url, redirect, state, callback };
 }

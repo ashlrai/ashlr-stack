@@ -48,7 +48,10 @@ export const cloneCommand = defineCommand({
     // `--` separates options from positional args so a crafted URL can't be
     // parsed as a git flag (e.g. --upload-pack=<cmd>).
     const result = spawnSync("git", ["clone", "--", url, target], { stdio: "inherit" });
-    if (result.error) {
+    // Bun 1.2.0's spawnSync attaches a bogus SystemError ("null", code 128)
+    // when a child exits 128 even though result.status is populated. A real
+    // spawn failure (e.g. ENOENT) always leaves result.status null/undefined.
+    if (result.error && result.status == null) {
       outroError(
         `Could not run git (${result.error.message}). Install git (https://git-scm.com/downloads), then run \`stack clone ${url}\` again.`,
       );
