@@ -34,7 +34,8 @@ function definitions(kind: "function" | "const", name: string): number {
 describe("dist/index.js", () => {
   test("is an executable node bundle", () => {
     expect(bundle.split("\n", 1)[0]).toBe("#!/usr/bin/env node");
-    expect(statSync(bundlePath).mode & 0o111).not.toBe(0);
+    // Windows has no POSIX execute bits; npm writes a .cmd shim there instead.
+    if (process.platform !== "win32") expect(statSync(bundlePath).mode & 0o111).not.toBe(0);
   });
 
   test("bundles each module once", () => {

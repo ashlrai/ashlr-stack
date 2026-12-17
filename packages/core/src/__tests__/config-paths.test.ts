@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   CONFIG_FILENAME,
   LOCAL_FILENAME,
@@ -25,7 +25,8 @@ describe("randomProjectId", () => {
 
 describe("resolveLocalConfigPath", () => {
   test("names the uncommitted instance file next to the committed shape", () => {
-    expect(resolveLocalConfigPath("/proj")).toBe(join("/proj", LOCAL_FILENAME));
+    // resolve() adds the drive letter on Windows (D:\proj), so compare against the same resolution.
+    expect(resolveLocalConfigPath("/proj")).toBe(resolve(join("/proj", LOCAL_FILENAME)));
     expect(LOCAL_FILENAME).not.toBe(CONFIG_FILENAME);
   });
 });
