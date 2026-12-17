@@ -105,37 +105,42 @@ describe("project metadata before provider contact", () => {
     expect((await readConfig(cwd)).services.preflightfixture).toBeUndefined();
   });
 
-  test("cached collision output followed by signal cannot commit pipeline configuration", async () => {
-    await addSecret("NEW_KEY", "synthetic", cwd);
-    writeFileSync(
-      join(h.dir, "phantom"),
-      [
-        "#!/bin/sh",
-        'case "$1" in',
-        'status) echo \'{"schema_version":1,"inspection":"metadata-only","initialized":true}\';;',
-        "*) echo 'already protected' >&2; while :; do :; done;;",
-        "esac",
-        "",
-      ].join("\n"),
-    );
-    let sawCollision = false;
-    __armPhantomKill((child, args) => {
-      if (args[0] === "--version" || args[0] === "status") return;
-      let seen = "";
-      child.stderr?.on("data", (chunk: Buffer | string) => {
-        if (sawCollision) return;
-        seen += chunk.toString();
-        if (seen.includes("already protected")) {
-          sawCollision = true;
-          setImmediate(() => child.kill("SIGTERM"));
-        }
+  // Windows: SIGTERM ends only the Git bash child; its sleep/loop grandchild keeps
+  // stdio open, so close never fires and the shard hangs (same as the grandchild test).
+  test.skipIf(process.platform === "win32")(
+    "cached collision output followed by signal cannot commit pipeline configuration",
+    async () => {
+      await addSecret("NEW_KEY", "synthetic", cwd);
+      writeFileSync(
+        join(h.dir, "phantom"),
+        [
+          "#!/bin/sh",
+          'case "$1" in',
+          'status) echo \'{"schema_version":1,"inspection":"metadata-only","initialized":true}\';;',
+          "*) echo 'already protected' >&2; while :; do :; done;;",
+          "esac",
+          "",
+        ].join("\n"),
+      );
+      let sawCollision = false;
+      __armPhantomKill((child, args) => {
+        if (args[0] === "--version" || args[0] === "status") return;
+        let seen = "";
+        child.stderr?.on("data", (chunk: Buffer | string) => {
+          if (sawCollision) return;
+          seen += chunk.toString();
+          if (seen.includes("already protected")) {
+            sawCollision = true;
+            setImmediate(() => child.kill("SIGTERM"));
+          }
+        });
       });
-    });
-    await expect(addService({ providerName: "preflightfixture", cwd })).rejects.toMatchObject({
-      code: "ADD_SERVICE_ROLLED_BACK",
-    });
-    expect(sawCollision).toBe(true);
-    expect(contacts).toEqual({ login: 1, provision: 1, materialize: 1, deprovision: 1 });
-    expect((await readConfig(cwd)).services.preflightfixture).toBeUndefined();
-  });
+      await expect(addService({ providerName: "preflightfixture", cwd })).rejects.toMatchObject({
+        code: "ADD_SERVICE_ROLLED_BACK",
+      });
+      expect(sawCollision).toBe(true);
+      expect(contacts).toEqual({ login: 1, provision: 1, materialize: 1, deprovision: 1 });
+      expect((await readConfig(cwd)).services.preflightfixture).toBeUndefined();
+    },
+  );
 });

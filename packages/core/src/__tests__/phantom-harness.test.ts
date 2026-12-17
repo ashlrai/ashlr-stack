@@ -154,39 +154,44 @@ describe("phantom wrapper against the fake harness", () => {
     expect((await readVault(h.dir)).NEW_KEY).toBe("same");
   });
 
-  test("collision wording from a killed repeat never becomes confirmed success", async () => {
-    await addSecret("NEW_KEY", "same");
-    const bin = join(h.dir, "phantom");
-    const original = readFileSync(bin, "utf8");
-    writeFileSync(bin, "#!/bin/sh\necho 'already protected' >&2\nexec sleep 30\n");
-    let sawCollision = false;
-    __armPhantomKill((child, args) => {
-      if (args[0] === "--version") return;
-      let seen = "";
-      child.stderr?.on("data", (chunk: Buffer | string) => {
-        if (sawCollision) return;
-        seen += chunk.toString();
-        if (seen.includes("already protected")) {
-          sawCollision = true;
-          setImmediate(() => child.kill("SIGTERM"));
-        }
+  // Windows: SIGTERM ends only the Git bash child; its sleep/loop grandchild keeps
+  // stdio open, so close never fires and the shard hangs (same as the grandchild test).
+  test.skipIf(process.platform === "win32")(
+    "collision wording from a killed repeat never becomes confirmed success",
+    async () => {
+      await addSecret("NEW_KEY", "same");
+      const bin = join(h.dir, "phantom");
+      const original = readFileSync(bin, "utf8");
+      writeFileSync(bin, "#!/bin/sh\necho 'already protected' >&2\nexec sleep 30\n");
+      let sawCollision = false;
+      __armPhantomKill((child, args) => {
+        if (args[0] === "--version") return;
+        let seen = "";
+        child.stderr?.on("data", (chunk: Buffer | string) => {
+          if (sawCollision) return;
+          seen += chunk.toString();
+          if (seen.includes("already protected")) {
+            sawCollision = true;
+            setImmediate(() => child.kill("SIGTERM"));
+          }
+        });
       });
-    });
-    await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
-      code: "PHANTOM_EXEC_FAILED",
-      // StackError appends a remediation hint; match the stable prefix.
-      message: expect.stringContaining(
-        "Phantom add did not complete; secret storage is unconfirmed.",
-      ),
-    });
-    expect(sawCollision).toBe(true);
-    __armPhantomKill();
-    writeFileSync(bin, original);
-    await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
-      code: "PHANTOM_SECRET_EXISTS",
-    });
-    expect((await readVault(h.dir)).NEW_KEY).toBe("same");
-  });
+      await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
+        code: "PHANTOM_EXEC_FAILED",
+        // StackError appends a remediation hint; match the stable prefix.
+        message: expect.stringContaining(
+          "Phantom add did not complete; secret storage is unconfirmed.",
+        ),
+      });
+      expect(sawCollision).toBe(true);
+      __armPhantomKill();
+      writeFileSync(bin, original);
+      await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
+        code: "PHANTOM_SECRET_EXISTS",
+      });
+      expect((await readVault(h.dir)).NEW_KEY).toBe("same");
+    },
+  );
 
   test("null close fields remain unknown without a signal; signals never attest completion", () => {
     expect(completionForClose(null, null)).toBe("unknown");
