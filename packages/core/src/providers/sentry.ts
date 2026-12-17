@@ -83,7 +83,7 @@ const sentry: Provider = {
     return { id: `${orgSlug}/${project.slug}`, displayName: project.name };
   },
 
-  async materialize(ctx, resource, auth): Promise<Materialized> {
+  async materialize(_ctx, resource, auth): Promise<Materialized> {
     const ref = parseResourceId(resource.id);
     if (!ref)
       throw new StackError(

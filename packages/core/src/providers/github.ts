@@ -78,7 +78,7 @@ const github: Provider = {
     return { id: login, displayName: `@${login}` };
   },
 
-  async materialize(ctx, _resource, auth): Promise<Materialized> {
+  async materialize(_ctx, _resource, auth): Promise<Materialized> {
     return {
       secrets: { [TOKEN_SECRET]: auth.token },
       mcp: {

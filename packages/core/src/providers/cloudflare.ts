@@ -73,7 +73,7 @@ const cloudflare: Provider = {
     };
   },
 
-  async materialize(ctx, resource, auth): Promise<Materialized> {
+  async materialize(_ctx, resource, auth): Promise<Materialized> {
     return {
       secrets: {
         CLOUDFLARE_API_TOKEN: auth.token,
