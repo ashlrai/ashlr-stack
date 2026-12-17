@@ -167,6 +167,10 @@ test("relative file links in docs/apply-wiring-history.md resolve inside the rep
   expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
 });
 
+test("relative file links in docs/phantom-wire-signature-status.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-signature-status.md"));
+});
+
 test.each([
   "docs/apply-changelog-reader-guide.md",
   "docs/apply-changelog-reader-glossary.md",
