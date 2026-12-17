@@ -138,15 +138,16 @@ function checkLinks(files: string[]): { broken: string[]; fileLinks: number } {
 }
 
 test("relative file links and anchors resolve in docs/apply-history-location.md", () => {
+  expectRelativeFileLinksInsideRepo(APPLY_HISTORY_LOCATION);
   const { broken, fileLinks } = checkLinks([APPLY_HISTORY_LOCATION]);
   expect(fileLinks).toBeGreaterThan(0);
   expect(broken).toEqual([]);
 });
 
-function expectRelativeFileLinksInsideRepo(doc: string): void {
+function expectRelativeFileLinksInsideRepo(doc: string, markdown = readFileSync(doc, "utf8")): void {
   const repo = realpathSync(ROOT);
   const targets: string[] = [];
-  marked.walkTokens(marked.lexer(readFileSync(doc, "utf8")), (token) => {
+  marked.walkTokens(marked.lexer(markdown), (token) => {
     if (token.type !== "link" || !token.href || /^(?:[a-z][a-z\d+.-]*:|[\/#?])/i.test(token.href)) {
       return;
     }
@@ -173,14 +174,33 @@ test("relative file links in docs/phantom-wire-signature-status.md resolve insid
 
 test.each([
   "docs/apply-changelog-reader-guide.md",
+  "docs/README.md",
+  "docs/phantom-wire-signature-review.md",
+  "docs/changelog-apply-reader-questions.md",
   "docs/apply-changelog-reader-glossary.md",
+  "docs/changelog-placeholder-timeline.md",
   "docs/phantom-wiring-status.md",
+  "docs/phantom-wire-data-flow.md",
+  "docs/apply-placeholder-upgrade-questions.md",
+  "docs/phantom-wire-assumptions.md",
+  "docs/phantom-wire-review-questions.md",
 ])(
   "relative file links in %s resolve inside the repository",
   (doc) => {
     expectRelativeFileLinksInsideRepo(join(ROOT, doc));
   },
 );
+
+test("the reader guide link check reports a missing relative file in a fixture", () => {
+  const guide = join(ROOT, "docs/apply-changelog-reader-guide.md");
+  const fixture = "[Changelog](../CHANGELOG.md#unreleased)";
+  const missing = "./missing-reader-guide-fixture.md#section";
+
+  expectRelativeFileLinksInsideRepo(guide, fixture);
+  expect(() =>
+    expectRelativeFileLinksInsideRepo(guide, `${fixture}\n\n[Missing](${missing})`),
+  ).toThrow(missing);
+});
 
 // The docs pages are .astro, which the markdown checks above do not read. A raw
 // <h2> gets no generated id, so every in-site anchor needs an explicit id="".

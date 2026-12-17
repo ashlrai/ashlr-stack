@@ -314,6 +314,12 @@ for (const [reporter, output] of [
   });
 }
 
+test("a lone TAP not ok line ending in # TODO reports no failures", () => {
+  const log = "not ok 1 - deferred assertion # TODO";
+  expect(failingTests(log)).toEqual([]);
+  expect(firstFailingTest(log)).toBeNull();
+});
+
 test("a TAP not ok line marked SKIP is not a failure", () => {
   expect(firstFailingTest("not ok 1 - unavailable feature # SKIP")).toBeNull();
 });
@@ -430,6 +436,15 @@ test("a ✗ TODO failure followed by a real ✗ failure reports the real failure
     expect(firstFailingTest(log)).toBe("real failure");
     expect(failingTests(log)).toEqual(["real failure"]);
   }
+});
+
+test("a ✗ failure marked # SKIP is excluded while unmarked ✗ failures are reported", () => {
+  const skipped = "✗ unavailable fixture (1ms) # SKIP";
+  const log = `${skipped}\n✗ handles SKIP tokens (2ms)\n✗ later failure (3ms)`;
+
+  expect(failingTests(skipped)).toEqual([]);
+  expect(failingTests(log)).toEqual(["handles SKIP tokens", "later failure"]);
+  expect(firstFailingTest(log)).toBe("handles SKIP tokens");
 });
 
 test("unmarked TAP failures are reported, including names that only resemble a directive", () => {

@@ -47,9 +47,17 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 
 ## Phantom wiring in `stack apply`
 
-[Phantom wiring in `stack apply`](phantom-wiring-status.md): the vault inventory check, what each result means, and what the generated webhook examples do and do not verify.
+[Phantom wiring in `stack apply`](phantom-wiring-status.md): the vault inventory check, what each result means, and what the generated webhook examples do and do not verify. The [former signature review](phantom-wire-signature-review.md) points to the webhook guidance.
+
+See [Phantom wire data flow](phantom-wire-data-flow.md) for the typed API.
 
 [Check signature verification status](phantom-wire-signature-status.md) or [review a Phantom wire webhook example](phantom-wire-example-review.md).
+
+[Phantom wire example source map](phantom-wire-example-source-map.md) points to the code that generates the webhook examples.
+
+See [Phantom wire assumptions](phantom-wire-assumptions.md) for the trust limits and typed API.
+
+Use the [Phantom wire review questions](phantom-wire-review-questions.md) to review a recipe and its wiring.
 
 ## The `stack apply` placeholder change
 
@@ -60,3 +68,5 @@ In 0.2.1, `stack apply` stopped trying to write placeholder secrets into Phantom
 - Terminology: [short changelog glossary](apply-changelog-reader-glossary.md) and [terminology, examples and changelog wording](apply-placeholder-terminology.md).
 - Changelog entries for the change: [reader guide, exact locations, release timeline, glossary and file differences](apply-changelog-reader-guide.md), [notes for upgraders](apply-changelog-reader-guide.md#upgrading-from-the-old-wiring), [term citations by entry](apply-changelog-reader-guide.md#term-citations-by-entry), [root and site comparison, consistency check and 0.2.1 cross-reference](apply-changelog-reader-guide.md#entry-by-entry-comparison), [maintenance and 0.2.1 review checklist](apply-changelog-reader-guide.md#maintaining-these-notes) and [site entry reference](apply-site-entry-reference.md).
 - The same entries seen from the changelog side: [why the old wording stays](apply-changelog-reader-guide.md#why-the-old-wording-stays-in-the-changelogs), [reading the report](apply-changelog-reader-guide.md#reading-the-report), [comparison](apply-changelog-reader-guide.md#the-021-fix-entry), [placeholder timeline](changelog-placeholder-timeline.md) and [site change reference](site-apply-change-reference.md).
+
+Previous location of the changelog reader guide: [Reader questions about `stack apply`](changelog-apply-reader-questions.md).
