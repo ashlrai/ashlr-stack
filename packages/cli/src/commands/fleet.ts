@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { nonNegInt } from "@ashlr/stack-core";
+import { isRecord, nonNegInt, parseJsonRecord } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { type GhRunner, checkRepos, locusGh } from "../lib/doctor-repos.ts";
 import { fleetRunsPath, readFleetText } from "../lib/fleet-jsonl.ts";
@@ -13,11 +13,7 @@ const count = (value: unknown): number | "unknown" => nonNegInt(value) ?? unknow
 
 /** Project only public status fields; never echo raw files or subprocess errors. */
 export function fleetLanes(slotsText: string, log: string) {
-  let slots: Record<string, unknown> = {};
-  try {
-    const parsed = JSON.parse(slotsText);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) slots = parsed;
-  } catch {}
+  const slots = parseJsonRecord(slotsText) ?? {};
   let running: Record<string, unknown> = {};
   let lastTick: string | "unknown" = unknown;
   // Only the final tick is authoritative, even when it is malformed.
@@ -25,17 +21,11 @@ export function fleetLanes(slotsText: string, log: string) {
     .split(/\r?\n/)
     .filter((line) => line.includes("tick run="))
     .at(-1);
-  if (tick) {
-    try {
-      const match = tick.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) tick run=(\{.*?\}) q=/);
-      if (match) {
-        const parsed = JSON.parse(match[2]!);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          running = parsed;
-          lastTick = match[1]!;
-        }
-      }
-    } catch {}
+  const match = tick?.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) tick run=(\{.*?\}) q=/);
+  const parsed = match ? parseJsonRecord(match[2]!) : null;
+  if (parsed) {
+    running = parsed;
+    lastTick = match![1]!;
   }
   return {
     lastTick,
@@ -43,9 +33,7 @@ export function fleetLanes(slotsText: string, log: string) {
       const slot = slots[lane];
       return {
         lane,
-        target: count(
-          slot && typeof slot === "object" ? (slot as Record<string, unknown>).target : undefined,
-        ),
+        target: count(isRecord(slot) ? slot.target : undefined),
         running: count(running[lane]),
       };
     }),

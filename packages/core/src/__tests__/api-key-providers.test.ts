@@ -192,6 +192,21 @@ describe("api-key providers — verify + materialize", () => {
     });
   }
 
+  test("an empty paste names the provider and the command to retry", async () => {
+    const provider = (await import("../providers/openai.ts")).default;
+    const ctx: ProviderContext = {
+      cwd: h.dir,
+      interactive: true,
+      log: () => {},
+      prompt: async () => "  ",
+    };
+    const err = await provider.login(ctx).catch((e: Error) => e);
+    expect(err).toMatchObject({ code: "OPENAI_AUTH_REQUIRED" });
+    expect((err as Error).message).toBe(
+      "No OpenAI key was entered. Run `stack login openai` in a terminal, then retry.",
+    );
+  });
+
   // Spot-check one "firebase" provider — its verify is structural (no HTTP), so it can't use the fetch-mock path.
   test("firebase: accepts a valid service-account JSON shape", async () => {
     const firebase = (await import("../providers/firebase.ts")).default;

@@ -11,7 +11,7 @@ import type {
   Resource,
 } from "./_base.ts";
 import { acceptVerifiedExisting, storeProviderSecret } from "./_credential-stage.ts";
-import { promptSecret, tryRevealSecret } from "./_helpers.ts";
+import { promptSecret, tryRevealSecret, verifyFetch } from "./_helpers.ts";
 
 /**
  * Factory for API-key-paste providers (OpenAI, Anthropic, xAI, DeepSeek, Resend,
@@ -20,7 +20,7 @@ import { promptSecret, tryRevealSecret } from "./_helpers.ts";
  * Phantom vault under a canonical secret name.
  */
 
-export interface ApiKeyProviderSpec {
+interface ApiKeyProviderSpec {
   name: string;
   displayName: string;
   category: ProviderCategory;
@@ -43,6 +43,27 @@ export interface ApiKeyProviderSpec {
    * secret, which is the right call for stateless API keys.
    */
   healthcheck?: (ctx: ProviderContext, entry: ServiceEntry) => Promise<HealthStatus>;
+}
+
+/**
+ * Shared `verify` body for providers whose key check is a GET returning a
+ * `{ data: [...] }` list — the identity is the entry count under `countKey`
+ * (e.g. `{ models: "12" }`). Any transport error, non-2xx or non-JSON body is
+ * an unverifiable key, not an exception.
+ */
+export async function verifyListCount(
+  url: string,
+  headers: Record<string, string>,
+  countKey: string,
+): Promise<Record<string, string> | undefined> {
+  try {
+    const res = await verifyFetch(url, { headers });
+    if (!res.ok) return undefined;
+    const body = (await res.json()) as { data?: unknown[] };
+    return { [countKey]: String(body.data?.length ?? 0) };
+  } catch {
+    return undefined;
+  }
 }
 
 export function makeApiKeyProvider(spec: ApiKeyProviderSpec): Provider {
@@ -74,7 +95,10 @@ export function makeApiKeyProvider(spec: ApiKeyProviderSpec): Provider {
         howTo: spec.howTo,
       });
       if (!key)
-        throw new StackError(`${spec.name.toUpperCase()}_AUTH_REQUIRED`, "No key provided.");
+        throw new StackError(
+          `${spec.name.toUpperCase()}_AUTH_REQUIRED`,
+          `No ${spec.displayName} key was entered.`,
+        );
       const identity = await spec.verify(key);
       if (!identity)
         throw new StackError(

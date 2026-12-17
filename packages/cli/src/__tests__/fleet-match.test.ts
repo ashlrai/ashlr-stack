@@ -193,7 +193,7 @@ test("--job derives role/tier/capabilities from journals and ready.tsv", () =>
   }));
 
 test("a job with an unknown role reports an error instead of coercing", () =>
-  fixture(async (root, queue) => {
+  fixture(async (_root, queue) => {
     await writeFile(join(queue, "slots.json"), slots());
     await writeFile(
       join(queue, "jobs.jsonl"),
@@ -217,7 +217,7 @@ test("unknown job id yields no requirement but still reports the matrix", () =>
   }));
 
 test("HOLD file and fleet hard cap block every resource", () =>
-  fixture(async (root, queue) => {
+  fixture(async (_root, queue) => {
     await writeFile(join(queue, "slots.json"), slots({ hard_cap: 1 }));
     await writeFile(
       join(queue, "jobs.jsonl"),

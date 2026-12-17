@@ -2,7 +2,7 @@
 
 A provider is one module plus a few registrations. This walks through an
 API-key provider, the most common kind; [DeepSeek](../packages/core/src/providers/deepseek.ts)
-is a complete example in 24 lines. `bun test` checks that the registry, the
+is a complete minimal example. `bun test` checks that the registry, the
 catalog and the auth matrix agree
 ([provider-parity.test.ts](../packages/core/src/__tests__/provider-parity.test.ts)).
 

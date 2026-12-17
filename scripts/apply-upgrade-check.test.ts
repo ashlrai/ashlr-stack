@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
+import { extractMarkdownLinks, resolveDocLink, stripMarkdownCode } from "./repo-hygiene";
 
-const docPath = resolve(import.meta.dir, "../docs/apply-upgrade-check.md");
-const doc = readFileSync(docPath, "utf8");
-const changelog = readFileSync(resolve(import.meta.dir, "../CHANGELOG.md"), "utf8");
+const root = resolve(import.meta.dir, "..");
+const docPath = "docs/apply-upgrade-check.md";
+const doc = readFileSync(resolve(root, docPath), "utf8");
+const changelog = readFileSync(resolve(root, "CHANGELOG.md"), "utf8");
 
 test("upgrade checklist directs readers to search for both apply and its placeholder", () => {
   expect(doc.replace(/\s+/g, " ")).toMatch(
@@ -46,10 +48,31 @@ test("checklist directs operators to identify dependencies and safely resolve un
     expect(doc).toContain(text);
   }
   expect(doc).not.toMatch(/phantom add[^\n`]*TODO_STACK_APPLY/);
-  for (const match of doc.matchAll(/\]\(([^)\s]+)\)/g)) {
-    const target = match[1].split("#")[0];
-    expect(existsSync(resolve(dirname(docPath), target)), `broken link: ${match[1]}`).toBe(true);
-  }
+});
+
+const missingLinkFixture = [
+  "[changelog](../CHANGELOG.md#unreleased)",
+  "[troubleshooting](./apply-troubleshooting.md?view=source#apply)",
+  "[missing](./apply-upgrade-check-missing-fixture.md)",
+  "[section](#upgrade-check)",
+  "[external](https://example.invalid/guide.md)",
+  "`[example](./example-only.md)`",
+].join("\n");
+
+test.each([
+  { name: "upgrade checklist", markdown: doc, missing: [] },
+  {
+    name: "fixture with a missing relative link",
+    markdown: missingLinkFixture,
+    missing: ["docs/apply-upgrade-check-missing-fixture.md"],
+  },
+])("$name reports the expected missing file targets", ({ markdown, missing }) => {
+  const targets = extractMarkdownLinks(stripMarkdownCode(markdown))
+    .map((target) => resolveDocLink(docPath, target.split("?")[0]))
+    .filter((target) => target !== null);
+
+  expect(targets.length).toBeGreaterThan(0);
+  expect(targets.filter((target) => !existsSync(resolve(root, target)))).toEqual([...missing]);
 });
 
 test("first checklist item names apply and the old placeholder and sends readers to affected scripts", () => {

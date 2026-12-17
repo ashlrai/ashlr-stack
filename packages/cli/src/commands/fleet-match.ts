@@ -6,6 +6,7 @@ import {
   type FleetResourceQuota,
   type JobRequirement,
   buildFleetResource,
+  isEnoent,
   isFleetCapability,
   isFleetRole,
   isFleetTier,
@@ -76,13 +77,13 @@ function readyRow(text: string, job: string): { lane: string | null; tier: strin
   return null;
 }
 
-export interface FleetMatchFlags {
+interface FleetMatchFlags {
   role?: string;
   capabilities?: string[];
   tier?: string;
 }
 
-export interface FleetMatchJobInfo {
+interface FleetMatchJobInfo {
   id: string;
   found: boolean;
   /** The lane/pool the queue proposed for this job, when known. Informational
@@ -90,7 +91,7 @@ export interface FleetMatchJobInfo {
   proposedResource: string | null;
 }
 
-export interface FleetMatchDerivation {
+interface FleetMatchDerivation {
   requirement: JobRequirement | null;
   error: string | null;
   job: FleetMatchJobInfo | null;
@@ -156,7 +157,7 @@ export function deriveFleetRequirement(
   };
 }
 
-export interface FleetMatchOptions extends FleetMatchFlags {
+interface FleetMatchOptions extends FleetMatchFlags {
   job?: string;
   capabilitiesPath?: string;
   modelsPath?: string;
@@ -187,8 +188,7 @@ export async function collectFleetMatch(queue: string, options: FleetMatchOption
     readFleetText(join(queue, "ready.tsv"), { maxBytes: 4 * 1024 * 1024 }),
     lstat(join(queue, "HOLD")).then(
       () => "present" as const,
-      (error: unknown) =>
-        isRecord(error) && error.code === "ENOENT" ? ("absent" as const) : ("unavailable" as const),
+      (error: unknown) => (isEnoent(error) ? ("absent" as const) : ("unavailable" as const)),
     ),
     readFleetText(capabilitiesPath),
     readFleetText(modelsPath),

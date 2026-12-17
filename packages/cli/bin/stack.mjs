@@ -1,9 +1,18 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import module from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { binaryTarget, selectLaunch } from "./binary-target.mjs";
+
+// Persist V8's compiled bytecode for dist/index.js (Node ≥22.1; no-ops on
+// older runtimes). Re-parsing the bundle is the largest slice of cold start.
+try {
+  module.enableCompileCache?.();
+} catch {
+  // An optimization only — never let a cache failure block launch.
+}
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const target = binaryTarget(process.platform, process.arch);

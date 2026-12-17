@@ -9,7 +9,7 @@ import { useState } from "react";
  * All variants animate to "Copied" for 1.4s then reset.
  */
 
-export interface CopyBtnProps {
+interface CopyBtnProps {
   text: string;
   label?: string;
   compact?: boolean;

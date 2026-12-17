@@ -1,6 +1,5 @@
 import { anthropicBaseUrl } from "../base-urls.ts";
-import { makeApiKeyProvider } from "./_api-key.ts";
-import { verifyFetch } from "./_helpers.ts";
+import { makeApiKeyProvider, verifyListCount } from "./_api-key.ts";
 
 export default makeApiKeyProvider({
   name: "anthropic",
@@ -10,19 +9,13 @@ export default makeApiKeyProvider({
   secretName: "ANTHROPIC_API_KEY",
   howTo: "Create a key at https://console.anthropic.com/settings/keys",
   dashboard: "https://console.anthropic.com",
-  async verify(key) {
-    try {
-      const res = await verifyFetch(`${anthropicBaseUrl()}/v1/models`, {
-        headers: {
-          "x-api-key": key,
-          "anthropic-version": "2023-06-01",
-        },
-      });
-      if (!res.ok) return undefined;
-      const body = (await res.json()) as { data?: Array<{ id: string }> };
-      return { models: String(body.data?.length ?? 0) };
-    } catch {
-      return undefined;
-    }
-  },
+  verify: (key) =>
+    verifyListCount(
+      `${anthropicBaseUrl()}/v1/models`,
+      {
+        "x-api-key": key,
+        "anthropic-version": "2023-06-01",
+      },
+      "models",
+    ),
 });

@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildDepsReport } from "../../../cli/src/commands/deps.ts";
 import { emptyConfig, writeConfig } from "../config.ts";
 import { getProvider, listProviderNames } from "../providers/index.ts";
+import { buildDepsReport } from "../reports.ts";
 
 test("an empty service list resolves to an empty dependency report", async () => {
   const config = emptyConfig();

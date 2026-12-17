@@ -7,7 +7,7 @@ import {
   parse as parseToml,
   stringify as stringifyToml,
 } from "smol-toml";
-import { ConfigInvalidError, ConfigNotFoundError } from "./errors.ts";
+import { ConfigInvalidError, ConfigNotFoundError, fsError } from "./errors.ts";
 
 /**
  * Stack config is split across two files:
@@ -145,7 +145,12 @@ export async function readConfig(cwd: string = process.cwd()): Promise<StackConf
 }
 
 async function readTomlFile(path: string): Promise<TomlTable> {
-  const text = await readFile(path, "utf-8");
+  let text: string;
+  try {
+    text = await readFile(path, "utf-8");
+  } catch (err) {
+    throw fsError("CONFIG_UNREADABLE", "read", path, err);
+  }
   try {
     return parseToml(text);
   } catch (err) {
@@ -160,13 +165,23 @@ async function readTomlFile(path: string): Promise<TomlTable> {
 export async function writeConfig(config: StackConfig, cwd: string = process.cwd()): Promise<void> {
   const { shape, instance } = split(config);
 
+  const shapePath = resolveConfigPath(cwd);
   const shapeHeader =
     "# Ashlr Stack — committed shape. Defines which services this project uses.\n" +
     "# Safe to share in git; secret *values* live in Phantom, not here.\n";
-  await writeFile(resolveConfigPath(cwd), shapeHeader + stringifyToml(shape), "utf-8");
+  try {
+    await writeFile(shapePath, shapeHeader + stringifyToml(shape), "utf-8");
+  } catch (err) {
+    throw fsError("CONFIG_UNWRITABLE", "write", shapePath, err);
+  }
 
+  const localPath = resolveLocalConfigPath(cwd);
   const instanceHeader = "# Ashlr Stack — local instance data. Auto-generated; do not commit.\n";
-  await writeFile(resolveLocalConfigPath(cwd), instanceHeader + stringifyToml(instance), "utf-8");
+  try {
+    await writeFile(localPath, instanceHeader + stringifyToml(instance), "utf-8");
+  } catch (err) {
+    throw fsError("CONFIG_UNWRITABLE", "write", localPath, err);
+  }
 
   await ensureGitignored(cwd);
 
@@ -430,12 +445,16 @@ function normalizeLegacy(raw: TomlTable): StackConfig {
 async function ensureGitignored(cwd: string): Promise<void> {
   const gitignorePath = join(cwd, ".gitignore");
   const needle = LOCAL_FILENAME;
-  if (!existsSync(gitignorePath)) {
-    await writeFile(gitignorePath, `# Ashlr Stack\n${needle}\n.mcp.json.local\n`, "utf-8");
-    return;
+  try {
+    if (!existsSync(gitignorePath)) {
+      await writeFile(gitignorePath, `# Ashlr Stack\n${needle}\n.mcp.json.local\n`, "utf-8");
+      return;
+    }
+    const current = await readFile(gitignorePath, "utf-8");
+    if (current.split(/\r?\n/).some((line) => line.trim() === needle)) return;
+    const sep = current.endsWith("\n") ? "" : "\n";
+    await appendFile(gitignorePath, `${sep}# Ashlr Stack\n${needle}\n`, "utf-8");
+  } catch (err) {
+    throw fsError("CONFIG_UNWRITABLE", "write", gitignorePath, err);
   }
-  const current = await readFile(gitignorePath, "utf-8");
-  if (current.split(/\r?\n/).some((line) => line.trim() === needle)) return;
-  const sep = current.endsWith("\n") ? "" : "\n";
-  await appendFile(gitignorePath, `${sep}# Ashlr Stack\n${needle}\n`, "utf-8");
 }

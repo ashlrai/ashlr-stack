@@ -32,7 +32,7 @@ describe("actionable StackError messages", () => {
     ["SENTRY_API_ERROR", "`stack login sentry`"],
     ["AWS_AUTH_MALFORMED", "accessKeyId:secretAccessKey"],
     ["SENTRY_BAD_RESOURCE_ID", "--use my-org/my-project"],
-    ["OAUTH_SERVER_ERROR", "callback port"],
+    ["OAUTH_SERVER_ERROR", "paste an API key"],
     ["RECIPE_NOT_FOUND", ".stack/recipes"],
     ["INVALID_RECIPE", "TOML"],
     ["UNKNOWN_PROVIDER_IN_RECIPE", "`stack providers`"],
@@ -48,11 +48,10 @@ describe("actionable StackError messages", () => {
     ["CREDENTIAL_SCOPE_REQUIRED", "--debug"],
     ["CREDENTIAL_SCOPE_CLOSED", "--debug"],
     ["CREDENTIAL_PHASE_CLOSED", "--debug"],
-    ["SERVICE_ALREADY_ADDED", "`stack remove <provider>`"],
     ["ADD_SERVICE_PARTIAL_FAILURE", "`stack add <provider>`"],
     ["INVALID_RECIPE_ID", "`stack apply my-recipe`"],
-    ["SUPABASE_KEYS_MISSING", "finishes provisioning"],
-    ["NEON_CONNECTION_UNAVAILABLE", "finishes provisioning"],
+    ["SUPABASE_KEYS_MISSING", "`stack add supabase --use <id>`"],
+    ["NEON_CONNECTION_UNAVAILABLE", "`stack add neon --use <id>`"],
     ["TURSO_DELETE_ID_INVALID", "<org>/<database>"],
     ["VERCEL_BAD_RESOURCE_ID", "`stack add vercel --use my-project`"],
   ];
@@ -126,5 +125,127 @@ describe("errmsg round 2", () => {
   test("malformed model output tells the user what to try", async () => {
     const { parseRecipeDraft } = await import("../ai/inference.ts");
     expect(() => parseRecipeDraft("hello")).toThrow(/larger model/);
+  });
+});
+
+describe("errmsg round 3 — filesystem errors", () => {
+  const errno = (code: string, syscall = "open") =>
+    Object.assign(new Error(`${code}: fake ${syscall} failure`), { code });
+
+  test("fsError names the file, the reason, and the chmod fix", async () => {
+    const { fsError } = await import("../errors.ts");
+    const read = fsError("CONFIG_UNREADABLE", "read", "/p/.stack.toml", errno("EACCES"));
+    expect(read).toBeInstanceOf(StackError);
+    expect(read.code).toBe("CONFIG_UNREADABLE");
+    expect(read.message).toBe(
+      "Cannot read /p/.stack.toml: permission denied. Check the file's permissions (`chmod u+r /p/.stack.toml`), then retry.",
+    );
+    const write = fsError("CONFIG_UNWRITABLE", "write", "/p/.stack.toml", errno("EACCES"));
+    expect(write.message).toBe(
+      "Cannot write /p/.stack.toml: permission denied. Check that /p is writable (`chmod u+w /p`), then retry.",
+    );
+  });
+
+  test("fsError translates directory, disk, and read-only filesystem errors", async () => {
+    const { fsError } = await import("../errors.ts");
+    expect(fsError("SOURCE_FILE_UNREADABLE", "read", "/p/go.mod", errno("EISDIR")).message).toBe(
+      "Cannot read /p/go.mod: it is a directory, not a file. Remove or rename it, then retry.",
+    );
+    expect(
+      fsError("REGISTRY_UNWRITABLE", "write", "/p/projects.json", errno("ENOSPC")).message,
+    ).toBe("Cannot write /p/projects.json: the disk is full. Free disk space, then retry.");
+    expect(fsError("MCP_CONFIG_UNWRITABLE", "write", "/p/.mcp.json", errno("EROFS")).message).toBe(
+      "Cannot write /p/.mcp.json: the filesystem is read-only. Run the command in a writable location.",
+    );
+  });
+
+  test("fsError keeps a semantic code but embeds its own hint", async () => {
+    const { fsError } = await import("../errors.ts");
+    const err = fsError(
+      "ONBOARD_WRITE_FAILED",
+      "write",
+      "/h/.cursor/mcp.json",
+      errno("ENOTDIR"),
+      "update the cursor config at /h/.cursor/mcp.json",
+    );
+    expect(err.code).toBe("ONBOARD_WRITE_FAILED");
+    expect(err.message).toContain("Cannot update the cursor config at /h/.cursor/mcp.json:");
+    expect(err.message).toContain("a path component is not a directory");
+    // hint:false — nothing appended beyond the message's own fix.
+    expect(err.message).not.toContain("Fix:");
+  });
+
+  test("a config read failure surfaces through readConfig as CONFIG_UNREADABLE", async () => {
+    const { mkdtempSync, mkdirSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { readConfig } = await import("../config.ts");
+    const dir = mkdtempSync(join(tmpdir(), "stack-cfg-"));
+    mkdirSync(join(dir, ".stack.toml"));
+    const err = await readConfig(dir).catch((e) => e);
+    expect(err).toBeInstanceOf(StackError);
+    expect(err.code).toBe("CONFIG_UNREADABLE");
+    expect(err.message).toContain(".stack.toml");
+    expect(err.message).toContain("directory");
+  });
+
+  test("a config write failure surfaces through writeConfig as CONFIG_UNWRITABLE", async () => {
+    const { mkdtempSync, mkdirSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { emptyConfig, writeConfig } = await import("../config.ts");
+    const dir = mkdtempSync(join(tmpdir(), "stack-cfg-"));
+    mkdirSync(join(dir, ".stack.local.toml"));
+    const err = await writeConfig(emptyConfig(), dir).catch((e) => e);
+    expect(err).toBeInstanceOf(StackError);
+    expect(err.code).toBe("CONFIG_UNWRITABLE");
+    expect(err.message).toContain(".stack.local.toml");
+    expect(err.message).toContain("directory");
+  });
+
+  test("an unreadable scanned manifest is named with its fix", async () => {
+    const { mkdtempSync, mkdirSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { scanSource } = await import("../detect-source.ts");
+    const dir = mkdtempSync(join(tmpdir(), "stack-scan-"));
+    mkdirSync(join(dir, "go.mod"));
+    const err = await scanSource(dir).catch((e) => e);
+    expect(err).toBeInstanceOf(StackError);
+    expect(err.code).toBe("SOURCE_FILE_UNREADABLE");
+    expect(err.message).toContain("go.mod");
+    expect(err.message).toContain("Remove or rename it, then retry.");
+  });
+
+  test("a local SLM HTTP failure says what the status means", async () => {
+    const { LocalSLMBackend } = await import("../ai/inference.ts");
+    const backend = new LocalSLMBackend({
+      endpoints: [{ name: "lm-studio", baseUrl: "http://solo/v1", model: "m" }],
+      fetchImpl: (async () => new Response("oops", { status: 503 })) as unknown as typeof fetch,
+    });
+    const err = await backend.infer({ query: "x", catalogContext: "" }).catch((e) => e);
+    expect(err.message).toContain("HTTP 503");
+    expect(err.message).toContain("the server is failing; check its logs");
+  });
+
+  test("onboard --apply on an unwirable client config names client and file", async () => {
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { applyOnboarding } = await import("../agent-onboard.ts");
+    const home = mkdtempSync(join(tmpdir(), "stack-onb-"));
+    // `.cursor` as a plain file makes ~/.cursor/mcp.json unwirable
+    // (EEXIST on mkdir / ENOTDIR on write — both map to the same fix).
+    writeFileSync(join(home, ".cursor"), "not a directory");
+    const err = await applyOnboarding({
+      home,
+      clients: ["cursor"],
+      includeUndetected: true,
+    }).catch((e) => e);
+    expect(err).toBeInstanceOf(StackError);
+    expect(err.code).toBe("ONBOARD_WRITE_FAILED");
+    expect(err.message).toContain("cursor");
+    expect(err.message).toContain("mcp.json");
+    expect(err.message).toContain("Remove or rename it, then retry.");
   });
 });

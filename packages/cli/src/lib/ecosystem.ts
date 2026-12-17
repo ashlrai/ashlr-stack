@@ -1,5 +1,10 @@
 import { spawn } from "node:child_process";
-import { resolvePathCommand, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
+import { isEnoent } from "../../../core/src/errors.ts";
+import {
+  pickEnv,
+  resolvePathCommand,
+  windowsScriptLaunch,
+} from "../../../core/src/phantom-process.ts";
 import { type Contract, checkHandshake } from "./handshake-conformance.ts";
 import contractJson from "./handshake-contract.v1.json";
 import { INSTALL_STEP, type NextStep } from "./next-step.ts";
@@ -74,8 +79,7 @@ export function probeEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEn
     "PATHEXT",
     "ComSpec",
   ];
-  const out: NodeJS.ProcessEnv = {};
-  for (const key of keep) if (env[key] !== undefined) out[key] = env[key];
+  const out = pickEnv(env, keep);
   out.NO_COLOR = "1";
   return out;
 }
@@ -118,7 +122,7 @@ export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
       if (stdout.length < 64_000) stdout += String(d);
     });
     child.on("error", (err: NodeJS.ErrnoException) =>
-      done(err.code === "ENOENT" ? { kind: "missing" } : { kind: "ran", code: 1, stdout: "" }),
+      done(isEnoent(err) ? { kind: "missing" } : { kind: "ran", code: 1, stdout: "" }),
     );
     child.on("close", (code, signal) =>
       done(

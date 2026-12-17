@@ -108,9 +108,25 @@ describe("provider deletion completion (inert fetch only)", () => {
           .catch((error: unknown) => error);
         expect(error).toBeInstanceOf(StackError);
         expect(error).toMatchObject({ code: `${provider.name.toUpperCase()}_DELETE_FAILED` });
-        expect((error as Error).message).toBe(
-          `${provider.displayName} resource deletion failed (HTTP ${status}). ${fixHintFor(`${provider.name.toUpperCase()}_DELETE_FAILED`)}`,
+        // What was refused and the status, then the fix that fits the status
+        // (or the code's generic hint). Either way the local config survives.
+        const message = (error as Error).message;
+        const noun = provider.name === "turso" ? "database" : "project";
+        expect(message).toStartWith(
+          `${provider.displayName} refused to delete the ${noun} (HTTP ${status}). `,
         );
+        expect(message).toContain("Stack kept your local config");
+        if (status === 401 || status === 403) {
+          expect(message).toContain(`\`stack login ${provider.name}\``);
+        } else if (status === 429) {
+          expect(message).toContain("Wait a minute, then retry.");
+        } else if (status >= 500) {
+          expect(message).toContain("had a server error");
+        } else {
+          expect(message).toEndWith(
+            fixHintFor(`${provider.name.toUpperCase()}_DELETE_FAILED`) as string,
+          );
+        }
         expect((error as Error).cause).toBeUndefined();
         expect(contacts).toBe(1);
         expect(bodyReads.count).toBe(0);

@@ -84,7 +84,7 @@ Step-by-step guide with every file to touch: [docs/adding-a-provider.md](./docs/
 
 Every curated provider implements `Provider` (`packages/core/src/providers/_base.ts`):
 
-- `login(ctx)` — obtain and verify the adapter's auth inputs. Use `_api-key.ts`'s `makeApiKeyProvider` factory for its supported supplied-input flows, or `oauth.ts`'s `runPkceFlow` for an implemented OAuth path. Auth0 currently checks a domain's discovery response rather than authenticating an account.
+- `login(ctx)` — obtain and verify the adapter's auth inputs. Use `_api-key.ts`'s `makeApiKeyProvider` factory for its supported supplied-input flows, or `runPkceFlow` in `packages/core/src/oauth.ts` for an implemented OAuth path. Auth0 currently checks a domain's discovery response rather than authenticating an account.
 - `provision(ctx, auth, opts)` — either create a new upstream resource or attach via `opts.existingResourceId`.
 - `materialize(ctx, resource, auth)` — return `{ secrets, mcp?, urls? }`. The pipeline handles values in memory and attempts persistence through Phantom; failures can leave partial state.
 - `healthcheck?(ctx, entry)` — optional ping; surfaced by `stack doctor`.

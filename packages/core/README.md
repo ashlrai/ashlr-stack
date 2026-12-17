@@ -28,10 +28,7 @@ Selected exports - see `src/index.ts` for the full surface.
 | `scanSource(cwd)` | Detect providers from `package.json`, configs, `.env.example` |
 | `detectProvider(envName)` | Map an env-var name back to a known provider |
 | `parseEnv(text)` | Parse `.env`-style text into `{ key, value }` pairs |
-
-`ensureInitialized(cwd)` is a compatibility alias for `assertProjectInitialized(cwd)`.
-It reads Phantom's project metadata. Callers that previously relied on it to initialize
-a new project should handle `PHANTOM_PROJECT_NOT_INITIALIZED` and follow the setup instructions.
+| `assertProjectInitialized(cwd)` | Read Phantom's project metadata; throws `PHANTOM_PROJECT_NOT_INITIALIZED` when unset |
 
 ### Example
 

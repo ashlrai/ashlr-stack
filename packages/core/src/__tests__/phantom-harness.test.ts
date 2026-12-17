@@ -8,7 +8,6 @@ import {
   addSecret,
   assertProjectInitialized,
   completionForClose,
-  countSecrets,
   exec,
   isPhantomInstalled,
   listSecrets,
@@ -249,11 +248,6 @@ describe("phantom wrapper against the fake harness", () => {
     expect(await listSecrets()).toContain("EXISTING_KEY");
   });
 
-  test("countSecrets reports the vault size, including when the install probe is skipped", async () => {
-    expect(await countSecrets()).toBe(1);
-    expect(await countSecrets(undefined, { skipInstallCheck: true })).toBe(1);
-  });
-
   test("exec timeout kills a hung phantom and the install probe reports not installed", async () => {
     writeFileSync(join(h.dir, "phantom"), "#!/bin/sh\nexec sleep 15\n");
     __resetPhantomCache();
@@ -275,7 +269,6 @@ describe("phantom wrapper against the fake harness", () => {
       listSecrets(undefined, { skipInstallCheck: true, timeoutMs: 200 }),
     ).rejects.toBeInstanceOf(PhantomTimeoutError);
     __resetPhantomCache();
-    expect(await countSecrets(undefined, { skipInstallCheck: true, timeoutMs: 200 })).toBeNull();
     // Five hung 15s children would take 75s without timeouts; settling far sooner proves the cap.
     expect(Date.now() - started).toBeLessThan(15_000);
   });

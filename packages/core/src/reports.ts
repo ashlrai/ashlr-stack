@@ -1,15 +1,18 @@
 /**
  * Shared machine-readable report builders.
  *
- * The `stack providers --json`, `stack templates list --json` and
- * `stack recommend --json` payloads are built here so the CLI commands and
- * the MCP server's in-process catalog path emit the exact same shapes.
+ * The `stack providers --json`, `stack templates list --json`,
+ * `stack recommend --json`, `stack list --json`, `stack deps --json` and
+ * `stack projects list --json` payloads are built here so the CLI commands
+ * and the MCP server's in-process catalog path emit the exact same shapes.
  * Fields may be added but existing ones must not change meaning.
  */
-import { type RetrievalHit, retrieve, retrieveByCategory } from "./ai/catalog-index.ts";
-import { PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
+import { type RetrievalHit, retrieve } from "./ai/catalog-index.ts";
+import { type RecommendOutput, formatRecommendOutput } from "./ai/recommend-output.ts";
+import { PROVIDERS_REF, PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
+import type { StackConfig } from "./config.ts";
+import { closestName } from "./errors.ts";
 import { getProvider, listProviderNames } from "./providers/index.ts";
-import { listTemplates, loadTemplate } from "./templates.ts";
 
 // ── providers ────────────────────────────────────────────────────────────────
 
@@ -24,10 +27,10 @@ export interface ProviderRow {
 /**
  * Stable machine shape for `stack providers --json`. Fields may be added but
  * existing ones must not change meaning. `total` counts registry names, so a
- * provider that failed to load is listed in `unavailable` instead of `providers`.
- * With `--category`, `category` names it and `total` counts the providers in
- * that category; `unavailable` still lists every load failure, since a
- * provider that failed to load has no known category.
+ * registry provider with no catalog metadata is listed in `unavailable`
+ * instead of `providers`. With `--category`, `category` names it and `total`
+ * counts the providers in that category; `unavailable` still lists every
+ * unlistable name, since one without catalog data has no known category.
  */
 export interface ProvidersReport {
   schema: "ashlr.stack.providers/v1";
@@ -47,30 +50,35 @@ export function resolveProviderCategory(input: string): string | null {
 }
 
 export function unknownCategoryMessage(input: string): string {
-  return `Unknown category "${input}". Use one of: ${PROVIDER_CATEGORY_NAMES.join(", ")}`;
+  const near = closestName(input.trim(), PROVIDER_CATEGORY_NAMES);
+  return `Unknown category "${input}".${near ? ` Did you mean ${near}?` : ""} Use one of: ${PROVIDER_CATEGORY_NAMES.join(", ")}. Run \`stack providers\` to see each provider's category.`;
 }
 
 export async function buildProvidersReport(category?: string): Promise<ProvidersReport> {
   const names = listProviderNames();
+  const catalog = new Map(PROVIDERS_REF.map((p) => [p.name, p]));
   const providers: ProviderRow[] = [];
   const unavailable: string[] = [];
-  // Load every provider module concurrently; results keep registry order.
-  const loaded = await Promise.allSettled(names.map((name) => getProvider(name)));
-  loaded.forEach((result, i) => {
-    if (result.status === "rejected") {
-      unavailable.push(names[i] as string);
-      return;
+  // Rows need only metadata the static catalog declares, so no provider
+  // adapter module is loaded: importing one pulls in its network/auth stack
+  // on a read-only path. A registry name with no catalog entry cannot produce
+  // a row — that is what `unavailable` reports.
+  for (const name of names) {
+    const p = catalog.get(name);
+    if (!p) {
+      unavailable.push(name);
+      continue;
     }
-    const p = result.value;
-    if (category && p.category !== category) return;
+    const rowCategory = p.category.toLowerCase();
+    if (category && rowCategory !== category) continue;
     providers.push({
       name: p.name,
       displayName: p.displayName,
-      category: p.category,
+      category: rowCategory,
       authKind: p.authKind,
-      docs: p.docs ?? null,
+      docs: p.docs,
     });
-  });
+  }
   return {
     schema: "ashlr.stack.providers/v1",
     category: category ?? null,
@@ -96,6 +104,9 @@ export interface TemplatesReport {
 }
 
 export async function buildTemplatesReport(): Promise<TemplatesReport> {
+  // The templates chain (smol-toml + templates.generated) is only needed here;
+  // loading it lazily keeps it off the providers/recommend paths.
+  const { listTemplates, loadTemplate } = await import("./templates.ts");
   const templates: TemplatesReport["templates"] = [];
   for (const name of listTemplates()) {
     const template = await loadTemplate(name);
@@ -114,71 +125,12 @@ export async function buildTemplatesReport(): Promise<TemplatesReport> {
 
 // ── recommend ────────────────────────────────────────────────────────────────
 
-export interface RecommendOutputHit {
-  name: string;
-  displayName: string;
-  category: string;
-  authKind: string;
-  secrets: string[];
-  blurb: string;
-  score: number;
-  matched: string[];
-  rationale?: string;
-}
-
-export interface RecommendOutput {
-  query: string;
-  hits: RecommendOutputHit[];
-  byCategory: Record<string, Array<{ name: string; score: number }>>;
-  guidance: string;
-  recipe?: { id: string; path: string };
-  inference?: { mode: "synth" | "mcp-delegated"; backend: string; note?: string };
-}
-
-export function toRecommendOutputHit(hit: RetrievalHit, rationale?: string): RecommendOutputHit {
-  return {
-    name: hit.provider.name,
-    displayName: hit.provider.displayName,
-    category: hit.provider.category,
-    authKind: hit.provider.authKind,
-    secrets: hit.provider.secrets,
-    blurb: hit.provider.blurb,
-    score: Number(hit.score.toFixed(3)),
-    matched: hit.matched,
-    rationale,
-  };
-}
-
-export function recommendGuidance(hits: RetrievalHit[], categories: string[]): string {
-  if (hits.length === 0) {
-    return "No strong matches. Try describing the concrete capability you need (e.g. 'postgres database', 'stripe subscriptions', 'deploy frontend').";
-  }
-  const covered = new Set(hits.map((h) => h.provider.category));
-  const missing = categories.filter((c) => !covered.has(c as ProviderRef["category"]));
-  const topByCat = Object.entries(
-    hits.reduce<Record<string, RetrievalHit>>((acc, h) => {
-      if (!acc[h.provider.category] || acc[h.provider.category].score < h.score) {
-        acc[h.provider.category] = h;
-      }
-      return acc;
-    }, {}),
-  )
-    .sort((a, b) => b[1].score - a[1].score)
-    .map(([cat, h]) => `${cat}→${h.provider.name}`);
-  const parts = [`Top pick per category: ${topByCat.join(", ")}.`];
-  if (missing.length > 0) {
-    parts.push(
-      `No matches surfaced for: ${missing.join(", ")}. Add terms for those categories if the user needs them.`,
-    );
-  }
-  parts.push(
-    `Apply a chosen set with: ${hits
-      .slice(0, 3)
-      .map((h) => `stack add ${h.provider.name}`)
-      .join(" && ")} (one command per service; choose other providers as needed).`,
-  );
-  return parts.join(" ");
-}
+export {
+  type RecommendOutput,
+  type RecommendOutputHit,
+  recommendGuidance,
+  toRecommendOutputHit,
+} from "./ai/recommend-output.ts";
 
 export type RecommendReport =
   | {
@@ -248,19 +200,152 @@ export function buildRecommendReport(opts: {
     categories = [match];
   }
   const hits = retrieve(query, { k, categories });
-  const output: RecommendOutput = {
-    query,
-    hits: hits.map((h) => toRecommendOutputHit(h)),
-    byCategory: Object.fromEntries(
-      Object.entries(retrieveByCategory(query, { k: 20 })).map(([cat, catHits]) => [
-        cat,
-        catHits.map((h) => ({
-          name: h.provider.name,
-          score: Number(h.score.toFixed(3)),
-        })),
-      ]),
-    ),
-    guidance: recommendGuidance(hits, [...PROVIDER_CATEGORIES]),
-  };
+  const output = formatRecommendOutput(query, hits);
   return { ok: true, query, k, categories, hits, output };
+}
+
+// ── list ─────────────────────────────────────────────────────────────────────
+
+/**
+ * The per-service record in the `ashlr.stack.list/v1` and
+ * `ashlr.stack.status/v1` machine reports. Both commands must emit identical
+ * service objects — fields may be added but existing ones must not change
+ * meaning. Secret *names* only, never values.
+ */
+export interface ServiceReportEntry {
+  name: string;
+  provider: string;
+  resource_id: string | null;
+  region: string | null;
+  secrets: string[];
+  mcp: string | null;
+}
+
+/** Normalize a config's services map into the stable report shape. */
+export function serviceReportEntries(config: StackConfig | undefined): ServiceReportEntry[] {
+  return Object.entries(config?.services ?? {}).map(([name, entry]) => ({
+    name,
+    provider: entry.provider,
+    resource_id: entry.resource_id ?? null,
+    region: entry.region ?? null,
+    secrets: [...(entry.secrets ?? [])],
+    mcp: entry.mcp ?? null,
+  }));
+}
+
+/**
+ * Stable machine shape for `stack list --json`. Fields may be added but
+ * existing ones must not change meaning. Secret *names* only, never values.
+ */
+export interface ListReport {
+  schema: "ashlr.stack.list/v1";
+  project_id: string | null;
+  template: string | null;
+  services: ServiceReportEntry[];
+}
+
+export function buildListReport(config: StackConfig): ListReport {
+  return {
+    schema: "ashlr.stack.list/v1",
+    project_id: config.stack.project_id ?? null,
+    template: config.stack.template ?? null,
+    services: serviceReportEntries(config),
+  };
+}
+
+// ── deps ────────────────────────────────────────────────────────────────────
+
+/**
+ * Stable machine shape for `stack deps --json`. Fields may be added but
+ * existing ones must not change meaning. Secret *names* only, never values.
+ * Services whose provider is not in the registry are listed in `unresolved`
+ * (the human graph omits them) but still count toward `totals`.
+ */
+export interface DepsReport {
+  schema: "ashlr.stack.deps/v1";
+  project_id: string | null;
+  template: string | null;
+  categories: Array<{
+    category: string;
+    services: Array<{
+      name: string;
+      provider: string;
+      displayName: string;
+      secrets: string[];
+      mcp: string | null;
+    }>;
+  }>;
+  unresolved: string[];
+  totals: { services: number; secrets: number; mcp: number };
+}
+
+export async function buildDepsReport(config: StackConfig): Promise<DepsReport> {
+  // getProvider loads each adapter lazily, so only configured services pay.
+  const services = Object.entries(config.services);
+  const byCategory = new Map<string, DepsReport["categories"][number]["services"]>();
+  const unresolved: string[] = [];
+  for (const [name, entry] of services) {
+    try {
+      const p = await getProvider(entry.provider);
+      const list = byCategory.get(p.category) ?? [];
+      list.push({
+        name,
+        provider: entry.provider,
+        displayName: p.displayName,
+        secrets: [...(entry.secrets ?? [])],
+        mcp: entry.mcp ?? null,
+      });
+      byCategory.set(p.category, list);
+    } catch {
+      unresolved.push(name);
+    }
+  }
+  return {
+    schema: "ashlr.stack.deps/v1",
+    project_id: config.stack.project_id ?? null,
+    template: config.stack.template ?? null,
+    categories: [...byCategory.keys()]
+      .sort()
+      .map((category) => ({ category, services: byCategory.get(category) ?? [] })),
+    unresolved,
+    totals: {
+      services: services.length,
+      secrets: services.reduce((acc, [, e]) => acc + (e.secrets?.length ?? 0), 0),
+      mcp: services.filter(([, e]) => e.mcp).length,
+    },
+  };
+}
+
+// ── projects ────────────────────────────────────────────────────────────────
+
+/**
+ * Stable machine shape for `stack projects list --json`. Fields may be added
+ * but existing ones must not change meaning.
+ */
+export interface ProjectsReport {
+  schema: "ashlr.stack.projects/v1";
+  total: number;
+  projects: Array<{
+    name: string;
+    path: string;
+    project_id: string;
+    template: string | null;
+    services: string[];
+    last_seen: string;
+  }>;
+}
+
+export async function buildProjectsReport(): Promise<ProjectsReport> {
+  // The registry is only needed here; a lazy import keeps it off the
+  // providers/recommend paths.
+  const { listProjects } = await import("./registry.ts");
+  const projects = (await listProjects()).map((p) => ({
+    name: p.name,
+    path: p.path,
+    project_id: p.project_id,
+    template: p.template ?? null,
+    services: [...p.services],
+    last_seen: p.last_seen,
+  }));
+  return { schema: "ashlr.stack.projects/v1", total: projects.length, projects };
 }

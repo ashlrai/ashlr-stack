@@ -52,5 +52,6 @@ test("a version without links reports none", () => {
 test("rendered HTML keeps the title and the full query destination", async () => {
   const html = await marked.parse(fixture);
   expect(html).toContain('<a href="https://stack.ashlr.ai/docs" title="Stack documentation">stack docs</a>');
-  expect(html).toContain("pricing?plan=pro&seat=2#compare");
+  // HTML attribute values escape the ampersand; the destination is intact.
+  expect(html).toContain("pricing?plan=pro&amp;seat=2#compare");
 });

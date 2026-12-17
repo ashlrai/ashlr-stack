@@ -59,7 +59,7 @@ const sitePath = (rel: string) => resolve(SITE_DIR, rel);
 // Types
 // ---------------------------------------------------------------------------
 
-export interface SiteFacts {
+interface SiteFacts {
   /** Reviewed source version (all release surfaces must agree on it). */
   sourceVersion: string;
   /** Shared CLI/MCP npm version independently recorded in the version-lag table. */
@@ -174,7 +174,7 @@ function cliCommands(): string[] {
   const src = read("packages/cli/src/index.ts");
   const block = src.match(/\n {2}subCommands: \{\n([\s\S]*?)\n {2}\},/);
   if (!block) throw new Error("no subCommands block in packages/cli/src/index.ts");
-  return [...block[1].matchAll(/^\s+["']?([\w-]+)["']?:/gm)].map((m) => m[1]);
+  return [...block[1].matchAll(/^ {4}["']?([\w-]+)["']?:/gm)].map((m) => m[1]);
 }
 
 /** Resource objects the MCP server can advertise (server.ts resources.push). */
@@ -407,7 +407,7 @@ async function renderMcpRefTs(): Promise<string> {
  * TOOL_CLI_EXTRAS in the generator.
  */
 
-export interface McpToolInput {
+interface McpToolInput {
   name: string;
   type: "string" | "boolean" | "number";
   required?: boolean;

@@ -91,7 +91,7 @@ jobs:
             smoke: "true"
           - bun: "1.2.0"
             shard: site-repo
-            paths: packages/site scripts test/ tests/
+            paths: packages/site packages/telemetry-worker packages/plugin scripts test/ tests/
             smoke: "false"
           - bun: latest
             shard: core-cli-mcp
@@ -99,7 +99,7 @@ jobs:
             smoke: "true"
           - bun: latest
             shard: site-repo
-            paths: packages/site scripts test/ tests/
+            paths: packages/site packages/telemetry-worker packages/plugin scripts test/ tests/
             smoke: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

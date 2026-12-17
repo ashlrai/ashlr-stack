@@ -21,8 +21,11 @@ const run: UpgradeRunner = async (command, args) => {
     });
     return result.stdout.trim();
   } catch {
+    const failed = `npm ${args.slice(0, 2).join(" ")}`;
     throw new Error(
-      `${command === "npm" ? "npm" : "CLI health check"} failed or timed out. Nothing was changed. Check that \`${command === "npm" ? "npm root --global" : "node"}\` runs in this terminal, then retry \`stack upgrade\`.`,
+      command === "npm"
+        ? `\`${failed}\` failed or timed out. Nothing was changed. Run it yourself to see npm's error (often network, permissions or a stale cache), then retry \`stack upgrade\`.`
+        : "The CLI health check failed or timed out. Nothing was changed. Check that `node --version` runs in this terminal, then retry `stack upgrade`.",
     );
   }
 };
@@ -76,18 +79,19 @@ export async function installUpgrade(
       "npm did not return an absolute global root. Run `npm root --global` to see what npm reports, fix your npm config, then retry.",
     );
   const target = join(root, PACKAGE);
-  if (!(await lstat(target)).isDirectory()) {
-    throw new Error(
-      "Applying upgrades requires an npm global install, not a linked package. Run `npm install --global @ashlr/stack@latest` to switch to one.",
-    );
-  }
+  const notGlobal = new Error(
+    "Applying upgrades requires an npm global install, not a linked or Homebrew/bun copy. Run `npm install --global @ashlr/stack@latest` to switch to one.",
+  );
+  // A missing directory (stack came from bun, brew, or npx) is the same answer.
+  if (!(await lstat(target).catch(() => undefined))?.isDirectory()) throw notGlobal;
   const prefix = await runner("npm", ["prefix", "--global"]);
   if (!absoluteInstallRoot(prefix))
     throw new Error(
       "npm did not return an absolute global prefix. Run `npm prefix --global` to see what npm reports, fix your npm config, then retry.",
     );
   if (
-    (await realpath(join(prefix, "bin/stack"))) !== join(await realpath(target), "dist/index.js")
+    (await realpath(join(prefix, "bin/stack")).catch(() => undefined)) !==
+    join(await realpath(target), "dist/index.js")
   ) {
     throw new Error(
       "The npm stack launcher does not point to this installation. Upgrade the copy you run with its own installer, or run `npm install --global @ashlr/stack@latest`.",

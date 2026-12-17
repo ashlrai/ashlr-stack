@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { fsError } from "./errors.ts";
 import { readJsonFile, writeJsonFile } from "./json-file.ts";
 import type { McpServerEntry } from "./providers/_base.ts";
 import { sameJson } from "./same-json.ts";
@@ -31,7 +32,7 @@ export async function mergeMcpEntry(
   const current = await readMcp(path);
   const previous = current.mcpServers[entry.name];
   current.mcpServers[entry.name] = toJsonShape(entry);
-  await writeJsonFile(path, current);
+  await writeMcp(path, current);
 
   for (const t of MIRROR_TARGETS) {
     if (!existsSync(join(cwd, t.dir))) continue;
@@ -64,7 +65,7 @@ export async function removeMcpEntry(name: string, cwd: string = process.cwd()):
   const previous = current.mcpServers[name];
   if (previous) {
     delete current.mcpServers[name];
-    await writeJsonFile(path, current);
+    await writeMcp(path, current);
   }
   // Without a .mcp.json entry there is nothing to prove a client entry of the
   // same name was written by Stack, so the client configs are not touched.
@@ -88,13 +89,27 @@ export async function removeMcpEntry(name: string, cwd: string = process.cwd()):
 
 async function readMcp(path: string): Promise<McpFile> {
   if (!existsSync(path)) return { mcpServers: {} };
+  let parsed: Partial<McpFile>;
   try {
-    const parsed = await readJsonFile<Partial<McpFile>>(path);
-    return { ...parsed, mcpServers: parsed.mcpServers ?? {} };
+    parsed = await readJsonFile<Partial<McpFile>>(path);
   } catch (err) {
+    // An unreadable file (permissions, a directory) is not "invalid JSON" —
+    // name the real problem and its fix.
+    if ((err as NodeJS.ErrnoException).code !== undefined) {
+      throw fsError("MCP_CONFIG_UNREADABLE", "read", path, err);
+    }
     throw new Error(
       `Cannot update ${path}: it is not valid JSON (${(err as Error).message}). Fix or delete the file, then re-run the command.`,
     );
+  }
+  return { ...parsed, mcpServers: parsed.mcpServers ?? {} };
+}
+
+async function writeMcp(path: string, doc: McpFile): Promise<void> {
+  try {
+    await writeJsonFile(path, doc);
+  } catch (err) {
+    throw fsError("MCP_CONFIG_UNWRITABLE", "write", path, err);
   }
 }
 

@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tmpDirs } from "./_cli.ts";
 
 /**
  * Regression: `stack apply` must never write a placeholder for a secret the
@@ -27,19 +27,9 @@ const MARKER = "TODO_STACK_APPLY";
 
 setDefaultTimeout(30_000);
 
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
+const newTmp = tmpDirs();
 
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-apply-missing-"));
-  createdDirs.push(dir);
-  return dir;
-}
+const mkTmp = () => newTmp("stack-apply-missing-");
 
 function seedProject(dir: string, recipeId: string, providers: string[]): string {
   mkdirSync(join(dir, ".stack", "recipes"), { recursive: true });

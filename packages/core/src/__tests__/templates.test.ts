@@ -75,6 +75,7 @@ describe("embedded templates", () => {
     }
     // Stale? Run: node scripts/gen-bundled-templates.mjs
     expect(BUNDLED_TEMPLATES).toEqual(onDisk);
+    expect(Object.keys(BUNDLED_TEMPLATES)).toEqual(Object.keys(onDisk).sort());
   });
 
   test("a templates/ folder in the working directory is not a template source", () => {

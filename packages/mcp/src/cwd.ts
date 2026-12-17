@@ -11,6 +11,7 @@
 
 import { lstatSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { closestName, isEnoent } from "@ashlr/stack-core/errors";
 import type { ToolDef } from "./tools.ts";
 import { validateToolInput } from "./tools.ts";
 
@@ -31,13 +32,16 @@ export function resolveToolCwd(
   if (raw === undefined || raw === null) return { cwd: undefined };
   if (!acceptsCwd(tool)) {
     return {
-      error: `${tool.name}: argument "cwd" is not supported by this tool; it is not project-scoped and runs in the server's working directory.`,
+      error: `${tool.name}: argument "cwd" is not supported by this tool; it is not project-scoped and runs in the server's working directory. Call it again without "cwd".`,
     };
   }
-  if (typeof raw !== "string") return { error: `${tool.name}: argument "cwd" must be a string.` };
+  if (typeof raw !== "string")
+    return {
+      error: `${tool.name}: argument "cwd" must be a string. Pass the project's absolute path, for example "/home/me/my-app".`,
+    };
   if (raw === "" || !isAbsolute(raw)) {
     return {
-      error: `${tool.name}: argument "cwd" must be an absolute path (got ${JSON.stringify(raw)}).`,
+      error: `${tool.name}: argument "cwd" must be an absolute path (got ${JSON.stringify(raw)}). Pass the project's full path, for example "/home/me/my-app".`,
     };
   }
   let real: string;
@@ -45,7 +49,7 @@ export function resolveToolCwd(
     real = realpathSync(raw);
   } catch {
     return {
-      error: `${tool.name}: cwd ${JSON.stringify(raw)} does not exist or cannot be resolved.`,
+      error: `${tool.name}: cwd ${JSON.stringify(raw)} does not exist or cannot be resolved. Check the path, or omit "cwd" to use the server's working directory.`,
     };
   }
   let isDir = false;
@@ -54,8 +58,22 @@ export function resolveToolCwd(
   } catch {
     // treated as not a directory
   }
-  if (!isDir) return { error: `${tool.name}: cwd ${JSON.stringify(raw)} is not a directory.` };
+  if (!isDir)
+    return {
+      error: `${tool.name}: cwd ${JSON.stringify(raw)} is not a directory. Pass the project folder, not a file inside it.`,
+    };
   return { cwd: real };
+}
+
+/**
+ * `tools/call` named a tool this server does not have. Suggests the near miss
+ * (`stack_lsit` -> `stack_list`) and points at `tools/list`, so an agent can
+ * correct itself instead of retrying the same name. Shared by the stdio server
+ * and the local lane bridge.
+ */
+export function unknownToolMessage(name: string, known: string[]): string {
+  const near = closestName(name, known);
+  return `Unknown tool: ${name}.${near ? ` Did you mean ${near}?` : ""} Call tools/list for the ${known.length} available tools.`;
 }
 
 /**
@@ -108,13 +126,13 @@ function canonicalPath(path: string): string {
   try {
     return realpathSync(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (!isEnoent(error)) throw error;
     // A dangling symlink is not a missing ordinary file. Refuse it rather
     // than assuming that its target will eventually be inside the project.
     try {
       if (lstatSync(path).isSymbolicLink()) throw error;
     } catch (statError) {
-      if (statError === error || (statError as NodeJS.ErrnoException).code !== "ENOENT") {
+      if (statError === error || !isEnoent(statError)) {
         throw statError;
       }
     }

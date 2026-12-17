@@ -11,7 +11,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import { findProviderRef } from "../catalog.ts";
-import { StackError } from "../errors.ts";
+import { StackError, fsError } from "../errors.ts";
 import type { RetrievalHit } from "./catalog-index.ts";
 
 export interface Recipe {
@@ -85,7 +85,6 @@ function assertKnownProvider(name: string): void {
 export async function writeRecipe(recipe: Recipe, cwd: string = process.cwd()): Promise<string> {
   for (const p of recipe.providers) assertKnownProvider(p.name);
   const dir = recipesDir(cwd);
-  await mkdir(dir, { recursive: true });
   const path = recipePath(cwd, recipe.id);
   // smol-toml rejects `undefined` fields — strip before serializing.
   const clean: Record<string, unknown> = {
@@ -98,7 +97,12 @@ export async function writeRecipe(recipe: Recipe, cwd: string = process.cwd()): 
   };
   if (recipe.guidance !== undefined) clean.guidance = recipe.guidance;
   if (recipe.projectContext !== undefined) clean.projectContext = recipe.projectContext;
-  await writeFile(path, stringifyToml(clean), "utf-8");
+  try {
+    await mkdir(dir, { recursive: true });
+    await writeFile(path, stringifyToml(clean), "utf-8");
+  } catch (err) {
+    throw fsError("RECIPE_UNWRITABLE", "write", path, err);
+  }
   return path;
 }
 

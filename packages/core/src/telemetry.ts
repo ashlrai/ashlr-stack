@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import * as readline from "node:readline";
+import { fsError } from "./errors.ts";
 import { readJsonFile, writeJsonFile } from "./json-file.ts";
 
 /**
@@ -92,7 +92,12 @@ async function readTelemetryConfig(): Promise<TelemetryConfig | null> {
 }
 
 async function writeTelemetryConfig(config: TelemetryConfig): Promise<void> {
-  await writeJsonFile(configPath(), config);
+  const path = configPath();
+  try {
+    await writeJsonFile(path, config);
+  } catch (err) {
+    throw fsError("TELEMETRY_CONFIG_UNWRITABLE", "write", path, err);
+  }
 }
 
 async function getOrCreateConfig(): Promise<TelemetryConfig> {
@@ -145,7 +150,10 @@ export async function promptFirstRun(): Promise<boolean> {
     return false;
   }
 
-  const rl = readline.createInterface({
+  // node:readline pulls in a sizable builtin subtree; it is only needed for
+  // the interactive prompt, not for emit()/isEnabled() on every command exit.
+  const { createInterface } = await import("node:readline");
+  const rl = createInterface({
     input: process.stdin,
     output: process.stdout,
   });
@@ -198,7 +206,12 @@ export async function emit(
   const endpoint = process.env.STACK_TELEMETRY_ENDPOINT?.trim() || config.endpoint?.trim() || null;
   if (!endpoint) return;
 
-  const installId = await ensureInstallId(config);
+  let installId: string;
+  try {
+    installId = await ensureInstallId(config);
+  } catch {
+    return; // telemetry must never surface errors — an unwritable config stops the emit
+  }
 
   const payload: TelemetryEvent = {
     type: event.type,

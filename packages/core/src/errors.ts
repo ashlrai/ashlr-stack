@@ -1,3 +1,15 @@
+import { dirname } from "node:path";
+
+/** `err.message` for an Error, otherwise `String(err)`. The one place this is spelled out. */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** True for a Node fs/spawn error whose `code` is ENOENT. The one place this is spelled out. */
+export function isEnoent(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "ENOENT";
+}
+
 /**
  * Next step for the failures users hit most, keyed by error code. Appended to
  * the message once, in the constructor, so every surface that prints
@@ -14,7 +26,7 @@ export function fixHintFor(code: string): string | undefined {
   if (code.endsWith("_PROJECT_NOT_FOUND"))
     return `Check the id in the ${provider} dashboard, or drop --use to create a new one.`;
   if (code.endsWith("_CREATE_FAILED"))
-    return `Check the ${provider} account's plan limits and the reason above, then run \`stack add ${provider}\` again.`;
+    return `Check the ${provider} dashboard for the cause (often a plan limit or a name already in use), then run \`stack add ${provider}\` again.`;
   if (code.endsWith("_DELETE_UNCONFIRMED") || code.endsWith("_DELETE_FAILED"))
     return `Check the resource in the ${provider} dashboard; Stack kept your local config, so retry once it is gone or reachable.`;
   if (
@@ -51,8 +63,6 @@ export function fixHintFor(code: string): string | undefined {
       return "Check your internet connection, proxy or VPN, then retry. Add --debug for the underlying error.";
     case "ONBOARD_MANIFEST_INVALID":
       return "Delete ~/.ashlr-stack/onboard-manifest.json (or fix its JSON), then run `stack onboard --apply` again.";
-    case "SERVICE_ALREADY_ADDED":
-      return "Run `stack list` to see it, or `stack remove <provider>` first to add it again.";
     case "ADD_SERVICE_ROLLED_BACK":
       return "Nothing was left behind. Fix the error above, then run `stack add <provider>` again.";
     case "ADD_SERVICE_PARTIAL_FAILURE":
@@ -61,7 +71,7 @@ export function fixHintFor(code: string): string | undefined {
       return "Example: `stack apply my-recipe`.";
     case "SUPABASE_KEYS_MISSING":
     case "NEON_CONNECTION_UNAVAILABLE":
-      return "Wait until the project finishes provisioning in the dashboard, then run `stack add <provider> --use <id>`.";
+      return `Wait until the project finishes provisioning in the ${provider} dashboard, then run \`stack add ${provider} --use <id>\`.`;
     case "TURSO_DELETE_ID_INVALID":
       return "Check the resource id in `stack list`; it must look like `<org>/<database>`.";
     case "VERCEL_BAD_RESOURCE_ID":
@@ -71,7 +81,7 @@ export function fixHintFor(code: string): string | undefined {
     case "SENTRY_BAD_RESOURCE_ID":
       return "Example: `stack add sentry --use my-org/my-project`.";
     case "OAUTH_SERVER_ERROR":
-      return "Free the local callback port or retry; you can also paste an API key instead.";
+      return "Retry; if it repeats, paste an API key at the prompt instead of signing in through the browser.";
     case "RECIPE_NOT_FOUND":
       return "Recipes live in .stack/recipes; run `stack apply` with no id to pick one.";
     case "INVALID_RECIPE":
@@ -83,7 +93,7 @@ export function fixHintFor(code: string): string | undefined {
     case "OAUTH_DENIED":
       return "Retry and approve access in the browser, or paste an API key instead.";
     case "OAUTH_STATE_MISMATCH":
-      return "Close old sign-in tabs and retry once; do not reuse an earlier link.";
+      return "Close old sign-in tabs and run the command again; do not reuse an earlier link.";
     case "OAUTH_TOKEN_EXCHANGE_FAILED":
       return "Retry the sign-in; if it keeps failing, paste an API key instead.";
     case "GITHUB_DEVICE_TIMEOUT":
@@ -112,26 +122,82 @@ export class StackError extends Error {
   }
 }
 
-function editDistance(a: string, b: string): number {
-  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let prev = row[0];
-    row[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const next = row[j];
-      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = next;
-    }
-  }
-  return row[b.length];
+/**
+ * Why a provider API refused, and the fix, by HTTP status. Undefined for a
+ * status that says nothing on its own (400, 404, 422, ...).
+ */
+function httpStatusFix(status: number, provider: string): string | undefined {
+  if (status === 401)
+    return `The stored ${provider} credential was rejected (expired or revoked). Run \`stack login ${provider}\`, then retry.`;
+  if (status === 403)
+    return `The stored ${provider} credential is not allowed to do this. Create one with the needed scope in the ${provider} dashboard, run \`stack login ${provider}\`, then retry.`;
+  if (status === 402)
+    return `The ${provider} account has reached a plan or billing limit. Free a slot or upgrade in the ${provider} dashboard, then retry.`;
+  if (status === 429) return `${provider} is rate limiting requests. Wait a minute, then retry.`;
+  if (status >= 500)
+    return `${provider} had a server error, so this is not your setup. Wait a few minutes, then retry.`;
+  return undefined;
 }
 
-/** The candidate within `max` edits of `name` (case-insensitive), if any. */
+/**
+ * A provider API answered with a failure status. One shape for every
+ * provider: `<what> (HTTP <status>[: <reason>]). <fix>`. The fix follows the
+ * status (a 401 needs `stack login`, a 503 needs patience) and falls back to
+ * the code's generic hint. `reason` is the provider's own short explanation
+ * (see `responseReason` in http.ts); callers that must not echo a response
+ * body leave it out. The provider name comes from the code's prefix.
+ */
+export function apiError(code: string, what: string, status: number, reason?: string): StackError {
+  const provider = code.split("_")[0].toLowerCase();
+  let fix = httpStatusFix(status, provider);
+  if (fix && status >= 500 && code.endsWith("_CREATE_FAILED"))
+    fix += ` Check the ${provider} dashboard first: the resource may have been created anyway.`;
+  if (fix && code.endsWith("_DELETE_FAILED")) fix += " Stack kept your local config.";
+  fix ??= fixHintFor(code);
+  const head = `${what} (HTTP ${status}${reason ? `: ${reason}` : ""}).`;
+  return new StackError(code, fix ? `${head} ${fix}` : head, { hint: false });
+}
+
+/**
+ * Edit distance where swapping two adjacent letters costs 1 (optimal string
+ * alignment). Plain Levenshtein charges a transposition 2, so `stack_lsit`
+ * tied `stack_init` with `stack_list` and the wrong name could win.
+ */
+function editDistance(a: string, b: string): number {
+  let prev2: number[] = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        row[j] = Math.min(row[j], prev2[j - 2] + 1);
+    }
+    prev2 = prev;
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/**
+ * The candidate within `max` edits of `name` (case-insensitive), if any. The
+ * limit shrinks for short names (one edit per three letters), so `mcp` does
+ * not "mean" `ci` and `token` does not "mean" `open`.
+ */
 export function closestName(name: string, candidates: string[], max = 2): string | undefined {
+  // `ver` is not near `vercel` by edit distance, but it is plainly a prefix:
+  // accept a prefix of 3+ letters when exactly one candidate starts with it.
+  if (max > 0 && name.length >= 3) {
+    const lower = name.toLowerCase();
+    const starts = candidates.filter((n) => n.toLowerCase().startsWith(lower));
+    if (starts.length === 1) return starts[0];
+  }
+  const limit = Math.min(max, Math.max(1, Math.floor(name.length / 3)));
   const best = candidates
     .map((n) => ({ n, d: editDistance(name.toLowerCase(), n.toLowerCase()) }))
     .sort((x, y) => x.d - y.d)[0];
-  return best && best.d <= max ? best.n : undefined;
+  return best && best.d <= limit ? best.n : undefined;
 }
 
 export class ProviderNotFoundError extends StackError {
@@ -155,7 +221,7 @@ export class ProviderNotFoundError extends StackError {
 export class ConfigInvalidError extends StackError {
   constructor(path: string, cause: unknown) {
     const line = (cause as { line?: unknown })?.line;
-    const raw = cause instanceof Error ? cause.message : String(cause);
+    const raw = errorMessage(cause);
     // smol-toml: "Invalid TOML document: <reason>\n\n<code frame>".
     const reason = raw.split("\n")[0].replace(/^Invalid TOML document:\s*/, "");
     const where = typeof line === "number" ? ` at line ${line}` : "";
@@ -186,4 +252,120 @@ export class SourceDirectoryNotFoundError extends StackError {
       options,
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Filesystem failures — raw Node errors ("EACCES: permission denied, open
+// '/x/.stack.toml'") name neither the fix nor, clearly, the file's role.
+// ---------------------------------------------------------------------------
+
+/** Plain-English reason for a Node fs error, or undefined when unrecognized. */
+export function describeFsFailure(cause: unknown): string | undefined {
+  switch ((cause as NodeJS.ErrnoException | undefined)?.code) {
+    case "EACCES":
+    case "EPERM":
+      return "permission denied";
+    case "EISDIR":
+      return "it is a directory, not a file";
+    case "ENOTDIR":
+      return "a path component is not a directory";
+    case "EEXIST":
+      // `mkdir -p` onto a path that exists as a *file* reports EEXIST.
+      return "a file exists where a directory is needed";
+    case "ENOENT":
+      return "it does not exist";
+    case "ENOSPC":
+      return "the disk is full";
+    case "EROFS":
+      return "the filesystem is read-only";
+    default:
+      return undefined;
+  }
+}
+
+function fsFixFor(code: string | undefined, action: "read" | "write", path: string): string {
+  switch (code) {
+    case "EACCES":
+    case "EPERM":
+      return action === "write"
+        ? `Check that ${dirname(path)} is writable (\`chmod u+w ${dirname(path)}\`), then retry.`
+        : `Check the file's permissions (\`chmod u+r ${path}\`), then retry.`;
+    case "EISDIR":
+    case "ENOTDIR":
+    case "EEXIST":
+      return "Remove or rename it, then retry.";
+    case "ENOSPC":
+      return "Free disk space, then retry.";
+    case "EROFS":
+      return "Run the command in a writable location.";
+    case "ENOENT":
+      return "It may have been removed while the command ran; retry.";
+    default:
+      return "Check the path and permissions, then retry; add --debug for the underlying error.";
+  }
+}
+
+/**
+ * A file Stack needed to read or write refused (`EACCES`, `EISDIR`, `ENOSPC`,
+ * ...). `code` keeps the call site's semantic name (`CONFIG_UNREADABLE`,
+ * `REGISTRY_UNWRITABLE`, ...) for `--json` consumers; the fix is errno-specific
+ * so it is baked into the message (`hint: false`). `label` overrides the
+ * default `read|write <path>` subject when the file's role names it better.
+ */
+export function fsError(
+  code: string,
+  action: "read" | "write",
+  path: string,
+  cause: unknown,
+  label?: string,
+): StackError {
+  const err = cause as NodeJS.ErrnoException | undefined;
+  const reason = describeFsFailure(cause) ?? errorMessage(cause);
+  return new StackError(
+    code,
+    `Cannot ${label ?? `${action} ${path}`}: ${reason}. ${fsFixFor(err?.code, action, path)}`,
+    { cause, hint: false },
+  );
+}
+
+const NETWORK_CODES = new Set([
+  "ENOTFOUND",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EAI_AGAIN",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+  "ConnectionRefused",
+  "ConnectionClosed",
+  "FailedToOpenSocket",
+]);
+
+/**
+ * One line for an error no command anticipated (a raw Node fs/network error, a
+ * bad JSON file), in the same `what happened, why, what to run` shape as the
+ * rest of Stack. Stack's own errors and plain messages pass through unchanged;
+ * the stack trace stays behind `--debug` in the caller.
+ */
+export function explainUnexpected(err: unknown): string {
+  const message = errorMessage(err);
+  if (err instanceof StackError || typeof err !== "object" || err === null) return message;
+  const e = err as NodeJS.ErrnoException & { cause?: { code?: unknown } };
+  const causeCode = typeof e.cause?.code === "string" ? e.cause.code : undefined;
+  const code = e.code ?? causeCode;
+  if (typeof code === "string" && NETWORK_CODES.has(code))
+    return `A network request failed (${code}). Check your internet connection, proxy or VPN, then retry.`;
+  if (e.code === "EADDRINUSE")
+    return "That port is already in use. Stop the process using it or pass a different --port, then retry.";
+  if (typeof e.path === "string" && describeFsFailure(e)) {
+    const action = /^(open|write|mkdir|rename|unlink|rm|copyfile|mkdtemp)/.test(e.syscall ?? "")
+      ? "write"
+      : "read";
+    return `Cannot ${action} ${e.path}: ${describeFsFailure(e)}. ${fsFixFor(e.code, action, e.path)}`;
+  }
+  if (err instanceof SyntaxError && /JSON/.test(message))
+    return `A file or response Stack read is not valid JSON (${message}). Fix or delete that file, then retry; add --debug to see where.`;
+  if (/fetch failed|Unable to connect/i.test(message))
+    return "A network request failed. Check your internet connection, proxy or VPN, then retry.";
+  return message;
 }

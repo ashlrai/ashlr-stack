@@ -27,26 +27,28 @@ export function shouldCheck(): boolean {
   return true;
 }
 
-/** Split semver string into numeric segments. Non-numeric segments become 0. */
-function parseVersion(v: string): number[] {
-  return v
+/** Split a semver string into its numeric core and whether it is a prerelease. */
+function parseVersion(v: string): { core: number[]; pre: boolean } {
+  const [core = "", ...rest] = v
     .replace(/^[^0-9]*/, "") // strip leading 'v' or similar
-    .split(".")
-    .map((s) => Number.parseInt(s, 10) || 0);
+    .replace(/\+.*$/, "") // build metadata never affects precedence
+    .split("-");
+  return { core: core.split(".").map((s) => Number.parseInt(s, 10) || 0), pre: rest.length > 0 };
 }
 
 /** Returns true if `remote` is strictly greater than `current`. */
 export function isNewer(current: string, remote: string): boolean {
   const a = parseVersion(current);
   const b = parseVersion(remote);
-  const len = Math.max(a.length, b.length);
+  const len = Math.max(a.core.length, b.core.length);
   for (let i = 0; i < len; i++) {
-    const ai = a[i] ?? 0;
-    const bi = b[i] ?? 0;
+    const ai = a.core[i] ?? 0;
+    const bi = b.core[i] ?? 0;
     if (bi > ai) return true;
     if (bi < ai) return false;
   }
-  return false;
+  // Same numbers: a prerelease build is older than the release it leads up to.
+  return a.pre && !b.pre;
 }
 
 async function readCache(file: string): Promise<CacheEntry | null> {

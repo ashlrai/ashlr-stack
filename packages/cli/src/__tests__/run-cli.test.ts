@@ -1,23 +1,15 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { defineCommand } from "citty";
 import packageManifest from "../../package.json";
+import { runCli } from "../lib/run-cli.ts";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const newTmp = tmpDirs();
 
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
-
-function emptyDir(): string {
-  const d = mkdtempSync(join(tmpdir(), "stack-run-cli-"));
-  created.push(d);
-  return d;
-}
+const emptyDir = () => newTmp("stack-run-cli-");
 
 function stack(args: string[], extraEnv: Record<string, string> = {}, preload?: string) {
   const cwd = emptyDir();
@@ -100,8 +92,32 @@ describe("command errors", () => {
     expect(r.stdout).not.toContain("USAGE");
     const parsed = JSON.parse(r.stdout) as { error: string };
     expect(parsed.error).toContain("Missing required positional argument: SERVICE");
-    expect(parsed.error).toContain("Run `stack info --help` for usage.");
+    expect(parsed.error).toContain(
+      "Usage: `stack info <SERVICE>`. Run `stack info --help` for details.",
+    );
   });
+
+  test("a missing positional shows the exact usage line, optional slots in brackets", () => {
+    const r = stack(["clone"]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("Missing required positional argument: URL");
+    expect(r.stderr).toContain("Usage: stack clone <URL> [DIR]."); // backticks are stripped outside CI
+  }, 25_000);
+
+  test.each([
+    ["logout", "stack remove <provider>"],
+    ["rotate", "stack login <provider>"],
+    ["install", "stack add <provider>"],
+  ])(
+    "`stack %s` points at the Stack equivalent",
+    (verb, fix) => {
+      const r = stack([verb, "--json"]);
+      expect(r.code).toBe(1);
+      const parsed = JSON.parse(r.stdout) as { error: string };
+      expect(parsed.error).toContain(`Unknown command \`${verb}\`. Did you mean \`${fix}\`?`);
+    },
+    25_000,
+  );
 
   test("--version still prints the version", () => {
     const r = stack(["--version"]);
@@ -165,5 +181,54 @@ plugin({
     expect(r.code).toBe(0);
     expect(r.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
     expect(durationMs).toBeLessThan(5_000);
+  });
+});
+
+describe("unexpected raw errors", () => {
+  // runCli reports failure by setting process.exitCode. Left set, it becomes the
+  // exit status of the whole `bun test` process and fails CI with zero failed tests.
+  let savedExitCode: typeof process.exitCode;
+  beforeEach(() => {
+    savedExitCode = process.exitCode;
+  });
+  afterEach(() => {
+    process.exitCode = savedExitCode ?? 0;
+  });
+
+  const failing = (err: Error) =>
+    defineCommand({
+      meta: { name: "stack" },
+      subCommands: {
+        boom: defineCommand({
+          meta: { name: "boom" },
+          run() {
+            throw err;
+          },
+        }),
+      },
+    });
+  const run = async (err: Error, argv = ["boom"]) => {
+    const lines: string[] = [];
+    const code = await runCli(failing(err), argv, { stderr: (l) => lines.push(l), env: {} });
+    return { code, text: lines.join("\n") };
+  };
+
+  test("a raw fs error becomes what/why/fix, with no node text or trace", async () => {
+    const err = Object.assign(new Error("EACCES: permission denied, open '/p/f'"), {
+      code: "EACCES",
+      path: "/p/f",
+      syscall: "open",
+    });
+    const { code, text } = await run(err);
+    expect(code).toBe(1);
+    expect(text).toContain("Cannot write /p/f: permission denied.");
+    expect(text).toContain("chmod");
+    expect(text).not.toMatch(/^\s+at /m);
+  });
+
+  test("--debug keeps the stack trace", async () => {
+    const { text } = await run(new Error("kaboom"), ["boom", "--debug"]);
+    expect(text).toContain("kaboom");
+    expect(text).toMatch(/^\s+at /m);
   });
 });
