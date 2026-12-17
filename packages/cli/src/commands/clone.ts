@@ -32,7 +32,9 @@ export const cloneCommand = defineCommand({
 
     const target = args.dir ? String(args.dir) : inferDirFromUrl(url);
     if (target.startsWith("-") || target.includes("..")) {
-      outroError(`Refusing to clone into suspicious target path "${target}".`);
+      outroError(
+        `Refusing to clone into "${target}": a target directory cannot start with "-" or contain "..". Pass a plain directory name, for example \`stack clone ${url} my-app\`.`,
+      );
       return;
     }
 
@@ -115,7 +117,7 @@ function inferDirFromUrl(url: string): string {
  * anything else that could cause git to do something other than clone a
  * remote repo.
  */
-function isAllowedGitUrl(url: string): boolean {
+export function isAllowedGitUrl(url: string): boolean {
   if (!url || url.length > 2048) return false;
   if (url.startsWith("-")) return false;
   if (/^file:/i.test(url)) return false;

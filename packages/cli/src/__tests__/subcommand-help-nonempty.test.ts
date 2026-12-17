@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mapPool } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY } from "./_cli.ts";
 
 // Every `stack <subcommand> --help` must print real help text: exit 0 and a
 // non-empty stdout. Covers top-level commands from the index.ts registry and
@@ -11,7 +13,6 @@ import { fileURLToPath } from "node:url";
 // walking each command's citty `subCommands` tree.
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CLI_ENTRY = join(SRC_DIR, "index.ts");
 
 // Help runs must not read or write the real user profile.
 const HOME = mkdtempSync(join(tmpdir(), "stack-subhelp-"));
@@ -64,7 +65,8 @@ function expectNonEmptyHelp(path: string[], r: CliResult): void {
 }
 
 // index.ts cannot be imported: its top-level code runs the CLI. Registrations
-// are read from source as `name: () => import("./commands/<file>.ts")...`.
+// are read from source as
+// `name: lazyCommand({ meta }, () => import("./commands/<file>.ts")...)`.
 interface Registration {
   name: string;
   file: string;
@@ -73,7 +75,7 @@ interface Registration {
 
 function registrations(text = readFileSync(CLI_ENTRY, "utf8")): Registration[] {
   const pattern =
-    /^\s*("?[\w-]+"?|\w+)\s*:\s*\(\)\s*=>\s*import\(\s*["']\.\/commands\/([\w-]+)\.ts["']\s*\)\s*\.then\(\s*\(?m\)?\s*=>\s*m\.(\w+)\s*\)/gm;
+    /^\s*("?[\w-]+"?|\w+)\s*:\s*lazyCommand\([\s\S]*?\(\)\s*=>\s*import\(\s*["']\.\/commands\/([\w-]+)\.ts["']\s*\)\s*\.then\(\s*\(?m\)?\s*=>\s*m\.(\w+)\s*\)/gm;
   const found: Registration[] = [];
   for (const match of text.matchAll(pattern)) {
     found.push({
@@ -123,20 +125,6 @@ async function allCommandPaths(): Promise<string[][]> {
 
 // Runs jobs through a small worker pool. Fully parallel spawns thrash (each
 // cold bun process wants ~1s of CPU), so this keeps the run steady.
-async function mapPool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(size, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        results[i] = await fn(items[i]);
-      }
-    }),
-  );
-  return results;
-}
-
 describe("subcommand --help discovery", () => {
   test("registry parsing fails closed on an unparseable registration", () => {
     expect(() => registrations("({ subCommands: { init: initCommand } })")).toThrow(

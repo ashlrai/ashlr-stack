@@ -8,7 +8,6 @@ import {
   addSecret,
   assertProjectInitialized,
   completionForClose,
-  countSecrets,
   exec,
   isPhantomInstalled,
   listSecrets,
@@ -160,9 +159,18 @@ describe("phantom wrapper against the fake harness", () => {
     const bin = join(h.dir, "phantom");
     const original = readFileSync(bin, "utf8");
     writeFileSync(bin, "#!/bin/sh\necho 'already protected' >&2\nexec sleep 30\n");
+    let sawCollision = false;
     __armPhantomKill((child, args) => {
       if (args[0] === "--version") return;
-      setImmediate(() => child.kill("SIGTERM"));
+      let seen = "";
+      child.stderr?.on("data", (chunk: Buffer | string) => {
+        if (sawCollision) return;
+        seen += chunk.toString();
+        if (seen.includes("already protected")) {
+          sawCollision = true;
+          setImmediate(() => child.kill("SIGTERM"));
+        }
+      });
     });
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
       code: "PHANTOM_EXEC_FAILED",
@@ -171,6 +179,7 @@ describe("phantom wrapper against the fake harness", () => {
         "Phantom add did not complete; secret storage is unconfirmed.",
       ),
     });
+    expect(sawCollision).toBe(true);
     __armPhantomKill();
     writeFileSync(bin, original);
     await expect(addSecret("NEW_KEY", "same")).rejects.toMatchObject({
@@ -239,11 +248,6 @@ describe("phantom wrapper against the fake harness", () => {
     expect(await listSecrets()).toContain("EXISTING_KEY");
   });
 
-  test("countSecrets reports the vault size, including when the install probe is skipped", async () => {
-    expect(await countSecrets()).toBe(1);
-    expect(await countSecrets(undefined, { skipInstallCheck: true })).toBe(1);
-  });
-
   test("exec timeout kills a hung phantom and the install probe reports not installed", async () => {
     writeFileSync(join(h.dir, "phantom"), "#!/bin/sh\nexec sleep 15\n");
     __resetPhantomCache();
@@ -265,7 +269,6 @@ describe("phantom wrapper against the fake harness", () => {
       listSecrets(undefined, { skipInstallCheck: true, timeoutMs: 200 }),
     ).rejects.toBeInstanceOf(PhantomTimeoutError);
     __resetPhantomCache();
-    expect(await countSecrets(undefined, { skipInstallCheck: true, timeoutMs: 200 })).toBeNull();
     // Five hung 15s children would take 75s without timeouts; settling far sooner proves the cap.
     expect(Date.now() - started).toBeLessThan(15_000);
   });

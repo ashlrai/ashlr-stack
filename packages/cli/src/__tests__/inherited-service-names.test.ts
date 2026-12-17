@@ -1,20 +1,14 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { emptyConfig, getService } from "@ashlr/stack-core";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
-const created: string[] = [];
-afterEach(() => {
-  while (created.length) rmSync(created.pop() as string, { recursive: true, force: true });
-});
+const newTmp = tmpDirs();
 
 function project(): string {
-  const d = mkdtempSync(join(tmpdir(), "stack-inherited-"));
-  created.push(d);
+  const d = newTmp("stack-inherited-");
   writeFileSync(join(d, ".stack.toml"), '[stack]\nversion = "1"\n');
   return d;
 }

@@ -62,7 +62,7 @@ const faq = faqPageSchema(
     {
       question: "Where does Stack store OAuth access tokens?",
       answer:
-        "Managed credential persistence uses provider-specific Phantom slot names, such as SUPABASE_STACK_PAT or GITHUB_TOKEN. New setup inputs can be staged, while explicit login stores immediately. Existing values are not automatically overwritten or rotated; use the installed Phantom Secrets guidance for ownership and cleanup.",
+        "Managed credential persistence uses provider-specific Phantom slot names, such as STACK_SUPABASE_ACCESS_TOKEN or GITHUB_TOKEN. New setup inputs can be staged, while explicit login stores immediately. Existing values are not automatically overwritten or rotated; use the installed Phantom Secrets guidance for ownership and cleanup.",
     },
     {
       question: "How do I uninstall Stack?",
@@ -124,7 +124,7 @@ const faq = faqPageSchema(
 
   <ul>
     <li>Neon, Turso, Vercel, Cloudflare, Sentry — provider-specific PAT inputs and checks.</li>
-    <li>Railway, Fly.io, Render, Upstash, Convex, Linear, Resend, PostHog, Clerk, Stripe, OpenAI, Anthropic, xAI, DeepSeek — API key paste.</li>
+    <li>Most remaining adapters (e.g. Railway, Fly.io, Render, Upstash, Convex, Linear, Resend, PostHog, Clerk, Stripe, OpenAI, Anthropic, xAI, DeepSeek, Datadog, Grafana) — API key paste.</li>
     <li>Firebase — service-account JSON paste.</li>
     <li>AWS — IAM access key pair paste.</li>
   </ul>
@@ -244,7 +244,7 @@ const faq = faqPageSchema(
   <h2>Where does Stack store OAuth access tokens?</h2>
   <p>
     Credential persistence uses per-provider Phantom names (e.g.{" "}
-    <code>SUPABASE_STACK_PAT</code>, <code>GITHUB_TOKEN</code>). Setup can stage
+    <code>STACK_SUPABASE_ACCESS_TOKEN</code>, <code>GITHUB_TOKEN</code>). Setup can stage
     new inputs; explicit login stores immediately. Existing values are not
     automatically overwritten or rotated. Use installed Phantom guidance for
     <code>phantom remove &lt;slot&gt;</code> and reconcile dependent consumers.

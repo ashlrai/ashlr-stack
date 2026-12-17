@@ -11,7 +11,7 @@ import { intro, outroError } from "../ui.ts";
  * trusted-terminal approval. Every path through `stack ci` refuses with one
  * actionable line and exit 1, and never writes a workflow.
  */
-export const CI_UNAVAILABLE =
+const CI_UNAVAILABLE =
   "CI health workflow unavailable: Phantom Cloud pull requires trusted-terminal approval. No workflow was written. Instead, run `stack doctor` from a trusted terminal, or `stack doctor --reconcile --json` in CI for a credential-free source-drift report.";
 
 const jsonArg = {

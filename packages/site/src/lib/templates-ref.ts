@@ -5,7 +5,7 @@
  * they're what `stack templates apply <name>` iterates over.
  */
 
-export interface TemplateServiceRef {
+interface TemplateServiceRef {
   /** Service name (the TOML section key). */
   name: string;
   /** The provider key (usually same as service name). */
@@ -16,7 +16,7 @@ export interface TemplateServiceRef {
   mcp?: string;
 }
 
-export interface TemplateRef {
+interface TemplateRef {
   name: string;
   displayName: string;
   tagline: string;
@@ -46,7 +46,7 @@ export const TEMPLATES_REF: TemplateRef[] = [
       {
         name: "posthog",
         provider: "posthog",
-        secrets: ["POSTHOG_PROJECT_API_KEY", "POSTHOG_PERSONAL_API_KEY"],
+        secrets: ["POSTHOG_PERSONAL_API_KEY"],
         mcp: "posthog",
       },
     ],

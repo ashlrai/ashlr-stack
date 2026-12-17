@@ -1,11 +1,7 @@
-import {
-  PhantomTimeoutError,
-  type StackConfig,
-  hasConfig,
-  listSecrets,
-  probePhantomInstalled,
-  readConfig,
-} from "@ashlr/stack-core";
+import { type StackConfig, hasConfig, readConfig } from "@ashlr/stack-core/config";
+import { formatJson } from "@ashlr/stack-core/json-file";
+import { PhantomTimeoutError, listSecrets, probePhantomInstalled } from "@ashlr/stack-core/phantom";
+import { type ServiceReportEntry, serviceReportEntries } from "@ashlr/stack-core/reports";
 import { defineCommand } from "citty";
 import { exitWithJsonError } from "../lib/json-error.ts";
 import {
@@ -32,7 +28,7 @@ import { colors } from "../ui.ts";
  * fields may be added but existing ones must not change meaning.
  * Secret *names* only — never values.
  */
-export interface StatusReport {
+interface StatusReport {
   schema: "ashlr.stack.status/v1";
   next_step: NextStep;
   config: {
@@ -49,14 +45,7 @@ export interface StatusReport {
     /** Present only when `phantom --version` timed out, so installed is unknown. */
     installed_error?: "timeout";
   };
-  services: Array<{
-    name: string;
-    provider: string;
-    resource_id: string | null;
-    region: string | null;
-    secrets: string[];
-    mcp: string | null;
-  }>;
+  services: ServiceReportEntry[];
 }
 
 export function buildStatusReport(input: {
@@ -97,19 +86,12 @@ export function buildStatusReport(input: {
         : {}),
       ...(input.installedError ? { installed_error: input.installedError } : {}),
     },
-    services: Object.entries(config?.services ?? {}).map(([name, entry]) => ({
-      name,
-      provider: entry.provider,
-      resource_id: entry.resource_id ?? null,
-      region: entry.region ?? null,
-      secrets: [...(entry.secrets ?? [])],
-      mcp: entry.mcp ?? null,
-    })),
+    services: serviceReportEntries(config),
   };
 }
 
 /** Probes `stack status` can swap in tests. Production uses the real filesystem and Phantom. */
-export interface StatusDeps {
+interface StatusDeps {
   hasConfig: () => boolean;
   readConfig: () => Promise<StackConfig>;
   /** `"timeout"` means installed is unknown, not missing. */
@@ -288,7 +270,7 @@ export const statusCommand = defineCommand({
         ...(loaded.secretCountError ? { secretCountError: loaded.secretCountError } : {}),
         ...(loaded.installedError ? { installedError: loaded.installedError } : {}),
       });
-      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      process.stdout.write(formatJson(report));
       return;
     }
 

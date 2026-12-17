@@ -21,7 +21,8 @@ export function nativeCwd(path: string): string {
   }
 }
 
-function fileStartsWithShebang(file: string): boolean {
+/** True when the first two bytes are `#!`; false on any read failure. */
+export function fileStartsWithShebang(file: string): boolean {
   let fd: number | undefined;
   try {
     fd = openSync(file, "r");
@@ -65,12 +66,27 @@ const ENV_KEYS = [
   "PHANTOM_VAULT_PASSPHRASE",
 ] as const;
 
-export function phantomEnv(source: NodeJS.ProcessEnv): Record<string, string> {
+/**
+ * Copy `keys` that are set in `source` into a fresh env — the allowlist filter
+ * every child-process launch here shares. `omitEmpty` also drops empty-string
+ * values for callers that treat a present-but-empty var as unset.
+ */
+export function pickEnv(
+  source: NodeJS.ProcessEnv,
+  keys: readonly string[],
+  opts: { omitEmpty?: boolean } = {},
+): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const key of ENV_KEYS) {
+  for (const key of keys) {
     const value = source[key];
-    if (value !== undefined) env[key] = value;
+    if (value === undefined || (opts.omitEmpty && value === "")) continue;
+    env[key] = value;
   }
+  return env;
+}
+
+export function phantomEnv(source: NodeJS.ProcessEnv): Record<string, string> {
+  const env = pickEnv(source, ENV_KEYS);
   if (process.platform === "win32") {
     // Windows environment names are case insensitive. Emit one canonical key.
     for (const key of ENV_KEYS) {
@@ -93,10 +109,7 @@ export function phantomEnv(source: NodeJS.ProcessEnv): Record<string, string> {
 }
 
 /** Names PATHEXT would try for `phantom` on Windows, in PATHEXT order. */
-export function phantomBinaryNames(
-  platform: NodeJS.Platform,
-  pathext = ".COM;.EXE;.BAT;.CMD",
-): string[] {
+function phantomBinaryNames(platform: NodeJS.Platform, pathext = ".COM;.EXE;.BAT;.CMD"): string[] {
   if (platform !== "win32") return ["phantom"];
   // A shebang `phantom` is the direct program. It comes before PATHEXT so
   // phantom.cmd does not wrap it in cmd.exe and hide the script's exit.
@@ -107,9 +120,6 @@ export function phantomBinaryNames(
     const suffix = ext.startsWith(".") ? ext : `.${ext}`;
     names.push(`phantom${suffix}`);
   }
-  if (names.length === 0) names.push("phantom.exe");
-  // After PATHEXT. Git bash can run an extensionless shebang when no shim exists.
-  if (!names.some((name) => name.toLowerCase() === "phantom")) names.push("phantom");
   return names;
 }
 
@@ -163,7 +173,11 @@ function existingPhantom(candidate: string, platform: NodeJS.Platform): string |
   }
 }
 
-function windowsGitBash(): string | undefined {
+/**
+ * Git bash for running extensionless scripts on Windows. The MCP server calls
+ * this too (its local copy drifted); keep the full Program Files search here.
+ */
+export function windowsGitBash(): string | undefined {
   const roots = [
     process.env.ProgramFiles,
     process.env["ProgramFiles(x86)"],
@@ -246,7 +260,7 @@ export function windowsBatchCommandLine(script: string, args: readonly string[])
   return `cmd.exe /e:ON /v:OFF /d /c "${inner}"`;
 }
 
-export function windowsBatchArgv(
+function windowsBatchArgv(
   script: string,
   args: readonly string[],
 ): { file: string; args: string[] } {
@@ -309,7 +323,12 @@ export function resolvePathCommand(
     for (const name of names) {
       const candidate = paths.resolve(dir, name);
       try {
-        if (statSync(candidate).isFile()) return candidate;
+        if (!statSync(candidate).isFile()) continue;
+        // A shell skips a non-executable file and keeps searching PATH; so
+        // must we, or the spawn fails with EACCES while a real install sits
+        // later on PATH. Windows has no execute bit (PATHEXT decides).
+        if (process.platform !== "win32") accessSync(candidate, constants.X_OK);
+        return candidate;
       } catch {
         // Keep looking.
       }

@@ -1,7 +1,7 @@
 // Platform to release-binary mapping. The npm `stack` command uses this.
 // Windows names end in .exe. An unknown platform is an error.
 
-export const BINARY_TARGETS = {
+const BINARY_TARGETS = {
   "linux-x64": { file: "stack-linux-x64", bunTarget: "bun-linux-x64" },
   "linux-arm64": { file: "stack-linux-arm64", bunTarget: "bun-linux-arm64" },
   "darwin-x64": { file: "stack-darwin-x64", bunTarget: "bun-darwin-x64" },

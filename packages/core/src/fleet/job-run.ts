@@ -1,5 +1,6 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
+import { errorMessage as rawErrorMessage } from "../errors.ts";
 
 /**
  * job-run.ts — per-execution structured result records for fleet jobs.
@@ -92,7 +93,7 @@ export interface RunJobOptions {
 const MAX_ERROR_MESSAGE = 500;
 
 function errorMessage(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
+  const raw = rawErrorMessage(error);
   const flat = raw.replace(/\s+/g, " ").trim();
   return flat.length > MAX_ERROR_MESSAGE ? `${flat.slice(0, MAX_ERROR_MESSAGE)}...` : flat;
 }

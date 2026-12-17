@@ -1,8 +1,12 @@
-import { StackError } from "../errors.ts";
+import { StackError, apiError } from "../errors.ts";
 import { type RetryOptions, fetchWithRetry } from "../http.ts";
 import { revealSecret } from "../phantom.ts";
-import type { ProviderContext } from "./_base.ts";
-import { readProviderSecret } from "./_credential-stage.ts";
+import type { AuthHandle, ProviderContext } from "./_base.ts";
+import {
+  acceptVerifiedExisting,
+  readProviderSecret,
+  storeProviderSecret,
+} from "./_credential-stage.ts";
 
 /**
  * Shared helpers for every hand-written provider. Before this existed, each
@@ -67,7 +71,7 @@ export async function promptSecret(
  * no host prompt is configured. Resumes stdin, reads until newline, then
  * pauses stdin so the parent process doesn't hang waiting for EOF.
  */
-export async function readLine(): Promise<string> {
+async function readLine(): Promise<string> {
   return new Promise((resolve) => {
     let buf = "";
     const onData = (chunk: Buffer) => {
@@ -111,4 +115,105 @@ export function scrub(value: string, keepLast = 4): string {
   if (!value) return "";
   if (value.length <= keepLast) return "****";
   return `****${value.slice(-keepLast)}`;
+}
+
+/**
+ * `Authorization: Bearer` request headers for provider API calls. `extra`
+ * merges per-endpoint fields (content-type, Accept, User-Agent) so providers
+ * stop declaring a private `authHeaders` copy each.
+ */
+export function bearerHeaders(
+  token: string,
+  extra?: Record<string, string>,
+): NonNullable<RequestInit["headers"]> {
+  return { Authorization: `Bearer ${token}`, ...extra };
+}
+
+/** String-valued entries of a provider identity payload (other types dropped). */
+export function stringFields(body: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(body)) if (typeof v === "string") out[k] = v;
+  return out;
+}
+
+/** Default `stack-<base36 timestamp>` name for an auto-provisioned resource. */
+export function generatedResourceName(): string {
+  return `stack-${Date.now().toString(36)}`;
+}
+
+export interface PatLoginSpec {
+  /** Vault key + canonical .env name for the pasted credential. */
+  secretName: string;
+  /** Provider API check: identity object on acceptance, undefined on rejection. */
+  verify(token: string): Promise<Record<string, string> | undefined>;
+  /** `promptSecret` request for the fresh credential. */
+  prompt: { message: string; howTo?: string };
+  messages: {
+    /** Warn-level log when the cached credential fails verification. */
+    cachedInvalid: string;
+    /** Error text when a headless session has no usable credential. */
+    required: string;
+    /** Error text when the freshly pasted credential is rejected. */
+    invalid: string;
+  };
+}
+
+/**
+ * Shared login for the PAT providers (Neon, Vercel, Turso, Sentry, Cloudflare):
+ * reuse a still-valid cached credential without prompting, otherwise prompt,
+ * verify and stage the fresh one. OAuth/device-flow providers keep their own
+ * login — this is only the paste-a-token path.
+ */
+export async function patLogin(
+  ctx: ProviderContext,
+  provider: { name: string },
+  spec: PatLoginSpec,
+): Promise<AuthHandle> {
+  const cached = await tryRevealSecret(spec.secretName, ctx);
+  if (cached) {
+    const identity = await spec.verify(cached);
+    if (identity) {
+      acceptVerifiedExisting(ctx, spec.secretName, cached);
+      return { token: cached, identity };
+    }
+    ctx.log({ level: "warn", msg: spec.messages.cachedInvalid });
+  }
+  if (!ctx.interactive) {
+    throw new StackError(`${provider.name.toUpperCase()}_AUTH_REQUIRED`, spec.messages.required);
+  }
+  const token = await promptSecret(ctx, spec.prompt);
+  const identity = await spec.verify(token);
+  if (!identity) {
+    throw new StackError(`${provider.name.toUpperCase()}_AUTH_INVALID`, spec.messages.invalid);
+  }
+  await storeProviderSecret(ctx, spec.secretName, token);
+  return { token, identity };
+}
+
+/**
+ * Shared provider `deprovision`: issue one exact DELETE. A transport failure
+ * means the resource's absence is unconfirmed — transport details can carry
+ * credentials, so they are never reflected. Only the provider-documented
+ * completion statuses (`admitted`) count as deleted; every other status fails
+ * with the bounded HTTP code and never the response body.
+ */
+export async function deleteUpstreamResource(
+  url: string,
+  headers: NonNullable<RequestInit["headers"]>,
+  provider: { name: string; displayName: string },
+  admitted: (status: number) => boolean,
+  refusal: string,
+): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(url, { method: "DELETE", headers });
+  } catch {
+    throw new StackError(
+      `${provider.name.toUpperCase()}_DELETE_UNCONFIRMED`,
+      `${provider.displayName} resource deletion could not be confirmed.`,
+    );
+  }
+  if (admitted(res.status)) return;
+  // Keep the bounded status, never the remote response body or secret values.
+  throw apiError(`${provider.name.toUpperCase()}_DELETE_FAILED`, refusal, res.status);
 }

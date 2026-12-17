@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { findProviderRef } from "../catalog.ts";
 import { listProviderNames } from "../providers/index.ts";
 import { BUNDLED_TEMPLATES } from "../templates.generated.ts";
 import { listTemplates, loadTemplate } from "../templates.ts";
@@ -27,6 +28,23 @@ describe("starter templates", () => {
     for (const name of listTemplates()) {
       const template = await loadTemplate(name);
       expect(template?.environments?.length ?? 0).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  test("every template service declares only catalog secrets for its provider", async () => {
+    for (const name of listTemplates()) {
+      const template = await loadTemplate(name);
+      for (const [serviceName, spec] of Object.entries(template?.services ?? {})) {
+        const providerName = spec.provider ?? serviceName;
+        const catalog = findProviderRef(providerName);
+        expect(catalog, `${name}: missing catalog entry for ${providerName}`).toBeDefined();
+        const allowed = new Set(catalog?.secrets ?? []);
+        for (const secret of spec.secrets ?? []) {
+          expect(allowed.has(secret), `${name}.${serviceName}: unknown secret ${secret}`).toBe(
+            true,
+          );
+        }
+      }
     }
   });
 });
@@ -57,6 +75,7 @@ describe("embedded templates", () => {
     }
     // Stale? Run: node scripts/gen-bundled-templates.mjs
     expect(BUNDLED_TEMPLATES).toEqual(onDisk);
+    expect(Object.keys(BUNDLED_TEMPLATES)).toEqual(Object.keys(onDisk).sort());
   });
 
   test("a templates/ folder in the working directory is not a template source", () => {

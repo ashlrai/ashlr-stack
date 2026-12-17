@@ -3,7 +3,7 @@
 // macOS, Windows, and Linux. `scripts/setup.sh` and `scripts/setup.ps1` call this.
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -12,6 +12,21 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function supportedPlatform(platform = process.platform) {
   return platform === "darwin" || platform === "linux" || platform === "win32";
+}
+
+/** Default Bun install dir (`~/.bun/bin`) when a Bun executable is already present there. */
+export function defaultBunBin(env = process.env, platform = process.platform) {
+  const home = platform === "win32" ? env.USERPROFILE || env.HOME : env.HOME || env.USERPROFILE;
+  if (!home) return null;
+  const bunBin = join(home, ".bun", "bin");
+  const exe = join(bunBin, platform === "win32" ? "bun.exe" : "bun");
+  return existsSync(exe) ? bunBin : null;
+}
+
+function prependPath(dir) {
+  const current = process.env.PATH ?? process.env.Path ?? "";
+  process.env.PATH = `${dir}${delimiter}${current}`;
+  if (process.platform === "win32") process.env.Path = process.env.PATH;
 }
 
 /** Argv that installs Bun when it is missing. Not run by the tests. */
@@ -67,13 +82,16 @@ function main() {
   if (!commandExists("git")) fail("git is required.");
 
   if (!commandExists("bun")) {
-    const install = bunInstallArgv();
-    process.stdout.write("setup: installing Bun\n");
-    run(install.command, install.args);
-    const bunBin = join(process.env.USERPROFILE || process.env.HOME || "", ".bun", "bin");
-    const current = process.env.PATH ?? process.env.Path ?? "";
-    process.env.PATH = `${bunBin}${delimiter}${current}`;
-    if (process.platform === "win32") process.env.Path = process.env.PATH;
+    const existingBunBin = defaultBunBin();
+    if (existingBunBin) {
+      prependPath(existingBunBin);
+    } else {
+      const install = bunInstallArgv();
+      process.stdout.write("setup: installing Bun\n");
+      run(install.command, install.args);
+      const bunBin = join(process.env.USERPROFILE || process.env.HOME || "", ".bun", "bin");
+      prependPath(bunBin);
+    }
   }
   if (!commandExists("bun")) fail("Bun is not on PATH after install.");
 

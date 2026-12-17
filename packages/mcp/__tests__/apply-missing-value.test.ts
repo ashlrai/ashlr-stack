@@ -10,7 +10,7 @@
  * no process.
  */
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -109,6 +109,10 @@ describe("tools/call on the real server", () => {
       // best-effort
     }
     rmSync(root, { recursive: true, force: true });
+  });
+
+  beforeEach(() => {
+    rmSync(argvLog, { force: true });
   });
 
   async function call(args: Record<string, unknown>) {

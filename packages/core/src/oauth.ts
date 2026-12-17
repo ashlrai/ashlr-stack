@@ -36,7 +36,7 @@ export interface PkceFlowOptions {
   openUrl?: (url: string) => void;
 }
 
-export interface TokenResponse {
+interface TokenResponse {
   access_token: string;
   token_type?: string;
   expires_in?: number;
@@ -128,7 +128,12 @@ export function listenWithFallback(
       }
       server.off("error", onError);
       server.off("listening", handleListening);
-      reject(new StackError("OAUTH_SERVER_ERROR", `OAuth server error: ${err.message}`));
+      reject(
+        new StackError(
+          "OAUTH_SERVER_ERROR",
+          `Could not start the local sign-in callback server on 127.0.0.1 (${err.code ?? err.message}), so the browser sign-in cannot finish.`,
+        ),
+      );
     };
     const handleListening = () => {
       server.off("error", onError);
@@ -153,15 +158,26 @@ async function captureCallback(args: CaptureArgs): Promise<{ code: string; redir
     // can possibly arrive, eliminating the race where an adversary-replayed
     // callback could land with `redirectUri === ""`.
     const server = createServer();
-
-    const timer = setTimeout(() => {
-      server.close();
-      reject(new StackError("OAUTH_TIMEOUT", `${args.providerName} auth timed out.`));
-    }, args.timeoutMs);
-    server.on("close", () => clearTimeout(timer));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const clearTimer = () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+    server.on("close", clearTimer);
 
     listenWithFallback(server, STACK_OAUTH_PORT, (port) => {
       const redirectUri = `http://127.0.0.1:${port}/callback`;
+
+      // Start the auth deadline only once the callback listener is bound so
+      // slow port binding or fallback never races timeoutMs or closes an
+      // unlistening server.
+      timer = setTimeout(() => {
+        clearTimer();
+        server.close();
+        reject(new StackError("OAUTH_TIMEOUT", `${args.providerName} auth timed out.`));
+      }, args.timeoutMs);
 
       server.on("request", (req, res) => {
         if (!req.url) {
@@ -182,7 +198,10 @@ async function captureCallback(args: CaptureArgs): Promise<{ code: string; redir
         const code = params.get("code");
         const error = params.get("error");
         if (error || !code) {
-          res.writeHead(400, { "content-type": "text/html" }).end(htmlPage("error"));
+          res
+            .writeHead(400, { "content-type": "text/html", connection: "close" })
+            .end(htmlPage("error"));
+          clearTimer();
           server.close();
           reject(
             error
@@ -190,11 +209,17 @@ async function captureCallback(args: CaptureArgs): Promise<{ code: string; redir
                   "OAUTH_DENIED",
                   `${args.providerName} auth denied${error === "access_denied" ? " (access_denied)" : ""}.`,
                 )
-              : new StackError("OAUTH_STATE_MISMATCH", "Auth callback did not include a code."),
+              : new StackError(
+                  "OAUTH_STATE_MISMATCH",
+                  `The ${args.providerName} sign-in page came back without an authorization code, so nothing was stored.`,
+                ),
           );
           return;
         }
-        res.writeHead(200, { "content-type": "text/html" }).end(htmlPage("ok"));
+        res
+          .writeHead(200, { "content-type": "text/html", connection: "close" })
+          .end(htmlPage("ok"));
+        clearTimer();
         server.close();
         resolve({ code, redirectUri });
       });
@@ -218,7 +243,7 @@ async function captureCallback(args: CaptureArgs): Promise<{ code: string; redir
         .then(() => args.openUrl(authorizeUrl))
         .catch(() => {});
     }).catch((err) => {
-      clearTimeout(timer);
+      clearTimer();
       reject(err);
     });
   });

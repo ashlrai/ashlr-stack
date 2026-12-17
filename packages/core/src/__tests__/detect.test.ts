@@ -27,6 +27,53 @@ describe("provider detection", () => {
     expect(detectProvider("NEXT_PUBLIC_CONVEX_URL")).toBe("convex");
   });
 
+  test("every provider with detection rules is reachable from its own env names", () => {
+    const expected: Record<string, string[]> = {
+      neon: ["NEON_API_KEY"],
+      vercel: ["VERCEL_TOKEN"],
+      railway: ["RAILWAY_TOKEN"],
+      fly: ["FLY_API_TOKEN"],
+      upstash: ["UPSTASH_MANAGEMENT_TOKEN"],
+      xai: ["XAI_API_KEY"],
+      deepseek: ["DEEPSEEK_API_KEY"],
+      posthog: ["POSTHOG_PERSONAL_API_KEY", "NEXT_PUBLIC_POSTHOG_KEY"],
+      linear: ["LINEAR_API_KEY"],
+      stripe: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
+      resend: ["RESEND_API_KEY"],
+      clerk: ["CLERK_SECRET_KEY", "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"],
+      render: ["RENDER_API_KEY"],
+      firebase: ["FIREBASE_SERVICE_ACCOUNT_JSON"],
+      replicate: ["REPLICATE_API_TOKEN"],
+      braintrust: ["BRAINTRUST_API_KEY"],
+      modal: ["MODAL_TOKEN"],
+      aws: ["AWS_SECRET_ACCESS_KEY", "AWS_REGION", "AWS_SESSION_TOKEN"],
+    };
+    for (const [provider, names] of Object.entries(expected)) {
+      for (const name of names) expect([name, detectProvider(name)]).toEqual([name, provider]);
+    }
+  });
+
+  test("only the exact names a provider documents are claimed for scoped families", () => {
+    // AWS_PROFILE and TURSO_* extras are not credentials Stack manages.
+    expect(detectProvider("AWS_PROFILE")).toBeUndefined();
+    expect(detectProvider("TURSO_ORG")).toBeUndefined();
+    expect(detectProvider("GITHUB_ACTIONS")).toBeUndefined();
+    expect(detectProvider("CONVEX_DEPLOYMENT")).toBeUndefined();
+    // Prefix rules need the underscore: a different vendor's name must not match.
+    expect(detectProvider("FLYWHEEL_KEY")).toBeUndefined();
+    expect(detectProvider("MODALITY")).toBeUndefined();
+    // Matching is case-sensitive: env names are upper-case by convention.
+    expect(detectProvider("openai_api_key")).toBeUndefined();
+  });
+
+  test("a provider's MCP server is reported only for providers that ship one", () => {
+    for (const p of ["supabase", "posthog", "sentry", "github", "linear"]) {
+      expect(mcpForProvider(p)).toBe(p);
+    }
+    for (const p of ["openai", "stripe", "vercel", "aws"])
+      expect(mcpForProvider(p)).toBeUndefined();
+  });
+
   test("unattributed names return undefined", () => {
     expect(detectProvider("NODE_ENV")).toBeUndefined();
     expect(detectProvider("PORT")).toBeUndefined();
@@ -61,6 +108,23 @@ QUOTED='single'`,
       { key: "BAZ", value: "quoted value" },
       { key: "EMPTY", value: "" },
       { key: "QUOTED", value: "single" },
+    ]);
+  });
+
+  test("handles CRLF files, '=' inside values and surrounding whitespace", () => {
+    expect(parseEnv("A=1\r\n  B  =  two words  \r\nURL=postgres://h/db?a=b&c=d\r\n")).toEqual([
+      { key: "A", value: "1" },
+      { key: "B", value: "two words" },
+      { key: "URL", value: "postgres://h/db?a=b&c=d" },
+    ]);
+  });
+
+  test("quotes are stripped only when they wrap the whole value", () => {
+    expect(parseEnv(`A="x"\nB='y z'\nC=it's\nD="`)).toEqual([
+      { key: "A", value: "x" },
+      { key: "B", value: "y z" },
+      { key: "C", value: "it's" },
+      { key: "D", value: '"' },
     ]);
   });
 

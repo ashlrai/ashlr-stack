@@ -1,17 +1,7 @@
-import { execFile } from "node:child_process";
 import { defineCommand } from "citty";
-import { DOCTOR_REPOS, type GhRunner } from "../lib/doctor-repos.ts";
+import { DOCTOR_REPOS, type GhRunner, locusGh } from "../lib/doctor-repos.ts";
 
 const WINDOW_MS = 6 * 60 * 60 * 1000;
-export const locusGh: GhRunner = (args, signal) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      "locus",
-      ["exec", "--", "gh", ...args],
-      { signal, timeout: 10000, maxBuffer: 4 * 1024 * 1024 },
-      (error, stdout) => (error ? reject(error) : resolve(stdout)),
-    );
-  });
 
 /** Linear interpolation at (n - 1) * p; the median averages the middle pair. */
 export function percentile(values: number[], p: number): number | null {
@@ -25,7 +15,7 @@ export function percentile(values: number[], p: number): number | null {
 }
 
 /** Read closed PRs by update time so older PRs merged in the window are included. */
-export async function collectFleetLatency(runner: GhRunner = locusGh, now = Date.now()) {
+export async function collectFleetLatency(runner: GhRunner = locusGh(), now = Date.now()) {
   const since = now - WINDOW_MS;
   const repos = await Promise.all(
     DOCTOR_REPOS.map(async (repo) => {

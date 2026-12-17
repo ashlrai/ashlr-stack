@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ConfigInvalidError,
   ConfigNotFoundError,
   PhantomNotInstalledError,
   ProviderNotFoundError,
   SourceDirectoryNotFoundError,
   StackError,
+  closestName,
+  explainUnexpected,
+  isEnoent,
 } from "../errors.ts";
 
 describe("StackError", () => {
@@ -38,6 +42,33 @@ describe("ProviderNotFoundError", () => {
     expect(err.message).toBe(
       'No provider registered for "acme". Run `stack providers` to list them.',
     );
+  });
+
+  test("suggests the registered name a typo meant", () => {
+    const err = new ProviderNotFoundError("opneai", ["anthropic", "openai", "supabase"]);
+    expect(err.message).toBe(
+      'No provider registered for "opneai". Did you mean openai? Run `stack providers` to list them.',
+    );
+  });
+
+  test("getProvider passes the registry, so `stack login supabse` gets a suggestion", async () => {
+    const { getProvider } = await import("../providers/index.ts");
+    await expect(getProvider("supabse")).rejects.toThrow("Did you mean supabase?");
+  });
+
+  test("getProvider rejects Object.prototype names instead of returning a non-provider", async () => {
+    // Regression: `stack login constructor` used to crash with
+    // "provider.login is not a function" because the registry lookup
+    // fell through to Object.prototype.
+    const { getProvider } = await import("../providers/index.ts");
+    for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty", "valueOf"]) {
+      const err = await getProvider(name).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(ProviderNotFoundError);
+      expect((err as ProviderNotFoundError).code).toBe("PROVIDER_NOT_FOUND");
+    }
   });
 
   test("edge: an empty provider name still produces a well-formed message", () => {
@@ -91,5 +122,121 @@ describe("SourceDirectoryNotFoundError", () => {
     expect(caught).toBeInstanceOf(StackError);
     expect((caught as StackError).code).toBe("SOURCE_DIRECTORY_NOT_FOUND");
     expect((caught as Error).cause).toBeUndefined();
+  });
+});
+
+describe("closestName", () => {
+  test("matches within two edits, case-insensitively", () => {
+    expect(closestName("Supabse", ["neon", "supabase"])).toBe("supabase");
+    expect(closestName("nosuch", ["neon", "supabase"])).toBeUndefined();
+    expect(closestName("x", [])).toBeUndefined();
+  });
+
+  test("an unambiguous prefix of 3+ letters names the candidate", () => {
+    expect(closestName("ver", ["vercel", "neon"])).toBe("vercel");
+    expect(closestName("supa", ["supabase", "neon"])).toBe("supabase");
+    expect(closestName("su", ["supabase"])).toBeUndefined();
+    // Ambiguous prefixes suggest nothing rather than guess.
+    expect(closestName("sup", ["supabase", "superlink"])).toBeUndefined();
+  });
+
+  test("a swapped pair of letters is one edit, so the intended name wins", () => {
+    // Plain Levenshtein scores both at 2 and returned whichever sorted first.
+    expect(closestName("stack_lsit", ["stack_init", "stack_list"])).toBe("stack_list");
+    expect(closestName("supbaase", ["supabase"], 1)).toBe("supabase");
+    expect(closestName("neno", ["neon"], 1)).toBe("neon");
+    expect(closestName("supbaase", ["supabase"], 0)).toBeUndefined();
+  });
+
+  test("short names get a tighter limit, so unrelated commands are not suggested", () => {
+    expect(closestName("mcp", ["ci", "init"])).toBeUndefined();
+    expect(closestName("token", ["open", "list"])).toBeUndefined();
+    expect(closestName("ls", ["list", "ci"])).toBeUndefined();
+    expect(closestName("cii", ["ci"])).toBe("ci");
+  });
+});
+
+describe("StackError hint option", () => {
+  test("hint: false keeps the code's generic hint off a specific message", () => {
+    const withHint = new StackError("OPENAI_AUTH_REQUIRED", "no key.");
+    expect(withHint.message).toContain("`stack login openai`");
+    const without = new StackError("OPENAI_AUTH_REQUIRED", "Run `stack add openai`.", {
+      hint: false,
+    });
+    expect(without.message).toBe("Run `stack add openai`.");
+    expect("cause" in without).toBe(false);
+  });
+});
+
+describe("ConfigInvalidError", () => {
+  test("names the file, the line and the reason, without smol-toml's code frame", () => {
+    const cause = Object.assign(
+      new Error(
+        "Invalid TOML document: incomplete key-value: cannot find end of key\n\n1:  this is [not toml\n    ^\n",
+      ),
+      { line: 1, column: 1 },
+    );
+    const err = new ConfigInvalidError("/p/.stack.toml", cause);
+    expect(err.code).toBe("CONFIG_INVALID");
+    expect(err.cause).toBe(cause);
+    expect(err.message).toBe(
+      "/p/.stack.toml is not valid TOML at line 1: incomplete key-value: cannot find end of key. Fix the syntax at that line (it is plain TOML), then retry.",
+    );
+    expect(err.message).not.toContain("^");
+  });
+});
+
+describe("isEnoent", () => {
+  test("matches only objects whose code is ENOENT", () => {
+    expect(isEnoent(Object.assign(new Error("x"), { code: "ENOENT" }))).toBe(true);
+    expect(isEnoent({ code: "ENOENT" })).toBe(true);
+    expect(isEnoent(Object.assign(new Error("x"), { code: "EACCES" }))).toBe(false);
+    expect(isEnoent(new Error("ENOENT"))).toBe(false);
+    expect(isEnoent(null)).toBe(false);
+    expect(isEnoent("ENOENT")).toBe(false);
+  });
+});
+
+describe("explainUnexpected", () => {
+  const errno = (code: string, extra: Record<string, unknown> = {}) =>
+    Object.assign(new Error(`${code}: raw node text`), { code, ...extra });
+
+  test("a raw fs error names the file, the reason and the fix, without the node text", () => {
+    const msg = explainUnexpected(errno("EACCES", { path: "/p/.stack.toml", syscall: "open" }));
+    expect(msg).toContain("Cannot write /p/.stack.toml: permission denied.");
+    expect(msg).toContain("chmod u+w /p");
+    expect(msg).not.toContain("raw node text");
+  });
+
+  test("a read syscall gets the read fix", () => {
+    const msg = explainUnexpected(errno("ENOENT", { path: "/p/x", syscall: "stat" }));
+    expect(msg).toContain("Cannot read /p/x: it does not exist.");
+  });
+
+  test("network failures, including a fetch cause, say what to check", () => {
+    for (const err of [
+      errno("ENOTFOUND"),
+      errno("ECONNREFUSED"),
+      Object.assign(new Error("fetch failed"), { cause: { code: "ETIMEDOUT" } }),
+      new Error("Unable to connect. Is the computer able to access the url?"),
+    ])
+      expect(explainUnexpected(err)).toMatch(/network request failed.*internet connection/);
+  });
+
+  test("a port clash says how to free it", () => {
+    expect(explainUnexpected(errno("EADDRINUSE"))).toContain("--port");
+  });
+
+  test("bad JSON says it is a file problem and the fix", () => {
+    const msg = explainUnexpected(new SyntaxError("JSON Parse error: Unexpected EOF"));
+    expect(msg).toContain("not valid JSON");
+    expect(msg).toContain("--debug");
+  });
+
+  test("Stack's own errors, plain messages and non-errors pass through", () => {
+    const own = new StackError("X", "already actionable.");
+    expect(explainUnexpected(own)).toBe(own.message);
+    expect(explainUnexpected(new Error("Invalid timestamp"))).toBe("Invalid timestamp");
+    expect(explainUnexpected("boom")).toBe("boom");
   });
 });

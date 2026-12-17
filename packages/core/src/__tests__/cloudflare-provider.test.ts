@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ProviderContext } from "../providers/_base.ts";
 import cloudflare from "../providers/cloudflare.ts";
-import { type Harness, readVault, setupFakePhantom } from "./_harness.ts";
+import { type Harness, setupFakePhantom } from "./_harness.ts";
 
 describe("cloudflare provider (mocked fetch)", () => {
   let h: Harness;
@@ -16,6 +16,18 @@ describe("cloudflare provider (mocked fetch)", () => {
   afterEach(() => {
     globalThis.fetch = realFetch;
     h.cleanup();
+  });
+
+  test("a token that sees no account says so and how to replace it", async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ result: [] }), { status: 200 })) as unknown as typeof fetch;
+    const ctx: ProviderContext = { cwd: process.cwd(), interactive: false, log: () => {} };
+    const err = await cloudflare
+      .provision(ctx, { token: "cf-fake-token", identity: {} }, {})
+      .catch((e: Error) => e);
+    expect(err).toMatchObject({ code: "CLOUDFLARE_NO_ACCOUNT" });
+    expect((err as Error).message).toStartWith("The Cloudflare token cannot see any account. ");
+    expect((err as Error).message).toContain("`stack login cloudflare`");
   });
 
   test("provision → materialize writes CLOUDFLARE_API_TOKEN + ACCOUNT_ID", async () => {

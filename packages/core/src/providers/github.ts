@@ -11,7 +11,7 @@ import type {
   Resource,
 } from "./_base.ts";
 import { acceptVerifiedExisting, storeProviderSecret } from "./_credential-stage.ts";
-import { promptSecret, tryRevealSecret } from "./_helpers.ts";
+import { bearerHeaders, promptSecret, tryRevealSecret } from "./_helpers.ts";
 
 /**
  * GitHub — OAuth device flow (no local redirect needed, works in SSH/remote
@@ -78,7 +78,7 @@ const github: Provider = {
     return { id: login, displayName: `@${login}` };
   },
 
-  async materialize(ctx, _resource, auth): Promise<Materialized> {
+  async materialize(_ctx, _resource, auth): Promise<Materialized> {
     return {
       secrets: { [TOKEN_SECRET]: auth.token },
       mcp: {
@@ -112,11 +112,10 @@ async function fetchUser(token: string): Promise<Record<string, string> | undefi
     // Idempotent GET — retry transient 429s (GitHub's primary-rate-limit
     // responses usually carry Retry-After) + 5xx from github.com.
     const res = await fetchWithRetry("https://api.github.com/user", {
-      headers: {
-        Authorization: `Bearer ${token}`,
+      headers: bearerHeaders(token, {
         Accept: "application/vnd.github+json",
         "User-Agent": "ashlr-stack",
-      },
+      }),
     });
     if (!res.ok) return undefined;
     const body = (await res.json()) as Record<string, unknown>;
@@ -137,7 +136,10 @@ async function runDeviceFlow(ctx: ProviderContext, clientId: string): Promise<st
     body: JSON.stringify({ client_id: clientId, scope: DEFAULT_SCOPE }),
   });
   if (!startRes.ok)
-    throw new StackError("GITHUB_DEVICE_START_FAILED", `device/code ${startRes.status}`);
+    throw new StackError(
+      "GITHUB_DEVICE_START_FAILED",
+      `GitHub refused to start the device sign-in (HTTP ${startRes.status}). The OAuth client id may be wrong or device flow is disabled for that app.`,
+    );
   const { device_code, user_code, verification_uri, interval, expires_in } =
     (await startRes.json()) as {
       device_code: string;
@@ -176,7 +178,16 @@ async function runDeviceFlow(ctx: ProviderContext, clientId: string): Promise<st
     if (body.access_token) return body.access_token;
     if (body.error === "slow_down") pollInterval += 5000;
     else if (body.error === "authorization_pending") continue;
-    else throw new StackError("GITHUB_DEVICE_FAILED", body.error ?? "unknown error");
+    else
+      throw new StackError(
+        "GITHUB_DEVICE_FAILED",
+        body.error === "access_denied"
+          ? "GitHub sign-in was denied in the browser."
+          : `GitHub device sign-in failed (${body.error ?? "unknown error"}).`,
+      );
   }
-  throw new StackError("GITHUB_DEVICE_TIMEOUT", "Device flow timed out.");
+  throw new StackError(
+    "GITHUB_DEVICE_TIMEOUT",
+    "GitHub device sign-in timed out before the code was entered.",
+  );
 }

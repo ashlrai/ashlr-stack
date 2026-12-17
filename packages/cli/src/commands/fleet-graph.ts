@@ -1,12 +1,7 @@
 import { join } from "node:path";
+import { isRecord, nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import {
-  type FleetRow,
-  fleetRunsPath,
-  isFleetRow,
-  readFleetJson,
-  readFleetJsonl,
-} from "../lib/fleet-jsonl.ts";
+import { type FleetRow, fleetRunsPath, readFleetJson, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 
 const identifier = (value: unknown): value is string =>
   typeof value === "string" && /^[\w./-]{1,200}$/.test(value);
@@ -25,10 +20,10 @@ export async function collectFleetGraph(
   ]);
   const slots = {
     status: slotFile.status,
-    rows: isFleetRow(slotFile.data)
+    rows: isRecord(slotFile.data)
       ? Object.entries(slotFile.data).map(([pool, value]) => ({
           pool,
-          target: isFleetRow(value) ? value.target : undefined,
+          target: isRecord(value) ? value.target : undefined,
         }))
       : [],
   };
@@ -41,12 +36,7 @@ export async function collectFleetGraph(
   }
   for (const row of slots.rows) {
     if (!identifier(row.pool)) continue;
-    node("pool", row.pool, {
-      target:
-        typeof row.target === "number" && Number.isSafeInteger(row.target) && row.target >= 0
-          ? row.target
-          : null,
-    });
+    node("pool", row.pool, { target: nonNegInt(row.target) });
   }
   const latest = new Map<string, FleetRow>();
   for (const row of [...queue.rows, ...jobs.rows]) {

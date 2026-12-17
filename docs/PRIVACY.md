@@ -32,7 +32,7 @@ The client constructs these fields before attempting an HTTP POST:
 | `durationMs` | number | Duration supplied by the caller, defaulting to 0. |
 | `runId` | UUID | Random process-level identifier; not persisted by this module. |
 | `installId` | UUID | Persistent installation identifier in `~/.ashlr/stack/config.json`. |
-| `stackVersion` | string | A source constant in the telemetry module; it is not proof of the installed package version. |
+| `stackVersion` | string | The CLI passes its version (matching `stack --version`); the core API defaults to `"unknown"` when omitted. |
 | `platform` | string | The running process platform. |
 
 ## What we do NOT collect
@@ -45,9 +45,13 @@ payload structure is not a global redaction guarantee. The persistent
 installation identifier can link events from the same installation.
 
 A configured HTTP endpoint may also see network metadata such as an IP
-address. This client repository does not establish the server's collection,
-logging, access controls or retention. Verify the actual endpoint's policy
-and operation separately.
+address. This repository includes a reference Cloudflare Worker in
+[`packages/telemetry-worker/`](../packages/telemetry-worker/README.md) that
+validates the eight fields above, rejects unknown keys (400) and payloads over
+2048 bytes (413), stores nothing on disk or by client IP, and logs events to
+Cloudflare Workers Logs (3-day free-tier retention). No workflow deploys that
+worker automatically, so this source does not establish what any live endpoint
+runs or retains. Verify the actual endpoint's policy and operation separately.
 
 ## How to opt out
 
@@ -61,9 +65,11 @@ state; preserve a backup before manually changing it.
 
 ## Data retention
 
-The original policy listed these targets. No server implementation or
-operational retention enforcement is established by the reviewed client
-source; confirm the policy of any endpoint before enabling delivery.
+The original policy listed these targets. While the reference worker in
+`packages/telemetry-worker/` writes only to ephemeral Cloudflare Workers Logs
+(no persistent disk or IP storage), no live deployment or operational retention
+enforcement is established by repository source alone; confirm the policy of
+any endpoint before enabling delivery.
 
 | Data | Recorded target |
 |---|---|

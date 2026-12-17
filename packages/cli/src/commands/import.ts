@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { resolve } from "node:path";
 import {
   addSecret,
   assertPhantomInstalled,
   assertProjectInitialized,
+  describeFsFailure,
   emptyConfig,
   groupByProvider,
   hasConfig,
@@ -15,6 +16,7 @@ import {
   toServiceEntry,
   writeConfig,
 } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors, intro, outro, outroError, prompts } from "../ui.ts";
@@ -39,10 +41,31 @@ function parseImportEnv(raw: string): ReturnType<typeof parseEnv> {
     } else if (seen.has(key)) {
       reason = `duplicate key ${key}`;
     }
-    if (reason) throw new Error(`Invalid .env input on line ${index + 1}: ${reason}.`);
+    if (reason)
+      throw new Error(
+        `Invalid .env input on line ${index + 1}: ${reason}. Nothing was imported; fix that line and run the import again.`,
+      );
     seen.add(key);
   }
   return parseEnv(raw);
+}
+
+/**
+ * The `--from` file exists but cannot be read (a directory, permissions).
+ * Node's bare `EISDIR`/`EACCES` does not say what the user should pass instead.
+ */
+async function readImportFile(envPath: string): Promise<string> {
+  try {
+    return await readFile(envPath, "utf-8");
+  } catch (err) {
+    const reason = describeFsFailure(err);
+    if (reason !== undefined) {
+      throw new Error(
+        `Cannot read ${envPath}: ${reason}. Point --from at your env file, for example \`stack import --from .env.local\`.`,
+      );
+    }
+    throw err;
+  }
 }
 
 /**
@@ -79,7 +102,8 @@ export const importCommand = defineCommand({
     }
     intro("stack import");
 
-    const envPath = join(process.cwd(), String(args.from));
+    // `resolve`, not `join`: an absolute `--from /abs/.env` must stay absolute.
+    const envPath = resolve(String(args.from));
     if (!existsSync(envPath)) {
       outroError(
         `${envPath} not found. Point --from at your env file, for example \`stack import --from .env.local\`.`,
@@ -99,7 +123,7 @@ export const importCommand = defineCommand({
 
     let entries: ReturnType<typeof parseEnv>;
     try {
-      entries = parseImportEnv(await readFile(envPath, "utf-8"));
+      entries = parseImportEnv(await readImportFile(envPath));
     } catch (err) {
       outroError((err as Error).message);
       return;
@@ -112,7 +136,6 @@ export const importCommand = defineCommand({
     const grouped = groupByProvider(entries.map((e) => e.key));
     const registered = new Set(listProviderNames());
     const detectedProviders = Object.keys(grouped).filter((p) => registered.has(p));
-    const detectedSecretCount = detectedProviders.reduce((acc, p) => acc + grouped[p].length, 0);
     const orphanSecrets = entries
       .map((e) => e.key)
       .filter((name) => !detectedProviders.some((p) => grouped[p].includes(name)));
@@ -192,9 +215,11 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
     process.exitCode = EXIT_CODES.ERROR;
   };
   try {
-    const envPath = join(process.cwd(), from);
+    const envPath = resolve(from);
     if (!existsSync(envPath)) {
-      fail(`${envPath} not found.`);
+      fail(
+        `${envPath} not found. Point --from at your env file, for example \`stack import --from .env.local --json\`.`,
+      );
       return;
     }
     let phantomInstalled = true;
@@ -208,7 +233,7 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
       phantomInstalled = false;
     }
 
-    const entries = parseImportEnv(await readFile(envPath, "utf-8"));
+    const entries = parseImportEnv(await readImportFile(envPath));
     const grouped = groupByProvider(entries.map((e) => e.key));
     const registered = new Set(listProviderNames());
     const detected = Object.keys(grouped).filter((p) => registered.has(p));
@@ -259,7 +284,7 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
       services_added: servicesAdded,
       services_kept: servicesKept,
     };
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    process.stdout.write(formatJson(report));
   } catch (err) {
     fail((err as Error).message);
   }

@@ -14,7 +14,7 @@ import { ECOSYSTEM_TOOLS, type EcosystemEntry, checkEcosystem } from "./ecosyste
  * phantom, locus, lexicon, then the manual ashlr-md step, and `phm doctor`
  * last, where exit 1 for an optional companion is expected.
  */
-export interface InstallTool {
+interface InstallTool {
   /** Name as in ECOSYSTEM_TOOLS and in `--install` / `--apply`. */
   tool: string;
   /** Fixed argv; never built from user input. Absent means manual only. */
@@ -34,8 +34,8 @@ export interface InstallTool {
  * (tracked in ashlrai/locus, first-run fix after 0.5.1), set
  * LOCUS_NPM_FIXED to that version and npm becomes the recommendation again.
  */
-export const LOCUS_NPM_BROKEN = ["0.5.0"];
-export const LOCUS_NPM_FIXED: string | null = null;
+const LOCUS_NPM_BROKEN = ["0.5.0"];
+const LOCUS_NPM_FIXED: string | null = null;
 
 /**
  * The locus commit the source install builds: `--locked` pins only the
@@ -84,7 +84,7 @@ export function installTable(): InstallTool[] {
 
 /** `phm doctor` is the last, read-only step; exit 1 for optional companions is expected. */
 const PHM_DOCTOR_ARGV = ["phm", "doctor"];
-export const PHM_DOCTOR_NOTE =
+const PHM_DOCTOR_NOTE =
   "exit 1 is expected while optional companions (locus, a local model) are missing";
 
 /**
@@ -96,10 +96,10 @@ const WIN_SHIMS = new Set(["npm", "phm"]);
 const winManual = (command: string) =>
   `run \`${command}\` in a terminal (on Windows npm and phm are .cmd shims, which Stack does not start without a shell)`;
 
-export const INSTALL_TIMEOUT_MS = 900_000;
-export const NODE_PROBE_TIMEOUT_MS = 5_000;
+const INSTALL_TIMEOUT_MS = 900_000;
+const NODE_PROBE_TIMEOUT_MS = 5_000;
 
-export type StepOutcome =
+type StepOutcome =
   | "planned"
   | "manual"
   | "blocked"
@@ -108,7 +108,7 @@ export type StepOutcome =
   | "not_run"
   | "checked";
 
-export interface InstallStep {
+interface InstallStep {
   tool: string;
   /** Why it is in the plan. */
   reason: "missing" | "outdated" | "verify";
@@ -118,7 +118,7 @@ export interface InstallStep {
   note?: string;
 }
 
-export interface InstallReport {
+interface InstallReport {
   mode: "preview" | "apply";
   plan: { node: string | null; steps: InstallStep[] };
   outcome: { stopped_at: string | null } | null;
@@ -143,7 +143,7 @@ function whyPending(e: EcosystemEntry | undefined): "missing" | "outdated" | nul
   return null;
 }
 
-export interface InstallDeps {
+interface InstallDeps {
   table?: InstallTool[];
   entries?: EcosystemEntry[];
   runner?: FixRunner;

@@ -1,18 +1,8 @@
-import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
-import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { walkFiles } from "../../../core/src/__tests__/_harness.ts";
+import { runCli as spawnCli, tmpDirs } from "./_cli.ts";
 import { writePhantomShim } from "./_phantom-shim.ts";
 
 /**
@@ -27,48 +17,15 @@ import { writePhantomShim } from "./_phantom-shim.ts";
  * install hint and exit 1 from `requirePhantom`.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 const MARKER = "TODO_STACK_APPLY";
 const INSTALL_HINT = "Phantom Secrets isn't installed";
 
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
+const newTmp = tmpDirs();
 
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-apply-nophantom-"));
-  createdDirs.push(dir);
-  return dir;
-}
+const mkTmp = () => newTmp("stack-apply-nophantom-");
 
-function walk(root: string): string[] {
-  return readdirSync(root).flatMap((name) => {
-    const path = join(root, name);
-    return statSync(path).isDirectory() ? walk(path) : [path];
-  });
-}
-
-function runCli(
-  args: string[],
-  cwd: string,
-  env: Record<string, string> = {},
-): { stdout: string; stderr: string; code: number } {
-  const result = spawnSync(process.execPath, [CLI_ENTRY, ...args], {
-    encoding: "utf8",
-    cwd,
-    env: { ...process.env, NO_COLOR: "1", CI: "1", ...env },
-    timeout: 20_000,
-  });
-  return {
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-    code: result.status ?? -1,
-  };
-}
+const runCli = (args: string[], cwd: string, env?: Record<string, string>) =>
+  spawnCli(args, cwd, env, { timeout: 20_000, fallbackCode: -1 });
 
 /**
  * A child env whose PATH can never resolve `phantom`: `bin` is under our
@@ -94,7 +51,7 @@ function seedRecipe(dir: string, id: string, providers: string[]): void {
 
 function expectNoMarkerInFiles(...roots: string[]): void {
   for (const root of roots) {
-    for (const file of walk(root)) {
+    for (const file of walkFiles(root)) {
       expect(readFileSync(file, "utf8")).not.toContain(MARKER);
     }
   }

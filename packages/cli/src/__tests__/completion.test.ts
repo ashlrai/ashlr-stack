@@ -1,9 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+import { CLI_ENTRY } from "./_cli.ts";
 
 function runCompletion(shell: string): { stdout: string; stderr: string; code: number } {
   const result = spawnSync("bun", [CLI_ENTRY, "completion", shell], {

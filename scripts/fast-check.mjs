@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Typecheck and test workspaces changed since origin/main, including uncommitted work.
-// scripts/fast-check.sh and scripts/fast-check.ps1 call this.
+// Typecheck and test (with isolated HOME) workspaces changed since [base-ref] (default: origin/main),
+// including uncommitted work. scripts/fast-check.sh and scripts/fast-check.ps1 call this.
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -13,14 +14,41 @@ function git(args) {
   return spawnSync("git", args, { cwd: root });
 }
 
+export function resolveBaseRef(argv = process.argv.slice(2)) {
+  if (argv.length === 0) return "origin/main";
+  if (argv.length > 1 || !argv[0] || argv[0].startsWith("-")) {
+    return null;
+  }
+  return argv[0];
+}
+
 function main() {
   const start = Date.now();
   const seconds = () => Math.round((Date.now() - start) / 1000);
-  const diff = git(["diff", "--name-only", "--no-renames", "-z", "origin/main", "--", "packages/"]);
+  const baseRef = resolveBaseRef();
+  if (!baseRef) {
+    process.stderr.write("Usage: node scripts/fast-check.mjs [base-ref]\n");
+    process.exit(1);
+  }
+  const mergeBase = git(["merge-base", "--end-of-options", baseRef, "HEAD"]);
+  const diffBase =
+    mergeBase.status === 0 && mergeBase.stdout.toString("utf8").trim()
+      ? mergeBase.stdout.toString("utf8").trim()
+      : baseRef;
+  const diff = git([
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "-z",
+    "--end-of-options",
+    diffBase,
+    "--",
+    "packages/",
+  ]);
   const untracked = git(["ls-files", "--others", "--exclude-standard", "-z", "--", "packages/"]);
   if (diff.status !== 0 || untracked.status !== 0) {
     process.stdout.write(
-      `FAIL changed packages (cannot compare with origin/main)\nTotal: ${seconds()}s\n`,
+      `FAIL changed packages (cannot compare with ${baseRef})\nTotal: ${seconds()}s\n`,
     );
     process.exit(1);
   }
@@ -38,8 +66,8 @@ function main() {
   }
 
   let failed = 0;
-  const runStep = (label, command, args, cwd) => {
-    const result = spawnSync(command, args, { cwd, encoding: "utf8", shell: false });
+  const runStep = (label, command, args, cwd, env = process.env) => {
+    const result = spawnSync(command, args, { cwd, env, encoding: "utf8", shell: false });
     if (result.status === 0) {
       process.stdout.write(`PASS ${label}\n`);
       return;
@@ -57,7 +85,18 @@ function main() {
       ["tsc", "--noEmit", "-p", "tsconfig.json"],
       join(root, "packages", name),
     );
-    runStep(`${name} test`, "bun", ["test", "--pass-with-no-tests", `packages/${name}`], root);
+    const testHome = mkdtempSync(join(tmpdir(), "stack-fast-check-home-"));
+    try {
+      runStep(
+        `${name} test`,
+        "bun",
+        ["test", "--pass-with-no-tests", `packages/${name}`],
+        root,
+        { ...process.env, HOME: testHome, USERPROFILE: testHome },
+      );
+    } finally {
+      rmSync(testHome, { recursive: true, force: true });
+    }
   }
   if (packages.length === 0) process.stdout.write("PASS no changed packages\n");
   process.stdout.write(`Total: ${seconds()}s\n`);

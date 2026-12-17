@@ -5,8 +5,11 @@ import {
   registerProject,
   unregisterProject,
 } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
+import { buildProjectsReport } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
+import { noConfigMessage } from "../lib/not-in-stack.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
 
 /**
@@ -17,34 +20,6 @@ import { colors, intro, outro, outroError } from "../ui.ts";
  *   stack projects remove <name|path>
  *   stack projects where <name>
  */
-/**
- * Stable machine shape for `stack projects list --json`. Fields may be added
- * but existing ones must not change meaning.
- */
-interface ProjectsReport {
-  schema: "ashlr.stack.projects/v1";
-  total: number;
-  projects: Array<{
-    name: string;
-    path: string;
-    project_id: string;
-    template: string | null;
-    services: string[];
-    last_seen: string;
-  }>;
-}
-
-async function buildProjectsReport(): Promise<ProjectsReport> {
-  const projects = (await listProjects()).map((p) => ({
-    name: p.name,
-    path: p.path,
-    project_id: p.project_id,
-    template: p.template ?? null,
-    services: [...p.services],
-    last_seen: p.last_seen,
-  }));
-  return { schema: "ashlr.stack.projects/v1", total: projects.length, projects };
-}
 
 const projectsListCommand = defineCommand({
   meta: { name: "list", description: "List every Stack-enabled project on this machine." },
@@ -57,7 +32,7 @@ const projectsListCommand = defineCommand({
   },
   async run({ args }) {
     if (args.json) {
-      process.stdout.write(`${JSON.stringify(await buildProjectsReport(), null, 2)}\n`);
+      process.stdout.write(formatJson(await buildProjectsReport()));
       return;
     }
     intro("stack projects");
@@ -96,7 +71,7 @@ export const projectsCommand = defineCommand({
         intro("stack projects register");
         const entry = await registerProject(process.cwd());
         if (!entry) {
-          outroError("No .stack.toml in the current directory — run `stack init` first.");
+          outroError(noConfigMessage());
           return;
         }
         outro(colors.green(`Registered ${entry.name} (${entry.project_id}).`));
@@ -139,7 +114,9 @@ export const projectsCommand = defineCommand({
         const project = await findProjectByName(String(args.name));
         if (!project) {
           process.exitCode = EXIT_CODES.ERROR;
-          console.error(`No registered project named "${args.name}".`);
+          console.error(
+            `No registered project named "${args.name}". Run \`stack projects list\` for names and paths.`,
+          );
           return;
         }
         console.log(project.path);

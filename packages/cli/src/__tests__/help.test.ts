@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { mapPool } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY } from "./_cli.ts";
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CLI_ENTRY = join(SRC_DIR, "index.ts");
 
 // Help output must not read or write the real user profile.
 const HOME = mkdtempSync(join(tmpdir(), "stack-help-"));
@@ -95,7 +96,7 @@ const unquote = (literal: string) =>
 
 // The `meta { name, description }` literal of a command file, mirroring
 // scripts/freshness/lib.mjs so the check tracks the same convention. citty
-// renders backticks as inline-code markup, so they never reach the output.
+// prints descriptions verbatim, including any backticks they carry.
 function metaDescription(command: RegisteredCommand): string {
   const src = readFileSync(join(SRC_DIR, "commands", command.file), "utf8");
   const meta = src.match(
@@ -105,25 +106,11 @@ function metaDescription(command: RegisteredCommand): string {
   );
   if (!meta)
     throw new Error(`commands/${command.file}: no meta { name: "${command.name}", description }`);
-  return unquote(meta[1]).replace(/`/g, "");
+  return unquote(meta[1]);
 }
 
 // Fully parallel spawns thrash (38 cold bun processes each want ~2s of CPU),
 // so help pages are collected through a small worker pool.
-async function mapPool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(size, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        results[i] = await fn(items[i]);
-      }
-    }),
-  );
-  return results;
-}
-
 function commandsSection(help: string): string[] {
   const start = help.indexOf("COMMANDS");
   const end = help.indexOf("Use stack <command> --help");

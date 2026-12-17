@@ -9,14 +9,14 @@ import { useState } from "react";
  * All variants animate to "Copied" for 1.4s then reset.
  */
 
-export interface CopyBtnProps {
+interface CopyBtnProps {
   text: string;
   label?: string;
   compact?: boolean;
   className?: string;
 }
 
-export async function copyToClipboard(text: string): Promise<void> {
+async function copyToClipboard(text: string): Promise<void> {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);

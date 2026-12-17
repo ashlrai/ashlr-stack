@@ -3,7 +3,9 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -77,7 +79,7 @@ export interface Harness {
   cleanup(): void;
 }
 
-export interface HarnessOptions {
+interface HarnessOptions {
   /** Synthetic config observation; never claims vault readiness or authority. */
   initialized?: boolean;
   /**
@@ -273,4 +275,31 @@ function readCalls(logPath: string): Array<{ cmd: string; args: string[] }> {
   } catch {
     return [];
   }
+}
+
+/** Every regular file under `root`, depth-first. */
+export function walkFiles(root: string): string[] {
+  return readdirSync(root).flatMap((name) => {
+    const path = join(root, name);
+    return statSync(path).isDirectory() ? walkFiles(path) : [path];
+  });
+}
+
+/** `Promise.all` over `items` with at most `size` calls of `fn` in flight; keeps input order. */
+export async function mapPool<T, R>(
+  items: T[],
+  size: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(size, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        results[i] = await fn(items[i]);
+      }
+    }),
+  );
+  return results;
 }

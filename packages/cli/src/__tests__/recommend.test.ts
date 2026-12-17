@@ -1,43 +1,16 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "bun:test";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { runCli, tmpDirs } from "./_cli.ts";
 
 /**
  * Smoke tests for `stack recommend`. Spawns the CLI the same way the MCP
  * server will (bun subprocess) to cover the full JSON contract end-to-end.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const newTmp = tmpDirs();
 
-function runCli(args: string[], cwd?: string): { stdout: string; stderr: string; code: number } {
-  const result = spawnSync("bun", [CLI_ENTRY, ...args], {
-    encoding: "utf8",
-    cwd,
-    env: { ...process.env, NO_COLOR: "1", CI: "1" },
-  });
-  return {
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-    code: result.status ?? 0,
-  };
-}
-
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-recommend-"));
-  createdDirs.push(dir);
-  return dir;
-}
+const mkTmp = () => newTmp("stack-recommend-");
 
 describe("stack recommend --json", () => {
   it("returns structured JSON with hits for a SaaS query", () => {

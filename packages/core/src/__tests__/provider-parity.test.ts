@@ -21,9 +21,14 @@ function matrixRows(): Array<{ name: string; category: string; authKind: string 
 }
 
 describe("provider registration parity", () => {
-  test("the loader registry and the catalog name the same providers", () => {
+  test("the loader registry and the catalog agree on providers, categories, and authKind", async () => {
     const catalog = PROVIDERS_REF.map((p) => p.name).sort();
     expect(listProviderNames()).toEqual(catalog);
+    for (const ref of PROVIDERS_REF) {
+      const provider = await getProvider(ref.name);
+      expect(ref.category.toLowerCase(), `${ref.name} category`).toBe(provider.category);
+      expect(provider.authKind, `${ref.name} authKind`).toBe(ref.authKind);
+    }
   });
 
   test("docs/provider-auth-matrix.md has one row per provider, matching its module", async () => {

@@ -126,7 +126,7 @@ async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>
 // Pure parsers (exported for tests)
 // ---------------------------------------------------------------------------
 
-export type WorktreeSummary = { total: number; detached: number; prunable: number };
+type WorktreeSummary = { total: number; detached: number; prunable: number };
 
 /** Parse `git worktree list --porcelain` output. */
 export function parseWorktreesPorcelain(porcelain: string): WorktreeSummary {
@@ -145,7 +145,7 @@ export function parseWorktreesPorcelain(porcelain: string): WorktreeSummary {
   return sawWorktree ? summary : { total: 0, detached: 0, prunable: 0 };
 }
 
-export type OutdatedDep = {
+type OutdatedDep = {
   name: string;
   current: string;
   wanted: string | null;
@@ -221,7 +221,7 @@ export function parseCargoDryRun(text: string): { updating: number; adding: numb
   return { updating, adding, removing };
 }
 
-export type ExportedSymbol = { name: string; kind: string };
+type ExportedSymbol = { name: string; kind: string };
 
 const EXPORT_DECL_RE =
   /\bexport\s+(?:declare\s+)?(?:async\s+)?(function\*?|class|interface|type|enum|const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g;
@@ -263,7 +263,7 @@ export function extractExports(source: string): ExportedSymbol[] {
   return out;
 }
 
-export type UnusedImport = { line: number; clause: string };
+type UnusedImport = { line: number; clause: string };
 
 const IMPORT_RE =
   /import\s+(type\s+)?([\s\S]*?)\s+from\s*["']([^"']+)["']|import\s*["']([^"']+)["']/g;
@@ -351,7 +351,7 @@ export function findUnusedImports(source: string): UnusedImport[] {
   return hits;
 }
 
-export type BrokenLink = { doc: string; target: string };
+type BrokenLink = { doc: string; target: string };
 
 /** Remove fenced code blocks and inline code spans so examples aren't link-checked. */
 export function stripMarkdownCode(markdown: string): string {
@@ -1091,7 +1091,7 @@ function fmt(n: unknown): string {
   return typeof n === "number" ? n.toLocaleString("en-US") : "—";
 }
 
-export function renderMarkdown(data: {
+function renderMarkdown(data: {
   generatedAt: string;
   root: string;
   repos: Record<string, unknown>[];

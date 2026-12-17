@@ -58,7 +58,7 @@
   "dependencies": {
     "@ashlr/stack-core": "workspace:*",
     "@clack/prompts": "^0.8.2",
-    "citty": "^0.1.6",
+    "citty": "^0.2.2",
     "picocolors": "^1.1.1"
   },
   "devDependencies": {

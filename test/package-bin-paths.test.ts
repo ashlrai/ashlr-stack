@@ -74,11 +74,24 @@ test("package bin paths are relative and resolve inside their package", () => {
 function producedByBuild(packageDir: string, manifest: Manifest, binPath: string): boolean {
   const build = manifest.scripts?.build ?? "";
   const match = build.match(/bun build (\S+) --outdir (\S+)/);
-  if (!match) return false;
+  if (!match) return producedByBuildScript(packageDir, build, binPath);
   const [, entry, outdir] = match as unknown as [string, string, string];
   if (!statSync(join(packageDir, entry), { throwIfNoEntry: false })?.isFile()) return false;
   const output = posix.join(outdir, `${basename(entry, extname(entry))}.js`);
   return posix.normalize(binPath) === output;
+}
+
+// `bun src/build.ts` wraps Bun.build (plugins need the JS API). The bin is
+// produced when that script exists, writes to `dist`, and bundles the source
+// entry `src/<bin name>.ts`, which must exist.
+function producedByBuildScript(packageDir: string, build: string, binPath: string): boolean {
+  const script = build.match(/\bbun (\S+\.ts)\b/)?.[1];
+  if (!script) return false;
+  const text = readFileSync(join(packageDir, script), { encoding: "utf8", flag: "r" });
+  const output = posix.normalize(binPath);
+  if (posix.dirname(output) !== "dist" || !/outdir:.*"dist"/.test(text)) return false;
+  const entry = `src/${basename(output, extname(output))}.ts`;
+  return statSync(join(packageDir, entry), { throwIfNoEntry: false })?.isFile() === true && text.includes(basename(entry));
 }
 
 // A bin target must be a regular file. An existing directory, FIFO or other
@@ -108,6 +121,13 @@ test("bin target check accepts files and rejects directories and missing paths",
     // Directory is rejected even when the build would produce that name.
     expect(binTargetIsFile(dir, { scripts: { build: "bun build src/isdir.ts --outdir dist" } }, "dist/isdir.js")).toBe(false);
     expect(binTargetIsFile(dir, built, "dist")).toBe(false);
+    // `bun src/build.ts` wrapper: accepted only when it bundles src/<name>.ts into dist.
+    writeFileSync(join(dir, "src", "build.ts"), 'await Bun.build({ entrypoints: ["src/server.ts"], outdir: "dist" });');
+    writeFileSync(join(dir, "src", "server.ts"), "");
+    const wrapped: Manifest = { scripts: { build: "NODE_ENV=production bun src/build.ts && node -e x" } };
+    expect(binTargetIsFile(dir, wrapped, "dist/server.js")).toBe(true);
+    expect(binTargetIsFile(dir, wrapped, "dist/other.js")).toBe(false);
+    expect(binTargetIsFile(dir, wrapped, "out/server.js")).toBe(false);
     expect(binTargetIsFile(dir, built, "src")).toBe(false);
   } finally {
     rmSync(dir, { recursive: true, force: true });

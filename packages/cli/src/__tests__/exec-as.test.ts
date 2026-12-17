@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 
 import {
@@ -13,20 +11,11 @@ import {
   probeEnv,
   readPinnedAlias,
 } from "../lib/locus-identity.ts";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 const REFS = ["env:", "phm:", "phm_", "keychain:", "credential_ref", "SECRET_VALUE"];
 
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
-function tmp(prefix: string): string {
-  const d = mkdtempSync(join(tmpdir(), prefix));
-  created.push(d);
-  return d;
-}
-
+const tmp = tmpDirs();
 /** Shape emitted by locus-core `Whoami` (crates/locus-core/src/store.rs). */
 function whoami(over: Record<string, unknown> = {}): string {
   return JSON.stringify(

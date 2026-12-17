@@ -1,9 +1,17 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { findProviderRef, isPhantomInstalled, listSecrets, readConfig } from "@ashlr/stack-core";
+import {
+  describeFsFailure,
+  findProviderRef,
+  isPhantomInstalled,
+  listSecrets,
+  readConfig,
+} from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
+import { INSTALL_STEP } from "../lib/next-step.ts";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
 
@@ -58,6 +66,8 @@ const envShowCommand = defineCommand({
   },
 });
 
+const PHANTOM_MISSING = `Phantom is not installed, so Stack cannot read the vault. Install it with \`${INSTALL_STEP.command}\`, then retry.`;
+
 /**
  * `stack env show --json`: which declared secret names are in the vault, as
  * one JSON object (names only, never values). A missing project, missing
@@ -70,7 +80,7 @@ async function runEnvShowJson(env: string): Promise<void> {
   };
   try {
     if (!(await isPhantomInstalled())) {
-      fail("Phantom is not installed. Stack cannot read the vault without it.");
+      fail(PHANTOM_MISSING);
       return;
     }
     const config = await readConfig();
@@ -88,7 +98,7 @@ async function runEnvShowJson(env: string): Promise<void> {
       orphans: [...vaultKeys].filter((k) => !declared.includes(k)).sort(),
       totals: { declared: declared.length, in_vault: vaultKeys.size },
     };
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    process.stdout.write(formatJson(report));
   } catch (err) {
     fail((err as Error).message);
   }
@@ -107,7 +117,7 @@ async function runEnvDiffJson(): Promise<void> {
   };
   try {
     if (!(await isPhantomInstalled())) {
-      fail("Phantom is not installed. Stack cannot read the vault without it.");
+      fail(PHANTOM_MISSING);
       return;
     }
     const config = await readConfig();
@@ -122,7 +132,7 @@ async function runEnvDiffJson(): Promise<void> {
       missing,
       totals: { declared: declared.size, missing: missing.length },
     };
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    process.stdout.write(formatJson(report));
     if (missing.length > 0) process.exitCode = EXIT_CODES.ERROR;
   } catch (err) {
     fail((err as Error).message);
@@ -198,7 +208,17 @@ export const envCommand = defineCommand({
           return;
         }
 
-        await writeFile(outPath, content, "utf-8");
+        try {
+          await writeFile(outPath, content, "utf-8");
+        } catch (err) {
+          const reason = describeFsFailure(err);
+          outroError(
+            reason !== undefined
+              ? `Cannot write ${outPath}: ${reason}. Check the directory is writable, or print the file instead with \`stack env export --example --stdout\`.`
+              : `Cannot write ${outPath}: ${(err as Error).message}. Print it instead with \`stack env export --example --stdout\`.`,
+          );
+          return;
+        }
         outro(`${colors.green("✓")} wrote ${outPath}`);
       },
     }),
@@ -238,7 +258,7 @@ export const envCommand = defineCommand({
       },
     }),
   },
-  // Bare `stack env` means `stack env show`. citty 0.1.6 also calls this
+  // Bare `stack env` means `stack env show`. citty also calls this
   // parent `run` after a matched subcommand, so only act when none was given.
   async run({ rawArgs }) {
     if (rawArgs.some((a) => !a.startsWith("-"))) return;

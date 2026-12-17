@@ -107,8 +107,7 @@ export const onboardCommand = defineCommand({
             : "\n  Nothing to change.\n",
         );
       }
-      if (planOnboarding(opts).some((p) => p.state === "error"))
-        process.exitCode = EXIT_CODES.ERROR;
+      if (plan.some((p) => p.state === "error")) process.exitCode = EXIT_CODES.ERROR;
       return;
     }
 

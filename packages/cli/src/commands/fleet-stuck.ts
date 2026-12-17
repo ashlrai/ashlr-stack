@@ -1,6 +1,5 @@
 import { defineCommand } from "citty";
-import { DOCTOR_REPOS, type GhRunner } from "../lib/doctor-repos.ts";
-import { locusGh } from "./fleet-latency.ts";
+import { DOCTOR_REPOS, type GhRunner, locusGh } from "../lib/doctor-repos.ts";
 
 interface StuckPr {
   number: number;
@@ -12,7 +11,7 @@ interface StuckPr {
 }
 
 /** Read-only snapshot. Path reasons are hints, not GitHub's explanation for disabling auto-merge. */
-export async function collectFleetStuck(runner: GhRunner = locusGh, now = Date.now()) {
+export async function collectFleetStuck(runner: GhRunner = locusGh(), now = Date.now()) {
   const repos = await Promise.all(
     DOCTOR_REPOS.map(async (repo) => {
       const signal = AbortSignal.timeout(10000);

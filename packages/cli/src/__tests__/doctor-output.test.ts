@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from "
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY } from "./_cli.ts";
 
 /**
  * What `stack doctor` prints to a pipe (an agent shell, CI, MCP).
@@ -15,7 +15,6 @@ import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_har
  * error; every line must reach the reader on every Bun version.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 // Subprocess CLI tests can exceed Bun's 5s default under CI or host contention.
 setDefaultTimeout(30_000);
 
@@ -59,7 +58,7 @@ describe("stack doctor output on a pipe", () => {
     const { code, stdout } = doctor();
     expect(code).toBe(1);
     for (const name of names) expect(stdout).toContain(`${name}: No provider registered`);
-    expect(stdout).toContain("One or more services failed.");
+    expect(stdout).toContain("40 of 40 services failed; see the red lines above.");
     expect(stdout).toContain(
       "Next step: Try repairing the failed services. Run `stack doctor --fix`.",
     );

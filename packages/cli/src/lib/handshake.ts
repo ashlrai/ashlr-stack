@@ -10,14 +10,14 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-export type HealthStatus = "ok" | "degraded" | "unknown";
+type HealthStatus = "ok" | "degraded" | "unknown";
 
-export interface HandshakeCheck {
+interface HandshakeCheck {
   id: string;
   status: "ok" | "missing" | "absent";
 }
 
-export interface Handshake {
+interface Handshake {
   kind: "ashlr.handshake";
   schema_version: 1;
   name: string;
@@ -30,7 +30,7 @@ export interface Handshake {
   receipts: string[];
 }
 
-export interface HandshakeDeps {
+interface HandshakeDeps {
   /** Path of `name` on PATH, or null. */
   which: (name: string) => string | null;
   cwd: string;

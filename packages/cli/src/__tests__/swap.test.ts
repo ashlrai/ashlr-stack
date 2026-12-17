@@ -1,39 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY, runCli, tmpDirs } from "./_cli.ts";
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const newTmp = tmpDirs();
 
-function runCli(args: string[], cwd?: string): { stdout: string; stderr: string; code: number } {
-  const result = spawnSync("bun", [CLI_ENTRY, ...args], {
-    encoding: "utf8",
-    cwd,
-    env: { ...process.env, NO_COLOR: "1", CI: "1" },
-  });
-  return {
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-    code: result.status ?? 0,
-  };
-}
-
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-swap-"));
-  createdDirs.push(dir);
-  return dir;
-}
+const mkTmp = () => newTmp("stack-swap-");
 
 /** Write a minimal .stack.toml with `from` configured so swap validation passes. */
 function seedConfig(dir: string, serviceName: string): void {
@@ -161,8 +135,7 @@ describe("stack swap — integration (mocked)", () => {
     originalCwd = process.cwd();
 
     // Set up fake phantom binary
-    phantomDir = mkdtempSync(join(tmpdir(), "swap-phantom-"));
-    createdDirs.push(phantomDir);
+    phantomDir = newTmp("swap-phantom-");
 
     const vaultPath = join(phantomDir, "vault.json");
     writeFileSync(vaultPath, JSON.stringify({}));
@@ -212,8 +185,7 @@ esac
 
     process.env.PATH = `${phantomDir}:${originalPath}`;
 
-    tmpDir = mkdtempSync(join(tmpdir(), "swap-int-"));
-    createdDirs.push(tmpDir);
+    tmpDir = newTmp("swap-int-");
   });
 
   afterEach(() => {
@@ -223,12 +195,6 @@ esac
 
   it("dry-run: does not provision or remove in real mode", () => {
     seedConfig(tmpDir, "clerk");
-    const before = spawnSync("bun", [CLI_ENTRY, "list"], {
-      encoding: "utf8",
-      cwd: tmpDir,
-      env: { ...process.env, NO_COLOR: "1", CI: "1" },
-    });
-
     const { stdout, stderr, code } = runCli(["swap", "clerk", "auth0", "--dryRun"], tmpDir);
     const out = stdout + stderr;
     expect(code).toBe(0);
@@ -270,7 +236,7 @@ describe("stack swap validates provider names before the Phantom preflight", () 
     seedConfig(dir, "clerk");
     const { out, code } = runWithoutPhantom(["swap", "clerkk", "auth0"], dir);
     expect(code).toBe(1);
-    expect(out).toContain('Unknown provider "clerkk"');
+    expect(out).toContain('Unknown provider "clerkk". Did you mean clerk?');
     expect(out).not.toContain("Phantom Secrets isn't installed");
   });
 
@@ -279,7 +245,7 @@ describe("stack swap validates provider names before the Phantom preflight", () 
     seedConfig(dir, "clerk");
     const { out, code } = runWithoutPhantom(["swap", "clerk", "auth00"], dir);
     expect(code).toBe(1);
-    expect(out).toContain('Unknown provider "auth00"');
+    expect(out).toContain('Unknown provider "auth00". Did you mean auth0?');
     expect(out).not.toContain("Phantom Secrets isn't installed");
   });
 

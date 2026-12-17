@@ -439,6 +439,8 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
 </style>
 
 <script>
+  import { ensureHeadingId } from "~/lib/heading-ids";
+
   /**
    * Attach a hover-revealed "#" anchor link to every H2 and H3 inside the
    * docs prose container so that deep links like /docs/cli#init work for
@@ -448,14 +450,6 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
    * the IntersectionObserver-backed TOC script is separate. Both idempotent
    * via the `data-has-anchor` marker.
    */
-  function slugifyHeading(input: string): string {
-    return input
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 80);
-  }
-
   function ensureHeadingIds() {
     const article = document.querySelector<HTMLElement>(".docs-prose");
     if (!article) return;
@@ -466,18 +460,7 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
     const seen = new Set<string>();
 
     for (const h of headings) {
-      if (!h.id) {
-        const base = slugifyHeading(h.textContent ?? "");
-        if (!base) continue;
-        let id = base;
-        let i = 2;
-        while (seen.has(id) || document.getElementById(id)) {
-          id = `${base}-${i}`;
-          i += 1;
-        }
-        h.id = id;
-      }
-      seen.add(h.id);
+      if (!ensureHeadingId(h, seen)) continue;
 
       if (h.dataset.hasAnchor === "1") continue;
       const anchor = document.createElement("a");

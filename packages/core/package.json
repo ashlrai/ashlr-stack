@@ -32,9 +32,13 @@
     "./providers": "./src/providers/index.ts",
     "./phantom": "./src/phantom.ts",
     "./config": "./src/config.ts",
+    "./detect-source": "./src/detect-source.ts",
     "./catalog": "./src/catalog.ts",
+    "./errors": "./src/errors.ts",
+    "./json-file": "./src/json-file.ts",
     "./telemetry": "./src/telemetry.ts",
-    "./mcp-writer": "./src/mcp-writer.ts"
+    "./mcp-writer": "./src/mcp-writer.ts",
+    "./reports": "./src/reports.ts"
   },
   "files": [
     "src/**/*",

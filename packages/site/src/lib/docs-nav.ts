@@ -10,14 +10,14 @@ import { PROVIDERS_REF } from "./providers-ref";
 import { TEMPLATES_REF } from "./templates-ref";
 import { USE_CASES } from "./use-cases";
 
-export interface DocsNavItem {
+interface DocsNavItem {
   label: string;
   href: string;
   /** Short one-liner shown on the docs home cards — NOT in the sidebar. */
   blurb?: string;
 }
 
-export interface DocsNavGroup {
+interface DocsNavGroup {
   title: string;
   items: DocsNavItem[];
 }
@@ -126,7 +126,7 @@ export const DOCS_NAV: DocsNavGroup[] = [
       {
         label: "CI",
         href: "/docs/ci/",
-        blurb: "Understand why CI health workflow generation is unavailable.",
+        blurb: "Run drift and scan reports in CI without credentials.",
       },
     ],
   },
@@ -194,7 +194,7 @@ export const DOCS_NAV: DocsNavGroup[] = [
 ];
 
 /** Flat list of all pages, in sidebar order — used for prev/next navigation. */
-export const DOCS_PAGES: DocsNavItem[] = DOCS_NAV.flatMap((g) => g.items);
+const DOCS_PAGES: DocsNavItem[] = DOCS_NAV.flatMap((g) => g.items);
 
 export function neighboursOf(href: string): { prev?: DocsNavItem; next?: DocsNavItem } {
   const normalized = href.endsWith("/") ? href : `${href}/`;

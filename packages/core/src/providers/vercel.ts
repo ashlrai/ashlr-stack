@@ -1,5 +1,5 @@
 import type { ServiceEntry } from "../config.ts";
-import { StackError } from "../errors.ts";
+import { StackError, apiError } from "../errors.ts";
 import { fetchWithRetry } from "../http.ts";
 import type {
   AuthHandle,
@@ -10,8 +10,14 @@ import type {
   ProvisionOpts,
   Resource,
 } from "./_base.ts";
-import { acceptVerifiedExisting, storeProviderSecret } from "./_credential-stage.ts";
-import { promptSecret, tryRevealSecret } from "./_helpers.ts";
+import {
+  bearerHeaders,
+  deleteUpstreamResource,
+  generatedResourceName,
+  patLogin,
+  stringFields,
+  tryRevealSecret,
+} from "./_helpers.ts";
 
 /**
  * Vercel provider.
@@ -33,25 +39,19 @@ const vercel: Provider = {
   docs: "https://vercel.com/docs/rest-api",
 
   async login(ctx: ProviderContext): Promise<AuthHandle> {
-    const cached = await tryRevealSecret(TOKEN_SECRET, ctx);
-    if (cached) {
-      const identity = await fetchUser(cached);
-      if (identity) {
-        acceptVerifiedExisting(ctx, TOKEN_SECRET, cached);
-        return { token: cached, identity };
-      }
-      ctx.log({ level: "warn", msg: "Cached Vercel token invalid; re-entering." });
-    }
-    if (!ctx.interactive)
-      throw new StackError("VERCEL_AUTH_REQUIRED", "No valid Vercel token in vault.");
-    const token = await promptSecret(ctx, {
-      message: "Paste your Vercel token",
-      howTo: "Create a Vercel token at https://vercel.com/account/tokens",
+    return patLogin(ctx, vercel, {
+      secretName: TOKEN_SECRET,
+      verify: fetchUser,
+      prompt: {
+        message: "Paste your Vercel token",
+        howTo: "Create a Vercel token at https://vercel.com/account/tokens",
+      },
+      messages: {
+        cachedInvalid: "Cached Vercel token invalid; re-entering.",
+        required: "No valid Vercel token in vault.",
+        invalid: "Vercel rejected that token.",
+      },
     });
-    const identity = await fetchUser(token);
-    if (!identity) throw new StackError("VERCEL_AUTH_INVALID", "Vercel rejected that token.");
-    await storeProviderSecret(ctx, TOKEN_SECRET, token);
-    return { token, identity };
   },
 
   async provision(ctx, auth, opts: ProvisionOpts): Promise<Resource> {
@@ -63,30 +63,28 @@ const vercel: Provider = {
               "VERCEL_PROJECT_NOT_FOUND",
               `No Vercel project ${opts.existingResourceId}.`,
             )
-          : new StackError(
+          : apiError(
               "VERCEL_API_ERROR",
-              `Vercel refused to read project ${opts.existingResourceId} (HTTP ${found.status}).`,
+              `Vercel refused to read project ${opts.existingResourceId}`,
+              found.status,
             );
       return { id: found.project.id, displayName: found.project.name };
     }
-    const name = `stack-${Date.now().toString(36)}`;
-    const res = await fetch(`${API}/v11/projects`, {
+    const name = generatedResourceName();
+    const res = await fetchWithRetry(`${API}/v11/projects`, {
       method: "POST",
       headers: authHeaders(auth.token),
       body: JSON.stringify({ name, framework: null }),
     });
     if (!res.ok) {
-      throw new StackError(
-        "VERCEL_CREATE_FAILED",
-        `Vercel project creation failed (HTTP ${res.status}).`,
-      );
+      throw apiError("VERCEL_CREATE_FAILED", "Vercel refused to create the project", res.status);
     }
     const project = (await res.json()) as { id: string; name: string };
     ctx.log({ level: "info", msg: `Vercel project ${project.name} created.` });
     return { id: project.id, displayName: project.name };
   },
 
-  async materialize(ctx, resource, auth): Promise<Materialized> {
+  async materialize(_ctx, resource, auth): Promise<Materialized> {
     return {
       secrets: { [TOKEN_SECRET]: auth.token },
       urls: {
@@ -117,25 +115,14 @@ const vercel: Provider = {
   },
 
   async deprovision(_ctx: ProviderContext, auth: AuthHandle, resourceId: string): Promise<void> {
-    const url = projectUrl(resourceId);
-    let res: Response;
-    try {
-      res = await fetch(url, {
-        method: "DELETE",
-        headers: authHeaders(auth.token),
-      });
-    } catch {
-      throw new StackError(
-        "VERCEL_DELETE_UNCONFIRMED",
-        "Vercel resource deletion could not be confirmed.",
-      );
-    }
     // Admit only documented completion statuses; other 2xx/404 are unconfirmed.
     // https://vercel.com/docs/rest-api/projects/delete-a-project
-    if (res.status === 204) return;
-    throw new StackError(
-      "VERCEL_DELETE_FAILED",
-      `Vercel resource deletion failed (HTTP ${res.status}).`,
+    await deleteUpstreamResource(
+      projectUrl(resourceId),
+      authHeaders(auth.token),
+      vercel,
+      (status) => status === 204,
+      "Vercel refused to delete the project",
     );
   },
 };
@@ -143,7 +130,7 @@ const vercel: Provider = {
 export default vercel;
 
 function authHeaders(token: string): NonNullable<RequestInit["headers"]> {
-  return { Authorization: `Bearer ${token}`, "content-type": "application/json" };
+  return bearerHeaders(token, { "content-type": "application/json" });
 }
 
 async function fetchUser(token: string): Promise<Record<string, string> | undefined> {
@@ -155,9 +142,7 @@ async function fetchUser(token: string): Promise<Record<string, string> | undefi
       user?: { uid?: string; email?: string; username?: string };
     };
     if (!body.user) return undefined;
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(body.user)) if (typeof v === "string") out[k] = v;
-    return out;
+    return stringFields(body.user);
   } catch {
     return undefined;
   }

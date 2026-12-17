@@ -2,19 +2,19 @@
  * Rewrite kebab-case long flags to the camelCase keys our citty commands
  * declare, so `--dry-run` parses the same as `--dryRun`.
  *
- * Why this exists: citty 0.1.6 maps kebab CLI tokens onto camelCase arg keys
- * through a Proxy whose fallback uses `??`. A boolean arg with `default: false`
- * therefore shadows the kebab-parsed value — `out.dryRun` is `false` (the
- * default) before the proxy ever checks `out["dry-run"]`, so `??` short-circuits
- * and `--dry-run` is silently ignored while `--dryRun` works. Our flags are
- * documented in kebab-case (README, --help, the docs site), so the documented
- * spelling is the broken one — and for a provider that doesn't gate on a missing
- * OAuth client id, `add <provider> --dry-run` would run the *real* provisioning
- * flow instead of the advertised no-op preview.
+ * Why this exists: citty 0.1.x mapped kebab CLI tokens onto camelCase arg
+ * keys through a Proxy whose fallback used `??`, so a boolean arg with
+ * `default: false` shadowed the kebab-parsed value — `--dry-run` was silently
+ * ignored while `--dryRun` worked. citty 0.2 aliases kebab→camel natively,
+ * but our flags are documented in kebab-case (README, --help, the docs site)
+ * and this rewrite keeps both spellings working on one canonical key — and
+ * for a provider that doesn't gate on a missing OAuth client id,
+ * `add <provider> --dry-run` must never run the *real* provisioning flow
+ * instead of the advertised no-op preview.
  *
  * Normalizing the raw argv up front fixes every command at once and keeps both
- * spellings working, without per-flag aliases (which citty 0.1.6 renders as a
- * misleading single-dash `-dry-run` in `--help`).
+ * spellings working, without per-flag aliases (which render as a misleading
+ * single-dash `-dry-run` in `--help`).
  *
  * Deliberately left untouched:
  *   - `--no-*` tokens. citty treats `--no-foo` as negation (sets `foo=false`),

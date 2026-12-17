@@ -31,9 +31,12 @@ import { Code } from "astro:components";
   <p>
     When you run <code>stack init</code>, both files are created and Stack
     appends <code>.stack.local.toml</code> to your <code>.gitignore</code>. A
-    teammate who clones your repo gets the shape file only — their
-    <code>stack add</code> calls provision their own resources and populate
-    their own <code>.stack.local.toml</code>.
+    teammate who clones your repo gets the shape file only — they can run
+    <code>stack doctor --fix</code> to wire failing services or
+    <code>stack add &lt;service&gt; --use &lt;id&gt;</code> to attach existing
+    resources and populate their own <code>.stack.local.toml</code> (bare
+    <code>stack add</code> refuses a service already listed in
+    <code>.stack.toml</code>).
   </p>
 
   <div class="callout callout-info">
@@ -236,7 +239,7 @@ created_at  = "2026-03-14T09:21:27.004Z"`}
     </li>
     <li>
       <strong>OAuth access tokens.</strong> Also in Phantom (one slot per
-      provider — e.g. <code>SUPABASE_STACK_PAT</code>, <code>GITHUB_TOKEN</code>).
+      provider — e.g. <code>STACK_SUPABASE_ACCESS_TOKEN</code>, <code>GITHUB_TOKEN</code>).
     </li>
     <li>
       <strong>User-facing display names.</strong> Those live in the provider
@@ -253,9 +256,10 @@ created_at  = "2026-03-14T09:21:27.004Z"`}
 
   <ul>
     <li>
-      <strong>Don't remove a <code>secrets</code> entry without running{" "}
-      <code>stack env diff</code></strong> — you'll end up with orphan keys in
-      Phantom.
+      <strong>Don't remove a <code>secrets</code> entry without checking{" "}
+      <code>stack env show</code></strong> — you'll end up with orphan keys in
+      Phantom (<code>stack env show</code> lists vault orphans; <code>stack env diff</code>
+      only reports declared keys missing from the vault).
     </li>
     <li>
       <strong>Don't add an <code>mcp</code> name Stack doesn't know about</strong> —

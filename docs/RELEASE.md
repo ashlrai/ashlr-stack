@@ -55,7 +55,8 @@ must be run from `main`; the legacy `tag` input (`-f tag=vX.Y.Z`) still works.
 ## Current script behavior
 
 `scripts/publish.sh` accepts `--version`, `--yes` (or `-y`), and `--help`.
-It requires the manifest and descriptor versions to equal `--version` already and
+It requires the manifest, descriptor, and CLI source (`packages/cli/src/index.ts`)
+versions to equal `--version` already and
 does not change them. Even without `--yes`, it temporarily rewrites `workspace:*`
 ranges, then runs `npm publish --dry-run` for each package. CLI/MCP
 publication hooks can build output before the confirmation prompt. There is no
@@ -73,9 +74,10 @@ prereleases by the workflow, but npm's `next` tag is not selected.
 ## Current workflow behavior
 
 The workflow builds five native binaries (Linux and macOS on arm64 and x64, and
-Windows x64) with companion checksums, runs the macOS arm64 binary natively,
-then invokes the script. It creates the public GitHub release with those ten
-files only after the binary builds, the macOS smoke run and the npm job succeed.
+Windows x64) with companion checksums, then runs the macOS arm64 native smoke
+test and the npm publish job (`scripts/publish.sh`) in parallel. It creates the
+public GitHub release with those ten files only after the binary builds, the
+macOS smoke run and the npm job succeed.
 A nonempty `npm_otp` input is refused before any release work.
 
 Acceptance gaps remain:
@@ -104,12 +106,6 @@ actual tap commissioning and the remote formula separately.
 wired auto-tag workflow: when the version in `packages/core/package.json`
 changes on `main` and every required check for that exact commit is green, it
 creates `refs/tags/v<version>` so the tag-triggered release workflow runs.
-[`scripts/auto-tag.mjs`](../scripts/auto-tag.mjs) is a tested standalone
-implementation of the same fail-closed design, invoked as `evaluate`
-(read-only, writes `changed`/`version`/`green` to `$GITHUB_OUTPUT`) and
-`create --version X.Y.Z` (needs a `contents: write` token; the ashlr-release
-GitHub App mints it). `run` chains both for manual use. The workflow does not
-call the script; it carries the equivalent steps inline.
 
 ## Qualification and partial failures
 

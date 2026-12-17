@@ -13,6 +13,7 @@ import {
   scanSource,
   takeRevealRefusals,
 } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { runAgentPreflight } from "../lib/agent-preflight.ts";
@@ -141,7 +142,7 @@ export const doctorCommand = defineCommand({
         return;
       }
       const report = await checkRepos();
-      if (json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      if (json) process.stdout.write(formatJson(report));
       else
         for (const repo of report.repos)
           console.log(`${repo.repo}: ${repo.detail}; open PRs: ${repo.open_pr_count ?? "unknown"}`);
@@ -162,7 +163,7 @@ export const doctorCommand = defineCommand({
         const report = await runDoctorInstall(install, apply, {
           progress: json ? undefined : (line) => process.stderr.write(`${line}\n`),
         });
-        if (json) process.stdout.write(`${JSON.stringify(installEnvelope(report), null, 2)}\n`);
+        if (json) process.stdout.write(formatJson(installEnvelope(report)));
         else {
           console.log(colors.bold(`Ashlr ecosystem doctor --install (${report.mode})`));
           for (const line of formatInstallReport(report)) console.log(line);
@@ -180,7 +181,7 @@ export const doctorCommand = defineCommand({
     if (args.ecosystem && args.fix) {
       try {
         const report = await runDoctorFix(apply);
-        if (json) process.stdout.write(`${JSON.stringify(fixEnvelope(report), null, 2)}\n`);
+        if (json) process.stdout.write(formatJson(fixEnvelope(report)));
         else {
           console.log(colors.bold(`Ashlr ecosystem doctor --fix (${report.mode})`));
           for (const line of formatFixReport(report)) console.log(line);
@@ -205,7 +206,9 @@ export const doctorCommand = defineCommand({
       const tools = await checkEcosystem();
       if (json)
         process.stdout.write(
-          `${JSON.stringify(ecosystemEnvelope({ ecosystem: tools, next_steps: ecosystemNextSteps(tools) }), null, 2)}\n`,
+          formatJson(
+            ecosystemEnvelope({ ecosystem: tools, next_steps: ecosystemNextSteps(tools) }),
+          ),
         );
       else {
         console.log(colors.bold("Ashlr ecosystem"));
@@ -294,7 +297,7 @@ export const doctorCommand = defineCommand({
       Boolean(args.all),
     );
     if (json) {
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      process.stdout.write(formatJson(result));
       process.exitCode = anyFailed ? EXIT_CODES.ERROR : EXIT_CODES.OK;
       return;
     }
@@ -307,7 +310,7 @@ export const doctorCommand = defineCommand({
     }
 
     console.log(`  ${formatNextStep(result.next_step)}`);
-    if (anyFailed) outroError("One or more services failed.");
+    if (anyFailed) outroError(failureSummary(reports, Boolean(preflight?.refuse)));
     else if (reports.every((r) => r.services.length === 0))
       // Nothing was checked, which must not read as "healthy".
       outro(colors.yellow("No services to check."));
@@ -316,7 +319,22 @@ export const doctorCommand = defineCommand({
   },
 });
 
-export async function runReconcile(cwd: string, json: boolean): Promise<void> {
+/**
+ * The closing line of a failed human `stack doctor`. Counts the failures (the
+ * red lines above name them) and does not blame services when only the Phantom
+ * preflight refused; the "Next step" line just above names the command to run.
+ */
+function failureSummary(reports: DoctorReport[], preflightRefused: boolean): string {
+  const all = reports.flatMap((r) => r.services);
+  const failed = all.filter((s) => s.status === "error").length;
+  const parts: string[] = [];
+  if (failed > 0)
+    parts.push(`${failed} of ${all.length} ${all.length === 1 ? "service" : "services"} failed`);
+  if (preflightRefused) parts.push("the Phantom preflight refused this project");
+  return `${parts.join(", and ")}; see the red lines above.`.replace(/^./, (c) => c.toUpperCase());
+}
+
+async function runReconcile(cwd: string, json: boolean): Promise<void> {
   const config = await readConfig(cwd).catch(() => undefined);
   const configured = config ? Object.keys(config.services) : [];
 
@@ -332,7 +350,7 @@ export async function runReconcile(cwd: string, json: boolean): Promise<void> {
   const report: ReconcileReport = { configured, detected, orphans, untracked };
 
   if (json) {
-    process.stdout.write(`${JSON.stringify(reconcileEnvelope(report), null, 2)}\n`);
+    process.stdout.write(formatJson(reconcileEnvelope(report)));
     // --json: exit 0 always, let tooling handle structured output
     return;
   }

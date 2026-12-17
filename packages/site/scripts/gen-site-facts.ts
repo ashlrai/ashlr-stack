@@ -59,7 +59,7 @@ const sitePath = (rel: string) => resolve(SITE_DIR, rel);
 // Types
 // ---------------------------------------------------------------------------
 
-export interface SiteFacts {
+interface SiteFacts {
   /** Reviewed source version (all release surfaces must agree on it). */
   sourceVersion: string;
   /** Shared CLI/MCP npm version independently recorded in the version-lag table. */
@@ -174,7 +174,7 @@ function cliCommands(): string[] {
   const src = read("packages/cli/src/index.ts");
   const block = src.match(/\n {2}subCommands: \{\n([\s\S]*?)\n {2}\},/);
   if (!block) throw new Error("no subCommands block in packages/cli/src/index.ts");
-  return [...block[1].matchAll(/^\s+["']?([\w-]+)["']?:/gm)].map((m) => m[1]);
+  return [...block[1].matchAll(/^ {4}["']?([\w-]+)["']?:/gm)].map((m) => m[1]);
 }
 
 /** Resource objects the MCP server can advertise (server.ts resources.push). */
@@ -361,15 +361,11 @@ export function renderSiteFactsTs(f: SiteFacts, ph: Record<string, string>): str
  */
 export const SOURCE_VERSION = ${JSON.stringify(f.sourceVersion)};
 export const PUBLISHED_VERSION = ${JSON.stringify(f.publishedVersion)};
-// Latest source CHANGELOG heading, not a publication observation.
-export const LATEST_RELEASE_VERSION = ${JSON.stringify(f.latestRelease.version)};
-export const LATEST_RELEASE_DATE = ${JSON.stringify(f.latestRelease.date)};
 export const PROVIDER_COUNT = ${f.providerCount};
 export const PROVIDER_CATEGORY_COUNT = ${f.categoryCount};
 export const TEMPLATE_COUNT = ${f.templateCount};
 export const CLI_COMMAND_COUNT = ${f.cliCommandCount};
 export const MCP_TOOL_COUNT = ${f.mcpToolCount};
-export const MCP_TOOL_NAMES: string[] = ${JSON.stringify(f.mcpToolNames, null, 2)};
 export const PLUGIN_SLASH_COMMANDS: string[] = ${JSON.stringify(
     f.pluginCommands.map((c) => `/stack:${c.name}`),
     null,
@@ -392,7 +388,7 @@ async function mcpToolsForRef(): Promise<McpToolDef[]> {
   return TOOLS;
 }
 
-export async function renderMcpRefTs(): Promise<string> {
+async function renderMcpRefTs(): Promise<string> {
   const tools = await mcpToolsForRef();
   const resources = mcpResources();
   const inputType = (t: string) => (t === "number" ? '"number"' : t === "boolean" ? '"boolean"' : '"string"');
@@ -411,7 +407,7 @@ export async function renderMcpRefTs(): Promise<string> {
  * TOOL_CLI_EXTRAS in the generator.
  */
 
-export interface McpToolInput {
+interface McpToolInput {
   name: string;
   type: "string" | "boolean" | "number";
   required?: boolean;

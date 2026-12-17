@@ -1,17 +1,20 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const root = mkdtempSync(join(tmpdir(), "stack-tool-contract-"));
-const marker = join(root, "cli-called");
-const fake = join(root, "stack.cjs");
-const client = new Client({ name: "tool-contract", version: "1.0.0" });
+let root: string;
+let marker: string;
+let client: Client;
 let tools: Awaited<ReturnType<Client["listTools"]>>["tools"];
 
 beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), "stack-tool-contract-"));
+  marker = join(root, "cli-called");
+  const fake = join(root, "stack.cjs");
+  client = new Client({ name: "tool-contract", version: "1.0.0" });
   // Any accidental dispatch is observable, without touching credentials or providers.
   writeFileSync(
     fake,
@@ -27,11 +30,15 @@ beforeAll(async () => {
   expect(tools.length).toBeGreaterThan(0);
 }, 20_000);
 
+beforeEach(() => {
+  rmSync(marker, { force: true });
+});
+
 afterAll(async () => {
   try {
-    await client.close();
+    await client?.close();
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    if (root) rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -90,11 +97,24 @@ test("live tools reject missing required fields and every wrong field type witho
   }
 }, 20_000);
 
+// Read tools the server answers in-process instead of dispatching to the
+// CLI: their result is the real report, and the fixture marker stays absent.
+const IN_PROCESS = new Set(["stack_scan"]);
+
 test("omitting optional arguments remains valid for every live tool without required fields", async () => {
   for (const tool of tools.filter((tool) => !tool.inputSchema.required?.length)) {
+    rmSync(marker, { force: true });
     const result = await client.callTool({ name: tool.name });
     expect(result.isError, tool.name).toBe(false);
-    expect(result.content).toEqual([{ type: "text", text: "contract fixture" }]);
+    if (IN_PROCESS.has(tool.name)) {
+      const content = result.content as Array<{ type: string; text?: string }>;
+      const text = content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
+      expect(JSON.parse(text).hits).toEqual(expect.any(Array));
+      expect(existsSync(marker)).toBe(false);
+    } else {
+      expect(result.content).toEqual([{ type: "text", text: "contract fixture" }]);
+      expect(existsSync(marker)).toBe(true);
+    }
   }
   await client.ping();
-});
+}, 30_000);

@@ -8,38 +8,11 @@ import {
   readConfig,
   writeConfig,
 } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
+import { buildTemplatesReport } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
+import { unknownTemplateMessage } from "../lib/not-in-stack.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
-
-/**
- * Stable machine shape for `stack templates list --json`. Fields may be added
- * but existing ones must not change meaning. Secret *names* only.
- */
-interface TemplatesReport {
-  schema: "ashlr.stack.templates/v1";
-  total: number;
-  templates: Array<{
-    name: string;
-    services: Array<{ name: string; provider: string; secrets: string[]; mcp: string | null }>;
-  }>;
-}
-
-async function buildTemplatesReport(): Promise<TemplatesReport> {
-  const templates: TemplatesReport["templates"] = [];
-  for (const name of listTemplates()) {
-    const template = await loadTemplate(name);
-    templates.push({
-      name,
-      services: Object.entries(template?.services ?? {}).map(([service, spec]) => ({
-        name: service,
-        provider: spec.provider ?? service,
-        secrets: [...(spec.secrets ?? [])],
-        mcp: spec.mcp ?? null,
-      })),
-    });
-  }
-  return { schema: "ashlr.stack.templates/v1", total: templates.length, templates };
-}
 
 const templatesListCommand = defineCommand({
   meta: { name: "list", description: "List available templates." },
@@ -52,7 +25,7 @@ const templatesListCommand = defineCommand({
   },
   async run({ args }) {
     if (args.json) {
-      process.stdout.write(`${JSON.stringify(await buildTemplatesReport(), null, 2)}\n`);
+      process.stdout.write(formatJson(await buildTemplatesReport()));
       return;
     }
     intro("stack templates");
@@ -93,7 +66,7 @@ export const templatesCommand = defineCommand({
 
         const template = await loadTemplate(name);
         if (!template) {
-          outroError(`Unknown template: ${name}. Run \`stack templates list\` for the names.`);
+          outroError(unknownTemplateMessage(name));
           return;
         }
 
@@ -172,7 +145,7 @@ export const templatesCommand = defineCommand({
       },
     }),
   },
-  // citty 0.1.6 also calls this parent `run` after a matched subcommand, so
+  // citty also calls this parent `run` after a matched subcommand, so
   // only fall through to `list` when no subcommand was given.
   async run({ rawArgs }) {
     if (rawArgs.some((a) => !a.startsWith("-"))) return;

@@ -8,7 +8,7 @@ import { type UpgradeRunner, installUpgrade } from "../lib/upgrade-install.ts";
 let prefix: string;
 let target: string;
 let calls: string[][];
-let failure: "none" | "install" | "stage" | "version" | "help" | "recovery";
+let failure: "none" | "install" | "stage" | "stage-version" | "version" | "help" | "recovery";
 
 async function packageAt(path: string, version: string) {
   await mkdir(join(path, "dist"), { recursive: true });
@@ -32,6 +32,8 @@ const runner: UpgradeRunner = async (command, args) => {
   const version = await readFile(entry, "utf8");
   const active = entry === join(target, "dist/index.js");
   if (failure === "stage" && !active) throw new Error("Stage health failed");
+  if (failure === "stage-version" && !active && args[1] === "--version")
+    return JSON.stringify({ version: "9.9.9" });
   if (failure === "recovery" && calls.filter((c) => c[1] === "install").length > 0 && active) {
     throw new Error("Recovery check failed");
   }
@@ -88,6 +90,21 @@ describe("npm global upgrade transaction", () => {
       await expectClean("0.2.0");
     });
   }
+  test("a staged release reporting the wrong version names both versions and the fix", async () => {
+    failure = "stage-version";
+    const err = await installUpgrade("0.2.0", "0.3.0", runner).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    const message = (err as Error).message;
+    expect(message).toContain("reported version 9.9.9, not 0.3.0");
+    expect(message).toContain("`npm install --global @ashlr/stack@latest`");
+    await expectClean("0.2.0");
+  });
+  test("a copy that is not an npm global install (missing directory) gets the switch command", async () => {
+    await rm(join(prefix, "lib/node_modules/@ashlr/stack"), { recursive: true, force: true });
+    const err = await installUpgrade("0.2.0", "0.3.0", runner).catch((e: Error) => e);
+    expect((err as Error).message).toContain("`npm install --global @ashlr/stack@latest`");
+    expect((err as Error).message).not.toContain("ENOENT");
+  });
   test("a mismatched current install is rejected before installation", async () => {
     await expect(installUpgrade("0.1.0", "0.3.0", runner)).rejects.toThrow("identity");
     expect(calls.some((c) => c[1] === "install")).toBe(false);
@@ -101,9 +118,10 @@ describe("npm global upgrade transaction", () => {
   });
   test("failed recovery verification retains recovery files and reports intervention", async () => {
     failure = "recovery";
-    await expect(installUpgrade("0.2.0", "0.3.0", runner)).rejects.toThrow(
-      "recovery needs attention",
-    );
+    const err = (await installUpgrade("0.2.0", "0.3.0", runner).catch((e: Error) => e)) as Error;
+    expect(err.message).toContain("recovery needs attention");
+    expect(err.message).toContain("`previous` folder");
+    expect(err.message).toContain("`npm install --global @ashlr/stack@latest`");
     expect(
       (await readdir(join(prefix, "lib/node_modules/@ashlr"))).some((p) =>
         p.startsWith(".stack-upgrade-"),

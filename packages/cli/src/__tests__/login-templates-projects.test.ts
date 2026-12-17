@@ -2,18 +2,16 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { registerProject } from "@ashlr/stack-core";
 import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY } from "./_cli.ts";
 
 /**
  * Commands an agent runs without a terminal: `stack login` names the command
  * a person must run, `templates list` / `projects list` have a --json shape,
  * and an unknown template points at the list of names.
  */
-
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 
 let h: Harness;
 let dir: string;
@@ -48,8 +46,36 @@ describe("stack login without a terminal", () => {
     expect(code).toBe(1);
     expect(out).toContain("interactive terminal");
     expect(out).toContain("`stack login openai`");
+    // Said once, not the provider's line plus a second copy of the advice.
+    expect(out.match(/`stack login openai`/g)).toHaveLength(1);
+    expect(out).not.toContain("no valid key in vault");
     expect(out).not.toContain("nothing was added");
     expect(h.callsTo("add")).toEqual([]);
+  });
+
+  it("an unknown provider exits 1, suggests the near name and stores nothing", () => {
+    const { code, out } = stack(["login", "OpenAI"]);
+    expect(code).toBe(1);
+    expect(out).toContain('No provider registered for "OpenAI". Did you mean openai?');
+    expect(out).toContain("stack providers");
+    expect(out).not.toContain("signed in");
+    expect(h.callsTo("add")).toEqual([]);
+  });
+
+  it("an Object.prototype name is an unknown provider, not a crash", () => {
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      const { code, out } = stack(["login", name]);
+      expect(code).toBe(1);
+      expect(out).toContain(`No provider registered for "${name}"`);
+      expect(out).not.toContain("is not a function");
+    }
+  });
+
+  it("without a provider name: usage error naming SERVICE, exit 1", () => {
+    const { code, out } = stack(["login"]);
+    expect(code).toBe(1);
+    expect(out).toContain("Missing required positional argument: SERVICE");
+    expect(out).toContain("stack login <SERVICE>");
   });
 });
 

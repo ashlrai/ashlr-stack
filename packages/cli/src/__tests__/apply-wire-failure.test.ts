@@ -1,18 +1,10 @@
-import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { walkFiles } from "../../../core/src/__tests__/_harness.ts";
+import { tmpDirs } from "./_cli.ts";
 import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 
 /**
@@ -27,32 +19,15 @@ import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 const CLI_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MARKER = "TODO_STACK_APPLY";
 
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
+const newTmp = tmpDirs();
 
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-apply-wire-fail-"));
-  createdDirs.push(dir);
-  return dir;
-}
-
-function walk(root: string): string[] {
-  return readdirSync(root).flatMap((name) => {
-    const path = join(root, name);
-    return statSync(path).isDirectory() ? walk(path) : [path];
-  });
-}
+const mkTmp = () => newTmp("stack-apply-wire-fail-");
 
 // The placeholder must not land anywhere on disk — the only files allowed to
 // carry the string are the fixtures the test wrote itself.
 function expectNoMarkerOnDisk(roots: string[], skip: string[]): void {
   for (const root of roots) {
-    for (const file of walk(root)) {
+    for (const file of walkFiles(root)) {
       if (skip.includes(file)) continue;
       expect(readFileSync(file, "utf8")).not.toContain(MARKER);
     }

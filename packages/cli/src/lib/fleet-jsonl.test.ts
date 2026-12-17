@@ -4,9 +4,9 @@ import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "@ashlr/stack-core";
 import {
   fleetRunsPath,
-  isFleetRow,
   openFleetFile,
   parseFleetJsonl,
   readFleetJson,
@@ -23,12 +23,6 @@ async function fixture(files: Record<string, string>, run: (dir: string) => Prom
     await rm(dir, { recursive: true, force: true });
   }
 }
-
-test("isFleetRow accepts only plain objects", () => {
-  expect(isFleetRow({})).toBe(true);
-  for (const value of [null, undefined, [], [1], "x", 5, true])
-    expect(isFleetRow(value)).toBe(false);
-});
 
 test("readFleetText reads regular files and reports missing, oversized and non-file sources", () =>
   fixture({ "ok.log": "line\n" }, async (dir) => {
@@ -276,7 +270,7 @@ test("readFleetJsonl combines bounded reads with parsing; custom parsers keep du
       const dual = (line: string) => {
         try {
           const row: unknown = JSON.parse(line);
-          return isFleetRow(row) ? row : null;
+          return isRecord(row) ? row : null;
         } catch {
           return { event: line.split(" ")[1]! };
         }
@@ -353,9 +347,8 @@ test("initial-size option rejects a real truncation while the default remains un
     },
   ));
 
-test("fleetRunsPath joins segments under ~/.ashlr-runs", () => {
+test("fleetRunsPath resolves under ~/.ashlr-runs at call time", () => {
   expect(fleetRunsPath()).toBe(join(homedir(), ".ashlr-runs"));
-  expect(fleetRunsPath("queue")).toBe(join(homedir(), ".ashlr-runs", "queue"));
   expect(fleetRunsPath("metrics", "jobs.jsonl")).toBe(
     join(homedir(), ".ashlr-runs", "metrics", "jobs.jsonl"),
   );

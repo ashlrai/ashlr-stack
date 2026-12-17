@@ -1,6 +1,8 @@
 import { type FileHandle, open } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { parseJsonRecord } from "@ashlr/stack-core";
+import { isEnoent } from "@ashlr/stack-core/errors";
 import { defineCommand } from "citty";
 import { fleetRunsPath } from "../lib/fleet-jsonl.ts";
 
@@ -21,17 +23,15 @@ const field = (row: Record<string, unknown>, ...keys: string[]) => {
 
 /** Project status fields only: raw payloads, prompts and errors never leave the log. */
 export function parseFleetEvent(line: string, type: Source): FleetEvent | null {
-  let row: Record<string, unknown>;
-  try {
-    row = JSON.parse(line);
-  } catch {
+  let row = parseJsonRecord(line);
+  if (!row) {
+    // Valid JSON never starts with a date, so a non-object JSON line fails this too.
     const match = line.match(/^(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\dZ?)\s+(\w+)\s+(.*)$/);
     if (!match || type !== "dispatch") return null;
     row = Object.fromEntries([...match[3]!.matchAll(/(\w+)=([^\s]+)/g)].map((m) => [m[1], m[2]]));
     row.event = match[2];
     row.timestamp = match[1];
   }
-  if (!row || typeof row !== "object" || Array.isArray(row)) return null;
   const event = field(row, "event", "type", "status");
   if (!event) return null;
   return {
@@ -82,7 +82,7 @@ export async function* fleetEvents(
       try {
         file = await open(paths[type], "r");
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+        if (isEnoent(error)) continue;
         throw new Error("Cannot read fleet stream source");
       }
       try {

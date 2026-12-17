@@ -4,7 +4,7 @@
 
 This Stack checkout contains fleet readers but no leader-network or planning-loop implementation. The inspected Phantom worktree `../RQ-SWE-SESSVIEW-1` contains `src/core/agents/leader-network-runtime.ts` and `leader-network.ts`; it is a separate checkout, so its revision may differ from the running service. `generateLeaderReply` sends the request and `recordedCeoSummary` (at most eight CEO bullets from the latest journal pass) to a model with a no-tools system prompt. It does not pass the inbox, outbox, VISION, status or fleet reports. The request is separately recorded for the planning loop; a network reply is not evidence that the planner executed. `MASON-OUTBOX.md` records replies and digests. An empty or stale CEO section therefore leaves the immediate reply without current fleet evidence.
 
-The actual host path `~/.ashlr-runs/bin/opus-leader-loop.sh` returned `Operation not permitted` on inspection. Neither its workspace construction nor the cause of the reported empty workspace could be verified. Do not infer that the immediate-reply prompt describes the planner's prompt, or that any particular sandbox mount exists. VISION and the outbox are not substitutes for current state. The helper in this change is a partial, unintegrated projection; it does not fix the live loop.
+The actual host path `~/.ashlr-runs/bin/opus-leader-loop.sh` returned `Operation not permitted` on inspection. Neither its workspace construction nor the cause of the reported empty workspace could be verified. Do not infer that the immediate-reply prompt describes the planner's prompt, or that any particular sandbox mount exists. VISION and the outbox are not substitutes for current state.
 
 ## Minimal contract
 
@@ -14,7 +14,7 @@ Generate a fresh, bounded JSON snapshot on the trusted host for each planning pa
 * Lane run counts: bounded-window counts by approved lane and outcome, with window and source coverage. A job count is not a merge count.
 * Recent publish and merge receipts: bounded repo identifiers, PR number or release tag, outcome, and event time; no title, body, logs, or arbitrary URL. Record source and whether collection was complete. Receipts establish observed events, not current default-branch heads or production deployment; provide separately verified head SHAs and their observation times when answering main-state questions.
 
-The `collectLeaderFleetContext` prototype in `tests/leader-fleet-context/` is an initial aggregate-only building block: it reads one bounded regular status file without following a final symlink, projects cap/running and sum of lane queued counts, and reports read failure and collection time. It emits no names or arbitrary source strings. It does not validate snapshot freshness, provide per-lane counts, observe receipts or heads, or ensure parent-directory trust. Its `statusSource: ok` means JSON was readable, not that every field was valid or current. Do not wire it into production as the complete contract.
+An earlier aggregate-only `collectLeaderFleetContext` prototype (cap/running and summed lane queue depth from `queue/status.json`) was never wired in and has been removed; implement the contract above in the owning service instead.
 
 ## Pinned-path integration sequence
 

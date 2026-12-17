@@ -1,17 +1,10 @@
-import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { walkFiles } from "../../../core/src/__tests__/_harness.ts";
+import { tmpDirs } from "./_cli.ts";
 import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 
 /**
@@ -25,26 +18,9 @@ const MARKER = "TODO_STACK_APPLY";
 
 setDefaultTimeout(30_000);
 
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
+const newTmp = tmpDirs();
 
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-apply-repeat-"));
-  createdDirs.push(dir);
-  return dir;
-}
-
-function walk(root: string): string[] {
-  return readdirSync(root).flatMap((name) => {
-    const path = join(root, name);
-    return statSync(path).isDirectory() ? walk(path) : [path];
-  });
-}
+const mkTmp = () => newTmp("stack-apply-repeat-");
 
 describe("stack apply repeated runs", () => {
   it("preserves an unchanged plan and existing vault value on both runs", () => {
@@ -189,7 +165,7 @@ for (let i = 0; i < 2; i++) {
     // Nothing on disk (project or HOME) contains the placeholder, except the
     // fixture files this test wrote itself.
     for (const root of [dir, home]) {
-      for (const file of walk(root)) {
+      for (const file of walkFiles(root)) {
         if (file === script || file === join(bin, "phantom") || file === calls) continue;
         expect(readFileSync(file, "utf8")).not.toContain(MARKER);
       }

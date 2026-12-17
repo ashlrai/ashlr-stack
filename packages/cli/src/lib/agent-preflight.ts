@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { isEnoent } from "@ashlr/stack-core/errors";
 
 /**
  * Opt-in Phantom agent preflight for `stack exec`, following phantom-secrets
@@ -16,7 +17,7 @@ import { spawnSync } from "node:child_process";
  */
 
 type PreflightMode = "off" | "on" | "strict";
-export type Verdict = "ready" | "degraded" | "blocked" | "unknown";
+type Verdict = "ready" | "degraded" | "blocked" | "unknown";
 
 interface PreflightOutcome {
   /** null when the preflight was off or could not run. */
@@ -45,8 +46,7 @@ const defaultRunner: PreflightRunner = () => {
     stdio: ["ignore", "pipe", "ignore"],
   });
   // Bun 1.2.0 sets `error` even on a normal exit, so trust `status` first.
-  const missing =
-    r.status === null && (r.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
+  const missing = r.status === null && isEnoent(r.error);
   return { status: r.status ?? null, stdout: r.stdout ?? "", missing };
 };
 

@@ -1,5 +1,5 @@
 import type { ServiceEntry } from "../config.ts";
-import { StackError } from "../errors.ts";
+import { StackError, apiError } from "../errors.ts";
 import { fetchWithRetry } from "../http.ts";
 import type {
   AuthHandle,
@@ -10,8 +10,7 @@ import type {
   ProvisionOpts,
   Resource,
 } from "./_base.ts";
-import { acceptVerifiedExisting, storeProviderSecret } from "./_credential-stage.ts";
-import { promptSecret, tryRevealSecret } from "./_helpers.ts";
+import { bearerHeaders, patLogin, stringFields, tryRevealSecret } from "./_helpers.ts";
 
 /**
  * Sentry — error tracking. v1 uses an Auth Token (users create one at
@@ -33,25 +32,20 @@ const sentry: Provider = {
   docs: "https://docs.sentry.io/api/",
 
   async login(ctx: ProviderContext): Promise<AuthHandle> {
-    const cached = await tryRevealSecret(TOKEN_SECRET, ctx);
-    if (cached) {
-      const identity = await fetchIdentity(cached);
-      if (identity) {
-        acceptVerifiedExisting(ctx, TOKEN_SECRET, cached);
-        return { token: cached, identity };
-      }
-      ctx.log({ level: "warn", msg: "Cached Sentry token invalid." });
-    }
-    if (!ctx.interactive) throw new StackError("SENTRY_AUTH_REQUIRED", "No valid Sentry token.");
-    const token = await promptSecret(ctx, {
-      message: "Paste your Sentry Auth Token",
-      howTo:
-        "Create a Sentry Auth Token at https://sentry.io/settings/account/api/auth-tokens/ (scopes: project:write, org:read)",
+    return patLogin(ctx, sentry, {
+      secretName: TOKEN_SECRET,
+      verify: fetchIdentity,
+      prompt: {
+        message: "Paste your Sentry Auth Token",
+        howTo:
+          "Create a Sentry Auth Token at https://sentry.io/settings/account/api/auth-tokens/ (scopes: project:write, org:read)",
+      },
+      messages: {
+        cachedInvalid: "Cached Sentry token invalid.",
+        required: "No valid Sentry token.",
+        invalid: "Sentry rejected that token.",
+      },
     });
-    const identity = await fetchIdentity(token);
-    if (!identity) throw new StackError("SENTRY_AUTH_INVALID", "Sentry rejected that token.");
-    await storeProviderSecret(ctx, TOKEN_SECRET, token);
-    return { token, identity };
   },
 
   async provision(ctx, auth, opts: ProvisionOpts): Promise<Resource> {
@@ -83,7 +77,7 @@ const sentry: Provider = {
     return { id: `${orgSlug}/${project.slug}`, displayName: project.name };
   },
 
-  async materialize(ctx, resource, auth): Promise<Materialized> {
+  async materialize(_ctx, resource, auth): Promise<Materialized> {
     const ref = parseResourceId(resource.id);
     if (!ref)
       throw new StackError(
@@ -123,7 +117,7 @@ const sentry: Provider = {
     // Idempotent GET — retry transient 429/5xx so a Sentry hiccup doesn't
     // falsely mark the healthcheck red.
     const res = await fetchWithRetry(`${API}/projects/${orgSlug}/${projectSlug}/`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: bearerHeaders(token),
     });
     const latencyMs = Date.now() - start;
     return res.ok ? { kind: "ok", latencyMs } : { kind: "error", detail: `HTTP ${res.status}` };
@@ -154,13 +148,11 @@ async function fetchIdentity(token: string): Promise<Record<string, string> | un
   try {
     // Idempotent GET — retry so a flaky Sentry gateway doesn't force re-paste.
     const res = await fetchWithRetry(`${API}/users/me/`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: bearerHeaders(token),
     });
     if (!res.ok) return undefined;
     const body = (await res.json()) as Record<string, unknown>;
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(body)) if (typeof v === "string") out[k] = v;
-    return out;
+    return stringFields(body);
   } catch {
     // Network errors surface in healthchecks; don't let them throw uncaught.
     return undefined;
@@ -170,7 +162,7 @@ async function fetchIdentity(token: string): Promise<Record<string, string> | un
 async function fetchOrgs(token: string): Promise<Array<{ slug: string; name: string }>> {
   // Idempotent GET — retry transient 429/5xx.
   const res = await fetchWithRetry(`${API}/organizations/`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: bearerHeaders(token),
   });
   if (!res.ok) throw listError("organizations", res.status);
   return (await res.json()) as Array<{ slug: string; name: string }>;
@@ -182,7 +174,7 @@ async function fetchProjects(
 ): Promise<Array<{ slug: string; name: string }>> {
   // Idempotent GET.
   const res = await fetchWithRetry(`${API}/organizations/${orgSlug}/projects/`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: bearerHeaders(token),
   });
   if (!res.ok) throw listError(`projects in ${orgSlug}`, res.status);
   return (await res.json()) as Array<{ slug: string; name: string }>;
@@ -190,7 +182,7 @@ async function fetchProjects(
 
 // A 401/403/5xx is not "you have none": say what Sentry actually returned.
 function listError(what: string, status: number): StackError {
-  return new StackError("SENTRY_API_ERROR", `Sentry refused to list ${what} (HTTP ${status}).`);
+  return apiError("SENTRY_API_ERROR", `Sentry refused to list ${what}`, status);
 }
 
 async function fetchDsn(
@@ -200,7 +192,7 @@ async function fetchDsn(
 ): Promise<string | undefined> {
   // Idempotent GET — called by materialize to fetch the DSN.
   const res = await fetchWithRetry(`${API}/projects/${orgSlug}/${projectSlug}/keys/`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: bearerHeaders(token),
   });
   if (!res.ok) return undefined;
   const keys = (await res.json()) as Array<{ dsn?: { public?: string } }>;

@@ -48,8 +48,10 @@ for (const [envVar, key] of SOURCES) {
   const re = new RegExp(`(^\\s*${key}:\\s*)"[^"]*"`, "m");
   const next = src.replace(re, `$1"${value}"`);
   if (next === src) {
-    console.warn(`  ! couldn't find "${key}:" slot in env.ts — skipped.`);
-    continue;
+    // Fatal, not a skip: the release would otherwise publish a tarball whose
+    // OAuth login silently falls back to PAT paste. Nothing is written yet.
+    console.error(`  ✗ couldn't find "${key}:" slot in env.ts — refusing to publish without it.`);
+    process.exit(1);
   }
   src = next;
   injected++;

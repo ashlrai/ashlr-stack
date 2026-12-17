@@ -1,8 +1,9 @@
 import { getService, readConfig, scanSource, writeConfig } from "@ashlr/stack-core";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
-import { notInStackMessage } from "../lib/not-in-stack.ts";
+import { REMOVE_NEEDS_TARGET, notInStackMessage } from "../lib/not-in-stack.ts";
 import { removeVaultSecrets, requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError, prompts } from "../ui.ts";
 
@@ -54,9 +55,7 @@ export const removeCommand = defineCommand({
     if (args.all) return runRemoveAll(Boolean(args.keepRemote));
     if (!args.service) {
       intro("stack remove");
-      outroError(
-        "Missing service name. Pass --all to remove every service, or --allOrphans to remove drift.",
-      );
+      outroError(REMOVE_NEEDS_TARGET);
       return;
     }
     return runRemoveOne(String(args.service), Boolean(args.keepRemote));
@@ -248,9 +247,7 @@ async function runRemoveJson(
   let targets: string[];
   if (mode === "one") {
     if (!service) {
-      fail(
-        "Missing service name. Pass --all to remove every service, or --allOrphans to remove drift.",
-      );
+      fail(REMOVE_NEEDS_TARGET);
       return;
     }
     if (!getService(config, service)) {
@@ -296,5 +293,5 @@ async function runRemoveJson(
     upstream_kept: true,
     keep_remote: keepRemote,
   };
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(formatJson(report));
 }

@@ -1,6 +1,6 @@
 import { defineCommand } from "citty";
-import { DOCTOR_REPOS, type GhRunner } from "../lib/doctor-repos.ts";
-import { collectFleetLatency, locusGh } from "./fleet-latency.ts";
+import { DOCTOR_REPOS, type GhRunner, locusGh } from "../lib/doctor-repos.ts";
+import { collectFleetLatency } from "./fleet-latency.ts";
 
 const PHANTOM_REPO = "ashlrai/phantom";
 /** The fleet SLO: twenty merges a six-hour window in ashlrai/phantom. */
@@ -74,7 +74,7 @@ async function collectOpenPulls(repo: string, runner: GhRunner): Promise<OpenPul
 }
 
 /** Merge window metrics come from fleet-latency; open and conflicting counts add one GraphQL scan. */
-export async function collectFleetSlo(runner: GhRunner = locusGh, now = Date.now()) {
+export async function collectFleetSlo(runner: GhRunner = locusGh(), now = Date.now()) {
   const [latency, pulls] = await Promise.all([
     collectFleetLatency(runner, now),
     Promise.all(DOCTOR_REPOS.map((repo) => collectOpenPulls(repo, runner))),

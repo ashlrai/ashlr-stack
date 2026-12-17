@@ -49,8 +49,11 @@ the behavior those entries state.
   Supabase, GitHub). The entry is annotated with the failed
   `TODO_STACK_APPLY` placeholder history.
 
-Four other bullets spell `stack apply` verbatim but only mention it: the next
-release's "Wiring guides now use the supported `stack apply --noWire`" entry
+Six other bullets spell `stack apply` verbatim but only mention it: the next
+release's "A mistyped command (`stack statu`) now suggests" entry (a message
+change, including the `stack apply <missing-recipe>` error text), the next
+release's "The Phantom wire assumptions doc links" entry (documentation only),
+the next release's "Wiring guides now use the supported `stack apply --noWire`" entry
 corrects documentation without changing command behavior; the 0.3.8
 "Expanded coverage for `stack apply` when" testing entry, the 0.2.2
 fix "**The last lines of a failing command reach a pipe on Bun 1.2.**" (a
@@ -91,8 +94,8 @@ From the repository root, list every site changelog bullet that spells
 grep -n -E '^- .*`stack apply' packages/site/src/data/CHANGELOG.md
 ```
 
-Expect ten hits: the six change entries that spell it verbatim, plus the
-four mention bullets above. Then confirm the site copy still matches its
+Expect twelve hits: the six change entries that spell it verbatim, plus the
+six mention bullets above. Then confirm the site copy still matches its
 source:
 
 ```sh

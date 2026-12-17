@@ -1,10 +1,14 @@
-#!/usr/bin/env bun
 /**
  * ashlr-stack MCP server.
  *
  * Exposes every major `stack` CLI command as an MCP tool, plus the current
  * project's .stack.toml as an MCP resource so Claude can read it without a
  * tool call. Keeps the server thin — all behaviour lives in the CLI.
+ *
+ * No shebang on purpose: with `#!` on the entry, Bun 1.3's bundler emitted the
+ * SDK's types.js (every zod protocol schema) twice into dist/server.js, and
+ * both copies were built on every server start. `bun run src/server.ts` runs
+ * the source; the build script gives dist/server.js its node shebang.
  */
 
 import { spawn } from "node:child_process";
@@ -18,21 +22,16 @@ import {
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { planToolCall } from "./cwd.ts";
+import { isEnoent } from "../../core/src/errors.ts";
+import { windowsGitBash } from "../../core/src/phantom-process.ts";
+import { planToolCall, unknownToolMessage } from "./cwd.ts";
+import { runCatalogTool } from "./local-tools.ts";
 import { compactJsonOutput } from "./output.ts";
+import { resolveResource } from "./resources.ts";
 import { planStackLaunch, readServerVersion, resolveStackCommand } from "./stack-bin.ts";
 import { TOOLS } from "./tools.ts";
 
 const STACK = resolveStackCommand();
-
-function windowsGitBash(): string | undefined {
-  if (process.platform !== "win32") return undefined;
-  const fromEnv = process.env.ProgramFiles
-    ? join(process.env.ProgramFiles, "Git", "bin", "bash.exe")
-    : "";
-  const candidates = [fromEnv, "C:\\Program Files\\Git\\bin\\bash.exe"].filter(Boolean);
-  return candidates.find((path) => existsSync(path));
-}
 
 function runStack(
   args: string[],
@@ -66,11 +65,9 @@ function runStack(
       // Surface PATH/spawn failures as a structured text result rather than
       // rejecting — the MCP caller gets a clear "is `stack` on your PATH?"
       // hint instead of an opaque tool-execution error.
-      const code = (err as NodeJS.ErrnoException).code;
-      const hint =
-        code === "ENOENT"
-          ? `Could not run the 'stack' CLI (${STACK.command}). Reinstall ashlr-stack-mcp (it depends on @ashlr/stack), install @ashlr/stack globally, or set STACK_BIN to an absolute path.`
-          : (err as Error).message;
+      const hint = isEnoent(err)
+        ? `Could not run the 'stack' CLI (${STACK.command}). Reinstall ashlr-stack-mcp (it depends on @ashlr/stack), install @ashlr/stack globally, or set STACK_BIN to an absolute path.`
+        : (err as Error).message;
       resolve({ stdout: "", stderr: hint, code: 127 });
     });
     child.on("close", (code, signal) =>
@@ -96,7 +93,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const tool = TOOLS.find((t) => t.name === request.params.name);
   if (!tool) {
     return {
-      content: [{ type: "text", text: `Unknown tool: ${request.params.name}` }],
+      content: [
+        {
+          type: "text",
+          text: unknownToolMessage(
+            request.params.name,
+            TOOLS.map((t) => t.name),
+          ),
+        },
+      ],
       isError: true,
     };
   }
@@ -106,7 +111,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     return { content: [{ type: "text", text: plan.error }], isError: true };
   }
   const { args, cwd } = plan;
-  const { stdout, stderr, code } = await runStack(args, cwd);
+  // JSON catalog reads run in-process — see local-tools.ts. Everything else
+  // spawns `stack`, including non-JSON forms and any call with side effects.
+  const { stdout, stderr, code } =
+    (await runCatalogTool(tool.name, input, cwd)) ?? (await runStack(args, cwd));
   const body =
     compactJsonOutput(stdout, args) + (stderr.trim() ? `\n\n[stderr]\n${stderr.trim()}` : "");
   return {
@@ -159,16 +167,7 @@ server.setRequestHandler(ListResourcesRequestSchema, async () => {
 
 server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
   const uri = request.params.uri;
-  const match = uri.match(/^stack:\/\/current\/(.+)$/);
-  if (!match) {
-    throw new Error(`Unknown resource uri: ${uri}`);
-  }
-  const rel = match[1];
-  if (![".stack.toml", ".stack.local.toml", ".mcp.json"].includes(rel)) {
-    throw new Error(`Refusing to read: ${rel}`);
-  }
-  const path = join(process.cwd(), rel);
-  if (!existsSync(path)) throw new Error(`${rel} does not exist in cwd.`);
+  const { rel, path } = resolveResource(uri, process.cwd());
   const text = readFileSync(path, "utf-8");
   return {
     contents: [

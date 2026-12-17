@@ -22,17 +22,18 @@ import {
   ListToolsRequestSchema,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import { unknownToolMessage } from "./cwd.ts";
 import { readServerVersion } from "./stack-bin.ts";
 
 const HOST = "127.0.0.1";
 const SEP = "__";
 
-export interface UpstreamSpec {
+interface UpstreamSpec {
   id: string;
   command: string;
   args: string[];
 }
-export interface UpstreamStatus {
+interface UpstreamStatus {
   ok: boolean;
   tools: number;
   error?: string;
@@ -40,7 +41,7 @@ export interface UpstreamStatus {
 type Route = { client: Client; tool: string };
 
 /** locus-mcp and lexicon come from PATH; stack is this package's own stdio server. */
-export function defaultUpstreams(): UpstreamSpec[] {
+function defaultUpstreams(): UpstreamSpec[] {
   const here = dirname(fileURLToPath(import.meta.url));
   return [
     { id: "locus", command: "locus-mcp", args: [] },
@@ -138,7 +139,10 @@ async function handle(
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     const route = ctx.routes.get(params.name);
     if (!route)
-      return { content: [{ type: "text", text: `Unknown tool: ${params.name}` }], isError: true };
+      return {
+        content: [{ type: "text", text: unknownToolMessage(params.name, [...ctx.routes.keys()]) }],
+        isError: true,
+      };
     return route.client.callTool({ name: route.tool, arguments: params.arguments ?? {} });
   });
   const hosts = [`${HOST}:${ctx.port()}`, `localhost:${ctx.port()}`];
@@ -194,7 +198,9 @@ async function main(argv: string[]): Promise<number> {
     const i = rest.indexOf("--port");
     const port = i === -1 ? 0 : Number(rest[i + 1]);
     if (!Number.isInteger(port) || port < 0 || port > 65535) {
-      console.error("--port must be an integer from 0 to 65535");
+      console.error(
+        "--port must be an integer from 0 to 65535 (0 picks a free port), for example `bun packages/mcp/src/local-lane.ts serve --port 8787`.",
+      );
       return 2;
     }
     const bridge = await startLaneBridge({ port });
@@ -209,4 +215,18 @@ async function main(argv: string[]): Promise<number> {
   return 2;
 }
 
-if (import.meta.main) process.exit(await main(process.argv.slice(2)));
+if (import.meta.main) {
+  // A failure here (e.g. serve on a busy port, an unreachable upstream) must
+  // print one line — top-level await turns a rejection into a stack trace.
+  process.exit(
+    await main(process.argv.slice(2)).catch((err: unknown) => {
+      const code = (err as NodeJS.ErrnoException | undefined)?.code;
+      console.error(
+        code === "EADDRINUSE"
+          ? "That port is already in use. Pass --port <n> for a different one."
+          : `local-lane: ${(err as Error).message}`,
+      );
+      return 1;
+    }),
+  );
+}

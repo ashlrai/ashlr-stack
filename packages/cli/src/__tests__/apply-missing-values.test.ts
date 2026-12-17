@@ -1,18 +1,10 @@
-import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { walkFiles } from "../../../core/src/__tests__/_harness.ts";
+import { tmpDirs } from "./_cli.ts";
 
 /**
  * Regression: `stack apply` used to run `phantom add <KEY> TODO_STACK_APPLY`
@@ -28,26 +20,9 @@ const CLI_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MARKER = "TODO_STACK_APPLY";
 const MISSING = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"];
 
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
+const newTmp = tmpDirs();
 
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-apply-missing-"));
-  createdDirs.push(dir);
-  return dir;
-}
-
-function walk(root: string): string[] {
-  return readdirSync(root).flatMap((name) => {
-    const path = join(root, name);
-    return statSync(path).isDirectory() ? walk(path) : [path];
-  });
-}
+const mkTmp = () => newTmp("stack-apply-missing-");
 
 // The test spawns a `bun` process that loads the real apply command; on
 // loaded machines a single spawn can take several seconds.
@@ -143,7 +118,7 @@ try {
 
     // No file left behind — project or HOME — mentions the placeholder.
     for (const root of [dir, home]) {
-      for (const file of walk(root)) {
+      for (const file of walkFiles(root)) {
         expect(readFileSync(file, "utf8")).not.toContain(MARKER);
       }
     }

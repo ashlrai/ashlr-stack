@@ -18,7 +18,6 @@ import {
   readProviderSecret,
   storeProviderSecret,
 } from "../providers/_credential-stage.ts";
-import aws from "../providers/aws.ts";
 import { providers } from "../providers/index.ts";
 import supabase from "../providers/supabase.ts";
 import { type Harness, readVault, setupFakePhantom } from "./_harness.ts";
@@ -179,7 +178,7 @@ describe("operation-owned credential persistence", () => {
         return { id: "inert" };
       },
     });
-    p.materialize = async (context, resource, auth) => {
+    p.materialize = async (context, _resource, auth) => {
       await storeProviderSecret(context, "FIXTURE_KEY", auth.token);
       return {
         secrets: { FIXTURE_KEY: auth.token, NEW_SLOT: "new" },
@@ -200,6 +199,11 @@ describe("operation-owned credential persistence", () => {
     const error = await run(p).catch((e: Error) => e);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toContain("already exists");
+    // Actionable without echoing the (possibly upstream-derived) secret name.
+    expect((error as Error).message).toContain(
+      "Run `phantom list` in your terminal to find it, `phantom remove <KEY>` to clear it, then retry.",
+    );
+    expect((error as Error).message).not.toContain("FIXTURE_KEY");
     expect(h.callsTo("add")).toHaveLength(1);
     expect(h.callsTo("remove")).toEqual([]);
     assertNoConfig();

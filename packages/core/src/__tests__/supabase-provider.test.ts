@@ -103,8 +103,10 @@ describe("supabase provider (mocked fetch)", () => {
     }) as typeof fetch;
 
     const ctx: ProviderContext = { cwd: process.cwd(), interactive: false, log: () => {} };
-    await expect(supabase.provision(ctx, { token: "t" }, {})).rejects.toThrow(
-      /SUPABASE_CREATE_FAILED|project creation failed/,
+    const err = await supabase.provision(ctx, { token: "t" }, {}).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "SUPABASE_CREATE_FAILED" });
+    expect((err as Error).message).toBe(
+      "Supabase refused to create the project (HTTP 429: rate limited). supabase is rate limiting requests. Wait a minute, then retry.",
     );
   });
 });

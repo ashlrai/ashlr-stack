@@ -58,7 +58,6 @@ export const PROVIDERS: Provider[] = [
     category: "Database",
     color: "00E699",
     blurb: "Serverless Postgres",
-    mcp: true,
     auth: "PAT",
   },
   {
@@ -104,7 +103,6 @@ export const PROVIDERS: Provider[] = [
     category: "Deploy",
     color: "FFFFFF",
     blurb: "Frontend platform",
-    mcp: true,
     auth: "PAT",
   },
   {
@@ -131,7 +129,6 @@ export const PROVIDERS: Provider[] = [
     category: "Deploy",
     color: "F38020",
     blurb: "Workers, R2, D1",
-    mcp: true,
     auth: "PAT",
   },
   {
@@ -178,7 +175,7 @@ export const PROVIDERS: Provider[] = [
     category: "Cloud",
     color: "0080FF",
     blurb: "Droplets, Kubernetes, managed DBs",
-    auth: "PAT",
+    auth: "API key",
     keyOnly: true,
   },
   {
@@ -234,7 +231,7 @@ export const PROVIDERS: Provider[] = [
     category: "AI",
     color: "E5E7EB",
     blurb: "OSS model inference",
-    auth: "PAT",
+    auth: "API key",
     keyOnly: true,
   },
   {
@@ -293,7 +290,7 @@ export const PROVIDERS: Provider[] = [
     category: "Observability",
     color: "F46800",
     blurb: "Dashboards + alerting",
-    auth: "PAT",
+    auth: "API key",
     keyOnly: true,
   },
 
@@ -315,7 +312,6 @@ export const PROVIDERS: Provider[] = [
     category: "Payments",
     color: "635BFF",
     blurb: "Billing, subscriptions, tax",
-    mcp: true,
     auth: "API key",
     keyOnly: true,
   },
