@@ -6,6 +6,7 @@
 
 **Changed**
 
+- A stray positional now says where the value goes: `stack scan ./app` suggests `stack scan --path ./app`, and likewise for `--from`, `--dir`, `--file` and `--platform`. A bare group (`stack env`, `stack templates`) lists its subcommands on the error line. "Did you mean" suggestions allow one edit per three letters of a short name, so `mcp` no longer suggests `ci`. `stack providers --category` with a mistyped category suggests the nearest one. A failed `npm` step in `stack upgrade` names the exact `npm` command to run to see its error.
 - `stack import --from /abs/path/.env` reads that absolute path instead of looking for it under the current directory. `stack scan --path` says whether the path is missing or is a file and how to fix each; `stack swap`, `stack clone`, `stack deps` and `stack scan --confidence` failures name the command to run next. The MCP servers answer an unknown tool name with the near miss (`stack_lsit` -> `stack_list`), and every `cwd` refusal says what to pass instead. "Did you mean" suggestions treat two swapped letters as one typo.
 - The MCP server's resource errors (`stack://current/...`) name the valid URIs, the allowed files, or the command that creates a missing file (`stack init`, `stack add <provider>`) instead of "Unknown resource uri" / "does not exist in cwd".
 - A provider API refusal says what was refused, the HTTP status and the fix for that status, in one shape for Supabase, Neon, Turso, Vercel and Sentry: a 401 says the stored credential expired and to run `stack login <provider>`, a 403 that it lacks scope, a 402 that the account hit a plan limit, a 429 to wait a minute, and a 5xx that the provider is failing (and, on a create, to check its dashboard before retrying). The provider's own reason is one line of at most 200 characters instead of the raw response body. `stack add` for a service already in the stack gives the `stack info`, `stack add <provider> --use <id>` and `stack remove` commands with the provider's name. An empty key or token prompt, a Cloudflare or Turso token that sees no account, and a browser sign-in whose callback server cannot start or returns no code each say what happened.
@@ -31,6 +32,7 @@
 
 **Documentation**
 
+- The three scan pages are one [scan guide](docs/scan-guide.md) (inputs, JSON output, errors and recovery). `docs/scan-output-examples.md` and `docs/scan-troubleshooting.md` are gone, and the docs index and `STACK.md` link the guide. A test runs the guide's commands against the CLI.
 - Docs point published claims at 0.3.16 (#1661).
 - The site deploy notes describe the one path in use. `packages/site/DEPLOY.md` is folded into `packages/site/README.md`, and the unused Cloudflare Pages files (`wrangler.toml`, `public/_headers`, `public/_redirects`) and the commented-out Cloudflare job in `deploy-site.yml` are removed. The `/install`, `/cli`, `/mcp`, `/providers` and `/templates` aliases in `_redirects` never worked on the Vercel-hosted site.
 - Agent instruction files no longer ask for the removed "Agent used" pull request line.
