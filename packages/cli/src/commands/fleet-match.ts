@@ -83,7 +83,7 @@ interface FleetMatchFlags {
   tier?: string;
 }
 
-export interface FleetMatchJobInfo {
+interface FleetMatchJobInfo {
   id: string;
   found: boolean;
   /** The lane/pool the queue proposed for this job, when known. Informational
