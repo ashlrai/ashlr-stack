@@ -23,7 +23,8 @@ describe("dist/server.js", () => {
   test("is a node bundle that ships no Ajv", () => {
     const bundle = readFileSync(bundlePath, "utf8");
     expect(bundle.split("\n", 1)[0]).toBe("#!/usr/bin/env node");
-    expect(statSync(bundlePath).mode & 0o111).not.toBe(0);
+    // Windows has no POSIX execute bits, so stat reports none there.
+    if (process.platform !== "win32") expect(statSync(bundlePath).mode & 0o111).not.toBe(0);
     expect(bundle).not.toMatch(/\bajv\b/i);
     expect(bundle).not.toContain("fast-uri");
     expect(bundle).toContain("class NoJsonSchemaValidator");
