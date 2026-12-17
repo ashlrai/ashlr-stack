@@ -2,20 +2,70 @@
 // entry imports when the entry starts with `#!` (about 54 KB of dist/index.js,
 // parsed on every run). Run from source with `bun run src/index.ts`; the build
 // script gives dist/index.js its node shebang. See src/__tests__/bundle.test.ts.
-import { existsSync } from "node:fs";
+import { existsSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { defineCommand } from "citty";
 import { EXIT_CODES } from "./exit-codes.ts";
-import { buildHandshake } from "./lib/handshake.ts";
 import { lazyCommand } from "./lib/lazy-command.ts";
-import { normalizeKebabFlags } from "./lib/normalize-args.ts";
-import { installSynchronousStdio } from "./lib/sync-stdout.ts";
 
 // Single source of truth for the CLI version. citty wires this into `--help`
 // and we also use it for `stack --version` (citty ships a standalone flag when
 // `version` is on the meta object — but older citty needs a fallback, below).
 const VERSION = "0.3.16";
+
+const rawArgs = process.argv.slice(2);
+
+/**
+ * Write all of `text` to fd 1 before returning. `writeSync` goes straight to
+ * the file descriptor — nothing is queued for `process.exit` to drop, and the
+ * fast paths below never touch `process.stdout` (about 10 ms of stream
+ * construction under Bun on the first access).
+ */
+function writeStdoutSync(text: string): void {
+  const bytes = Buffer.from(text);
+  let offset = 0;
+  while (offset < bytes.length) {
+    try {
+      offset += writeSync(1, bytes.subarray(offset));
+    } catch (err) {
+      // A non-blocking fd retries; EPIPE/a closed fd means the reader is
+      // gone — nothing more to do either way.
+      if ((err as NodeJS.ErrnoException).code === "EAGAIN") continue;
+      break;
+    }
+  }
+}
+
+// `stack --version` is the most common bare invocation — scripts, MCP
+// clients and doctor probes parse it. It and the companion handshake answer
+// before citty, the stdio patch and the command table below evaluate. The
+// root `run` contract is the bare version string on exactly this argv.
+if (rawArgs.length === 1 && rawArgs[0] === "--version") {
+  writeStdoutSync(`${VERSION}\n`);
+  process.exit(EXIT_CODES.OK);
+}
+// The companion handshake answers before the dispatcher, update check and
+// telemetry too: it must stay local and fast (docs/ashlr-handshake.md).
+const dashDash = rawArgs.indexOf("--");
+const prePassthrough = dashDash === -1 ? rawArgs : rawArgs.slice(0, dashDash);
+if (
+  !prePassthrough.includes("--help") &&
+  !prePassthrough.includes("-h") &&
+  (prePassthrough.includes("--ashlr-handshake") || prePassthrough.includes("--ashlrHandshake"))
+) {
+  const { buildHandshake } = await import("./lib/handshake.ts");
+  writeStdoutSync(`${JSON.stringify(buildHandshake(VERSION))}\n`);
+  process.exit(EXIT_CODES.OK);
+}
+
+// The dispatched path. citty, the stdio patch and run-cli evaluate now —
+// after the machine-facing fast paths have returned.
+const [{ defineCommand }, { installSynchronousStdio }, { normalizeKebabFlags }] = await Promise.all(
+  [import("citty"), import("./lib/sync-stdout.ts"), import("./lib/normalize-args.ts")],
+);
+// Before any output: outroError exits the process, and Bun 1.2 drops queued
+// stdout writes on exit unless they were written synchronously.
+installSynchronousStdio();
 
 const main = defineCommand({
   meta: {
@@ -397,33 +447,6 @@ const main = defineCommand({
     ),
   },
 });
-
-// The companion handshake answers before the update check and telemetry:
-// it must stay local and fast (docs/ashlr-handshake.md).
-const rawArgs = process.argv.slice(2);
-
-// Before any output: outroError exits the process, and Bun 1.2 drops queued
-// stdout writes on exit unless they were written synchronously.
-installSynchronousStdio();
-
-// `stack --version` is the most common bare invocation — scripts, MCP
-// clients and doctor probes parse it. Answer before the dispatcher,
-// update check and handshake machinery run; the root `run` contract is
-// the bare version string on exactly this argv.
-if (rawArgs.length === 1 && rawArgs[0] === "--version") {
-  process.stdout.write(`${VERSION}\n`);
-  process.exit(EXIT_CODES.OK);
-}
-const dashDash = rawArgs.indexOf("--");
-const prePassthrough = dashDash === -1 ? rawArgs : rawArgs.slice(0, dashDash);
-if (
-  !prePassthrough.includes("--help") &&
-  !prePassthrough.includes("-h") &&
-  (prePassthrough.includes("--ashlr-handshake") || prePassthrough.includes("--ashlrHandshake"))
-) {
-  process.stdout.write(`${JSON.stringify(buildHandshake(VERSION))}\n`);
-  process.exit(EXIT_CODES.OK);
-}
 
 const _startMs = Date.now();
 const updateCheck = new AbortController();

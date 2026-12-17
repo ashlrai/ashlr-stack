@@ -1,11 +1,11 @@
 /**
  * The JSON read tools (stack_providers / stack_templates_list /
  * stack_recommend without save / stack_list / stack_deps /
- * stack_projects_list) are served in-process instead of spawning the CLI:
- * they read only the embedded provider catalog, the project config and the
- * local registry. A marker file written by a fake STACK_BIN proves no
- * dispatch happened; the same tools' non-JSON and stateful (`save`) forms
- * still reach the CLI.
+ * stack_projects_list / stack_scan) are served in-process instead of spawning
+ * the CLI: they read only the embedded provider catalog, the project config,
+ * the local registry and the project directory listing. A marker file written
+ * by a fake STACK_BIN proves no dispatch happened; the same tools' non-JSON
+ * and stateful (`save`) forms still reach the CLI.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -187,11 +187,35 @@ describe("catalog tools served in-process", () => {
     expect(text(res)).toBe("contract fixture");
     expect(existsSync(marker)).toBe(true);
   }, 15_000);
+
+  test("stack_scan reads the project directory in-process", async () => {
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ dependencies: { "@supabase/supabase-js": "^2.45.0" } }),
+    );
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_scan", arguments: {} });
+    expect(res.isError).toBe(false);
+    const report = JSON.parse(text(res));
+    expect(report.hits.map((h: { provider: string }) => h.provider)).toEqual(["supabase"]);
+    expect(existsSync(marker)).toBe(false);
+    rmSync(join(root, "package.json"), { force: true });
+  }, 15_000);
+
+  test("stack_scan on a bad confidence answers like the CLI without spawning", async () => {
+    rmSync(marker, { force: true });
+    const res = await client.callTool({
+      name: "stack_scan",
+      arguments: { confidence: "nope" },
+    });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toContain('Unknown confidence "nope"');
+    expect(existsSync(marker)).toBe(false);
+  }, 15_000);
 });
 
 describe("runCatalogTool", () => {
   test("returns undefined for non-catalog tools and non-JSON catalog calls", async () => {
-    await expect(runCatalogTool("stack_scan", { json: true })).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_status", { json: true })).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_providers", {})).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_providers", { json: false })).resolves.toBeUndefined();
