@@ -32,18 +32,51 @@ interface RunCliOptions {
  * (CI picks the bracketed usage-error format and skips the update check);
  * `env` is merged last, so a caller can override either.
  */
+const SPAWN_SYNC_IGNORES_TIMEOUT =
+  typeof Bun !== "undefined" && Bun.semver.satisfies(Bun.version, "<1.2.5");
+
+const TIMEOUT_WATCHDOG = `(async () => {
+const cmd = JSON.parse(process.env._STACK_TEST_CMD ?? "[]");
+const ms = Number(process.env._STACK_TEST_TIMEOUT_MS ?? "0");
+const p = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" });
+let timedOut = false;
+const timer = setTimeout(() => { timedOut = true; p.kill("SIGKILL"); }, ms);
+const [out, err, code] = await Promise.all([
+  new Response(p.stdout).text(),
+  new Response(p.stderr).text(),
+  p.exited,
+]);
+clearTimeout(timer);
+if (out) process.stdout.write(out);
+if (err) process.stderr.write(err);
+if (timedOut) process.kill(process.pid, "SIGKILL");
+process.exit(code);
+})();`;
+
 export function runCli(
   args: string[],
   cwd?: string,
   env: Record<string, string> = {},
   options: RunCliOptions = {},
 ): CliResult {
-  const result = spawnSync(process.execPath, [CLI_ENTRY, ...args], {
-    encoding: "utf8",
-    cwd,
-    env: { ...process.env, NO_COLOR: "1", CI: "1", ...env },
-    timeout: options.timeout,
-  });
+  const childEnv = { ...process.env, NO_COLOR: "1", CI: "1", ...env };
+  const result =
+    options.timeout !== undefined && SPAWN_SYNC_IGNORES_TIMEOUT
+      ? spawnSync(process.execPath, ["-e", TIMEOUT_WATCHDOG], {
+          encoding: "utf8",
+          cwd,
+          env: {
+            ...childEnv,
+            _STACK_TEST_CMD: JSON.stringify([process.execPath, CLI_ENTRY, ...args]),
+            _STACK_TEST_TIMEOUT_MS: String(options.timeout),
+          },
+        })
+      : spawnSync(process.execPath, [CLI_ENTRY, ...args], {
+          encoding: "utf8",
+          cwd,
+          env: childEnv,
+          timeout: options.timeout,
+        });
   return {
     stdout: result.stdout ?? "",
     stderr: result.stderr ?? "",

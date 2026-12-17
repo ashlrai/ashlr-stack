@@ -167,6 +167,29 @@ async function captureCallback(args: CaptureArgs): Promise<{ code: string; redir
     };
     server.on("close", clearTimer);
 
+    // Close the listener and drain keep-alive sockets before settling so a
+    // back-to-back flow on port 8787 never hits a half-closed server or stale
+    // keep-alive connection (notably under Bun 1.2.0's node:http).
+    const shutdownAndSettle = (settle: () => void) => {
+      clearTimer();
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        settle();
+      };
+      try {
+        // Call closeAllConnections() BEFORE close(): in Bun 1.2.0's node:http,
+        // close() clears the internal server handle and calls stop(false), making
+        // a subsequent closeAllConnections() a no-op; calling it first runs
+        // stop(true) so port 8787 is released immediately.
+        server.closeAllConnections?.();
+        server.close(done);
+      } catch {
+        done();
+      }
+    };
+
     listenWithFallback(server, STACK_OAUTH_PORT, (port) => {
       const redirectUri = `http://127.0.0.1:${port}/callback`;
 
@@ -174,54 +197,53 @@ async function captureCallback(args: CaptureArgs): Promise<{ code: string; redir
       // slow port binding or fallback never races timeoutMs or closes an
       // unlistening server.
       timer = setTimeout(() => {
-        clearTimer();
-        server.close();
-        reject(new StackError("OAUTH_TIMEOUT", `${args.providerName} auth timed out.`));
+        shutdownAndSettle(() =>
+          reject(new StackError("OAUTH_TIMEOUT", `${args.providerName} auth timed out.`)),
+        );
       }, args.timeoutMs);
 
       server.on("request", (req, res) => {
         if (!req.url) {
-          res.writeHead(400).end();
+          res.writeHead(400, { connection: "close" }).end();
           return;
         }
         if (req.url !== "/callback" && !req.url.startsWith("/callback?")) {
-          res.writeHead(404).end();
+          res.writeHead(404, { connection: "close" }).end();
           return;
         }
         const params = new URLSearchParams(req.url.slice("/callback".length));
         const receivedState = params.get("state");
         if (receivedState !== args.state) {
           // Another tab or an earlier sign-in must not settle this flow.
-          res.writeHead(400, { "content-type": "text/html" }).end(htmlPage("error"));
+          res
+            .writeHead(400, { "content-type": "text/html", connection: "close" })
+            .end(htmlPage("error"));
           return;
         }
         const code = params.get("code");
         const error = params.get("error");
         if (error || !code) {
+          const failure = error
+            ? new StackError(
+                "OAUTH_DENIED",
+                `${args.providerName} auth denied${error === "access_denied" ? " (access_denied)" : ""}.`,
+              )
+            : new StackError(
+                "OAUTH_STATE_MISMATCH",
+                `The ${args.providerName} sign-in page came back without an authorization code, so nothing was stored.`,
+              );
           res
             .writeHead(400, { "content-type": "text/html", connection: "close" })
             .end(htmlPage("error"));
-          clearTimer();
-          server.close();
-          reject(
-            error
-              ? new StackError(
-                  "OAUTH_DENIED",
-                  `${args.providerName} auth denied${error === "access_denied" ? " (access_denied)" : ""}.`,
-                )
-              : new StackError(
-                  "OAUTH_STATE_MISMATCH",
-                  `The ${args.providerName} sign-in page came back without an authorization code, so nothing was stored.`,
-                ),
-          );
+          // Do not rely on res.end()'s callback (Bun 1.2.0 intermittently drops it);
+          // let the response flush on the current tick, then close and settle.
+          setTimeout(() => shutdownAndSettle(() => reject(failure)), 0);
           return;
         }
         res
           .writeHead(200, { "content-type": "text/html", connection: "close" })
           .end(htmlPage("ok"));
-        clearTimer();
-        server.close();
-        resolve({ code, redirectUri });
+        setTimeout(() => shutdownAndSettle(() => resolve({ code, redirectUri })), 0);
       });
 
       const params = new URLSearchParams({

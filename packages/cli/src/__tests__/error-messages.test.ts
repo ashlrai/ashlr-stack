@@ -124,7 +124,8 @@ describe("actionable errors", () => {
   });
 
   test("add --use with an empty id shows the full command", () => {
-    const r = stack(["add", "vercel", "--use", "", "--dry-run"], project());
+    // Pass --use= rather than ["--use", ""] because Bun 1.2.0's spawnSync drops empty-string argv entries.
+    const r = stack(["add", "vercel", "--use=", "--dry-run"], project());
     expect(r.code).toBe(1);
     expect(r.out).toContain("`stack add vercel --use <resource-id>`");
     expect(r.out).toContain("Drop --use to create a new one.");

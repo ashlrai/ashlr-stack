@@ -1,5 +1,4 @@
 import { afterAll, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -28,15 +27,23 @@ process.exitCode = 3;
 `,
 );
 
-function launch(args: string[]) {
-  return spawnSync("node", [join(root, "bin", "stack.mjs"), ...args], {
-    encoding: "utf8",
+async function launch(args: string[]) {
+  // Use Bun.spawn instead of spawnSync because Bun 1.2.0's spawnSync omits r.pid.
+  const proc = Bun.spawn(["node", join(root, "bin", "stack.mjs"), ...args], {
     env: { PATH: process.env.PATH ?? "" },
+    stdout: "pipe",
+    stderr: "pipe",
   });
+  const [stdout, stderr, status] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return { pid: proc.pid, status, stdout, stderr };
 }
 
-test("the JS fallback runs the bundle in the launcher process", () => {
-  const r = launch(["providers", "--json", "--", "x y"]);
+test("the JS fallback runs the bundle in the launcher process", async () => {
+  const r = await launch(["providers", "--json", "--", "x y"]);
   expect(r.stderr).toBe("");
   const seen = JSON.parse(r.stdout);
   // argv[1] stays the launcher, so no second node process was started.
@@ -45,6 +52,6 @@ test("the JS fallback runs the bundle in the launcher process", () => {
   expect(seen.args).toEqual(["providers", "--json", "--", "x y"]);
 });
 
-test("the bundle's exit code is the launcher's exit code", () => {
-  expect(launch(["--version"]).status).toBe(3);
+test("the bundle's exit code is the launcher's exit code", async () => {
+  expect((await launch(["--version"])).status).toBe(3);
 });
