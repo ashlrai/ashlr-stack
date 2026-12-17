@@ -29,7 +29,7 @@ export const DEFAULT_TITLE = "Ashlr Stack: the control plane for your entire dev
 export const DEFAULT_DESCRIPTION =
   "Plan and configure supported services for a local development project, using Stack CLI workflows and its MCP bridge.";
 
-export interface OgMetaInput {
+interface OgMetaInput {
   title?: string;
   description?: string;
   /** Absolute or site-root-relative URL for the OG image. */
@@ -44,7 +44,7 @@ export interface OgMetaInput {
   imageAlt?: string;
 }
 
-export interface OgMetaTag {
+interface OgMetaTag {
   /** HTML attribute used (property vs name). */
   attr: "property" | "name";
   key: string;

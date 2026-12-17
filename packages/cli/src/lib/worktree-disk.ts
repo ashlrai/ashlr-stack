@@ -42,7 +42,16 @@ function git(repo: string, args: string[]) {
 export async function collectWorktreeDisk(repoPath: string, base?: string) {
   const repo = resolve(repoPath);
   const list = git(repo, ["worktree", "list", "--porcelain", "-z"]);
-  if (list.status !== 0) throw new Error("Cannot list worktrees for the requested repository");
+  if (list.status !== 0) {
+    // No exit status means git itself did not run (not installed, or timed out).
+    const why =
+      list.status === null
+        ? `git could not run (${list.error?.message ?? "no exit status"}). Install git and check it is on PATH`
+        : `git reported: ${list.stderr.trim().split("\n")[0] || `exit ${list.status}`}. Run this inside a git repository`;
+    throw new Error(
+      `Cannot list worktrees in ${repo}: ${why}, or pass \`stack worktree-disk --repo <path>\`.`,
+    );
+  }
   const defaultRef = git(repo, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]);
   const target = base ?? (defaultRef.status === 0 ? defaultRef.stdout.trim() : "main");
   // Resolve the ref once so a missing base cannot be mistaken for an unmerged branch.

@@ -55,7 +55,7 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
   if (config.services[provider.name] && !existingResourceId) {
     throw new StackError(
       "SERVICE_ALREADY_ADDED",
-      `${provider.displayName} is already in this stack. Pass existingResourceId to re-attach, or remove it first.`,
+      `${provider.displayName} is already in this stack, so nothing was added. Run \`stack info ${provider.name}\` to see it, \`stack add ${provider.name} --use <id>\` to attach a different resource, or \`stack remove ${provider.name}\` first to start over.`,
     );
   }
 

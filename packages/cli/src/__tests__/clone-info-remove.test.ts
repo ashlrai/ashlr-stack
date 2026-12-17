@@ -1,10 +1,9 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
 /**
  * Behavior contracts for the human (non-JSON) paths of `stack clone`,
@@ -13,21 +12,7 @@ import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__
  * network or a real vault.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
-
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) {
-    const d = created.pop();
-    if (d) rmSync(d, { recursive: true, force: true });
-  }
-});
-
-function tmp(prefix: string): string {
-  const d = mkdtempSync(join(tmpdir(), prefix));
-  created.push(d);
-  return d;
-}
+const tmp = tmpDirs();
 
 interface Shims {
   /** A fake `git clone` that creates the target (and a .stack.toml when `committed`). */
@@ -144,7 +129,7 @@ describe("stack clone", () => {
       git: { committed: false },
     });
     expect(r.code).toBe(1);
-    expect(r.out).toContain("suspicious target path");
+    expect(r.out).toContain('cannot start with "-" or contain ".."');
     expect(existsSync(join(cwd, "..", "escape"))).toBe(false);
   });
 

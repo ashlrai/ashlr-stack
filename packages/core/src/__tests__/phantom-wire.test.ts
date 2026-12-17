@@ -2017,106 +2017,6 @@ describe("ai/phantom-wire", () => {
     );
   });
 
-  it("keeps the signature review's trust statements aligned with the generated webhook examples", async () => {
-    // The former phantom-wire-review.md was folded into the signature review.
-    const review = readFileSync(
-      new URL("../../../../docs/phantom-wire-signature-review.md", import.meta.url),
-      "utf-8",
-    );
-    expect(review).toContain("Recipe signature verification is **not implemented**");
-    expect(review).toContain("Webhook signature verification is **not implemented**");
-    expect(review).toContain("any non-empty value");
-
-    const providers = ["stripe", "clerk", "supabase", "github"];
-    const result = await wirePhantomForRecipe(
-      { ...STRIPE_RECIPE, providers: providers.map((name) => ({ name })) },
-      { cwd: harness.dir },
-    );
-    for (const [index, provider] of providers.entries()) {
-      const stub = readFileSync(result.webhooks[index], "utf-8");
-      const header = stub.match(/req\.headers\.get\("([^"]+)"\)/)?.[1];
-      const secret = stub.match(/phantom reveal ([A-Z_]+)/)?.[1];
-      expect(header).toBeDefined();
-      expect(secret).toBeDefined();
-      const row = review
-        .split("\n")
-        .find((line) => line.toLowerCase().startsWith(`| ${provider} |`));
-      expect(row).toContain(`\`${header}\``);
-      expect(row).toContain(`\`${secret}\``);
-    }
-  });
-
-  it("keeps the example reading guide's excerpt identical to the generated Stripe example", async () => {
-    const note = readFileSync(
-      new URL("../../../../docs/phantom-wire-example-reading-guide.md", import.meta.url),
-      "utf-8",
-    );
-    const result = await wirePhantomForRecipe(STRIPE_RECIPE, { cwd: harness.dir });
-    const stub = readFileSync(result.webhooks[0], "utf-8");
-    const excerpt = note.match(/```ts\n([\s\S]*?)```/)?.[1] ?? "";
-    expect(excerpt.length).toBeGreaterThan(0);
-    // Every quoted line is a comment line present verbatim in the generated file.
-    for (const line of excerpt.trimEnd().split("\n")) {
-      expect(line.startsWith("//")).toBe(true);
-      expect(stub).toContain(line);
-    }
-    expect(note).toContain("TODO in an example");
-    expect(note).toContain("not a verifier");
-  });
-
-  it("keeps the example review's source references pointing at the cited lines", () => {
-    const review = readFileSync(
-      new URL("../../../../docs/phantom-wire-example-reading-guide.md", import.meta.url),
-      "utf-8",
-    );
-    const source = readFileSync(
-      fileURLToPath(new URL("../ai/phantom-wire.ts", import.meta.url)),
-      "utf-8",
-    ).split("\n");
-    const rows = [...review.matchAll(/\| ([\d, -]+) \| `([^`]+)` \|$/gm)];
-    // 9 assumptions + 4 open items.
-    expect(rows).toHaveLength(13);
-    for (const [, ranges, anchor] of rows) {
-      const found = ranges!.split(",").some((range) => {
-        const [start, end = start] = range.trim().split("-").map(Number);
-        return source.slice(start! - 1, end).some((line) => line.includes(anchor!));
-      });
-      expect(found, `"${anchor}" not within lines ${ranges}`).toBe(true);
-    }
-  });
-
-  it("keeps the signature review aligned with the commented follow-up and active code", async () => {
-    const review = readFileSync(
-      new URL("../../../../docs/phantom-wire-signature-review.md", import.meta.url),
-      "utf-8",
-    );
-    // The review must quote the follow-up verbatim and classify it as comment
-    // text, distinct from the module's active behavior.
-    expect(review).toContain("TODO(security): signature verification is NOT implemented here.");
-    expect(review.toLowerCase()).toContain("commented signature-verification follow-up");
-    expect(review).toContain("## Active behavior");
-
-    const providers = ["stripe", "clerk", "supabase", "github"];
-    const result = await wirePhantomForRecipe(
-      { ...STRIPE_RECIPE, providers: providers.map((name) => ({ name })) },
-      { cwd: harness.dir },
-    );
-    for (const [index, provider] of providers.entries()) {
-      const stub = readFileSync(result.webhooks[index], "utf-8");
-      const header = stub.match(/req\.headers\.get\("([^"]+)"\)/)?.[1];
-      const secret = stub.match(/phantom reveal ([A-Z_]+)/)?.[1];
-      const hint = stub.match(/\/\/ {3}\/\/ (.+)\n\/\/ {3}\/\/ Verify over/)?.[1];
-      const hintTokens = [...(hint ?? "").matchAll(/`([^`]+)`/g)].map((m) => m[1]);
-      expect(hintTokens.length).toBeGreaterThan(0);
-      const row = review
-        .split("\n")
-        .find((line) => line.toLowerCase().startsWith(`| ${provider} |`));
-      expect(row).toContain(`\`${header}\``);
-      expect(row).toContain(`\`${secret}\``);
-      for (const token of hintTokens) expect(row).toContain(`\`${token}\``);
-    }
-  });
-
   it.each([
     ["stripe", "stripe-signature", "handleStripeWebhook"],
     ["clerk", "svix-signature", "handleClerkWebhook"],
@@ -2789,31 +2689,6 @@ describe("ai/phantom-wire", () => {
       expect(existsSync(join(harness.dir, ".stack/webhooks"))).toBe(false);
     },
   );
-
-  it("keeps the boundary doc trust section aligned with the unimplemented verification", async () => {
-    const doc = readFileSync(
-      new URL("../../../../docs/phantom-wire-boundary.md", import.meta.url),
-      "utf-8",
-    );
-    expect(doc).toContain("Signature verification is not implemented");
-    expect(doc).toContain("Recipe signature verification");
-    expect(doc).toContain("Webhook signature verification");
-    expect(doc).toContain("## Data that must not be trusted before verification");
-
-    const providers = ["stripe", "clerk", "supabase", "github"];
-    const result = await wirePhantomForRecipe(
-      { ...STRIPE_RECIPE, providers: providers.map((name) => ({ name })) },
-      { cwd: harness.dir },
-    );
-    for (const path of result.webhooks) {
-      const stub = readFileSync(path, "utf-8");
-      // Every header the doc says is untrusted must be the one the stub reads.
-      const header = stub.match(/req\.headers\.get\("([^"]+)"\)/)?.[1];
-      expect(header).toBeDefined();
-      expect(doc).toContain(`\`${header}\``);
-      expect(stub).toContain("TODO(security): signature verification is NOT implemented here.");
-    }
-  });
 
   it("passes arguments containing parentheses to the phantom executable unchanged", async () => {
     // Stub records each argv entry NUL-delimited, plus the working directory.

@@ -19,12 +19,12 @@
  *   3. (none)                                    — fall back to PAT paste
  */
 
-const OAUTH_DEFAULTS = {
+export const OAUTH_DEFAULTS = {
   supabase: "",
   github: "",
 } as const;
 
-export type OAuthProviderName = keyof typeof OAUTH_DEFAULTS;
+type OAuthProviderName = keyof typeof OAUTH_DEFAULTS;
 
 export function resolveOAuthClientId(
   provider: OAuthProviderName,

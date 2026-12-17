@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { normalizeKebabFlags } from "../lib/normalize-args.ts";
 
 /**
- * Parser-level guard for the kebab→camel rewrite. citty 0.1.6 silently ignores
+ * Parser-level guard for the kebab→camel rewrite. citty 0.1.x silently ignored
  * `--dry-run` when the arg key is `dryRun` with `default: false`; we normalize
  * the raw argv so the documented kebab spelling maps onto the declared key.
  */

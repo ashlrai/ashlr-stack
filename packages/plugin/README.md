@@ -45,3 +45,7 @@ This plugin brings Stack, one tool in the [Ashlr ecosystem](https://github.com/a
 ## Contributing
 
 Coding agents maintain this plugin through pull requests in [ashlrai/ashlr-stack](https://github.com/ashlrai/ashlr-stack). Humans and agents follow the same [contributor path](https://github.com/ashlrai/ashlr-stack/blob/main/CONTRIBUTING.md#contribute-with-an-agent): fork, install, run the checks, open a PR, and merge through the merge queue once the required CI Gate check passes. `packages/site/tests/doc-facts.test.ts` checks the slash-command list above against `commands/*.md`, so add or remove a command file and its line here in the same PR.
+
+## License
+
+MIT. See [LICENSE](../../LICENSE).

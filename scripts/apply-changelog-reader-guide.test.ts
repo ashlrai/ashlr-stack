@@ -406,6 +406,19 @@ describe("upgrading from the old wiring", () => {
     return [fix[0], original[0]];
   };
 
+  const expectHistoricalPlaceholder = (fix: string, original: string) => {
+    expect(fix).toContain(
+      "Previously, wiring ran `phantom add <KEY> TODO_STACK_APPLY --rotate` (then without `--rotate`) for every declared secret. " +
+        "Phantom Secrets refuses values in argv and has no `--rotate`, so every call failed and the printed `envelopes` count was always 0.",
+    );
+    expect(original).toContain(
+      "Historically, wiring attempted to write a `TODO_STACK_APPLY` placeholder for each declared secret, but those calls failed; the 0.2.1 fix above removed the attempts.",
+    );
+    for (const entry of [fix, original]) {
+      expect(entry.match(/\bTODO_STACK_APPLY\b/g)).toHaveLength(1);
+    }
+  };
+
   test("section explains why the historical placeholder wording stays", () => {
     for (const claim of [
       "That behavior is historical",
@@ -428,12 +441,8 @@ describe("upgrading from the old wiring", () => {
     const [siteFix, siteOriginal] = placeholderEntries(changelogs[1]);
     expect(siteFix).toBe(rootFix);
     expect(siteOriginal).toBe(rootOriginal);
-    for (const entry of [rootFix, rootOriginal]) {
-      expect(entry).toContain("TODO_STACK_APPLY");
-      expect(entry).toContain("failed");
-    }
+    expectHistoricalPlaceholder(rootFix, rootOriginal);
     expect(rootFix).toContain("The wiring step never writes to the vault or fills in missing values.");
-    expect(rootOriginal).toContain("Historically, wiring attempted to write a `TODO_STACK_APPLY` placeholder");
     // Each copy names TODO_STACK_APPLY on exactly those two lines, as Verify says.
     for (const changelog of changelogs) {
       expect(changelog.split("\n").filter((line) => line.includes("TODO_STACK_APPLY"))).toHaveLength(2);
@@ -447,6 +456,15 @@ describe("upgrading from the old wiring", () => {
         expect(() => placeholderEntries(changelogs[index === 0 ? 1 : 0])).not.toThrow();
       }
     }
+  });
+
+  test("the historical placeholder check catches changes within either changelog entry", () => {
+    const [fix, original] = placeholderEntries(read("CHANGELOG.md"));
+    expect(() => expectHistoricalPlaceholder(fix.replace("Previously, wiring ran", "Wiring runs"), original)).toThrow();
+    expect(() =>
+      expectHistoricalPlaceholder(fix, original.replace("those calls failed", "those calls succeeded")),
+    ).toThrow();
+    expect(() => expectHistoricalPlaceholder(fix, `${original} Use \`TODO_STACK_APPLY\` for missing values.`)).toThrow();
   });
 });
 
@@ -872,7 +890,6 @@ describe("root and site comparison", () => {
   const comparison = doc;
   const sources = paths.map(read);
 
-
   // Identify each entry by its release, subsection and opening text. Include the
   // indented examples and sub-bullets so wording changes there are also detected.
   const entries = [
@@ -894,12 +911,15 @@ describe("root and site comparison", () => {
     const sectionBody = releaseBody?.split(`${section}\n`)[1]?.split("\n### ")[0];
     const matches = sectionBody?.split(/\n(?=- )/).filter((part) => part.startsWith(opening)) ?? [];
     expect(matches, `${release} / ${section} / ${opening}`).toHaveLength(1);
-    return matches[0].trimEnd();
+    // Preserve trailing spaces on the entry itself, including Markdown hard breaks.
+    return matches[0].replace(/\n+$/, "");
   }
 
   test("the documented apply entries match in both checked-in changelogs", () => {
     for (const [release, section, opening] of entries) {
-      expect(entry(sources[0], release, section, opening)).toBe(entry(sources[1], release, section, opening));
+      expect(entry(sources[1], release, section, opening), `${release} / ${section} / ${opening}`).toBe(
+        entry(sources[0], release, section, opening),
+      );
     }
     expect(sources[0]).toBe(sources[1]);
     expect(comparison).toContain("**no wording differences**");
@@ -908,6 +928,14 @@ describe("root and site comparison", () => {
       expect(comparison).toContain(location);
     }
     expect(comparison).toContain("diff -u CHANGELOG.md packages/site/src/data/CHANGELOG.md");
+  });
+
+  test("the Unreleased stack apply comparison detects trailing spaces in the entry", () => {
+    const location = entries[0];
+    const sourceEntry = entry(sources[0], ...location);
+    const siteEntry = entry(sources[1], ...location);
+    const changedSite = sources[1].replace(`${siteEntry}\n`, `${siteEntry}  \n`);
+    expect(entry(changedSite, ...location)).toBe(`${sourceEntry}  `);
   });
 
   test("the entry comparison catches wording changes in examples as well as bullets", () => {

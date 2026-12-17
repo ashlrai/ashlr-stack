@@ -1,19 +1,16 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 import { isAllowedGitUrl } from "../commands/clone.ts";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
 /**
  * `stack clone <url> [dir]` hands the URL to git and then says what to do in
  * the new checkout. The real CLI runs against a fake `git` that records its
  * argv and creates the checkout, so no test touches the network.
  */
-
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 
 const FAKE_GIT = `#!/bin/sh
 printf '%s\\n' "$@" > "$FAKE_GIT_ARGV"
@@ -22,10 +19,7 @@ mkdir -p "$4"
 if [ -n "$FAKE_GIT_FILE" ]; then printf '%s' "$FAKE_GIT_CONTENT" > "$4/$FAKE_GIT_FILE"; fi
 `;
 
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
+const newTmp = tmpDirs();
 
 /** What the fake git leaves in the checkout, or the status it fails with. */
 interface Checkout {
@@ -35,8 +29,7 @@ interface Checkout {
 }
 
 function clone(args: string[], checkout: Checkout = {}) {
-  const root = mkdtempSync(join(tmpdir(), "stack-clone-"));
-  created.push(root);
+  const root = newTmp("stack-clone-");
   const bin = join(root, "bin");
   const cwd = join(root, "work");
   mkdirSync(bin);
@@ -115,7 +108,8 @@ describe("stack clone: refusals never reach git", () => {
   test.each(["../outside", "a/../../outside"])("refuses the target directory %p", (dir) => {
     const r = clone(["https://github.com/owner/repo", dir]);
     expect(r.code).toBe(1);
-    expect(r.out).toContain(`Refusing to clone into suspicious target path "${dir}"`);
+    expect(r.out).toContain(`Refusing to clone into "${dir}"`);
+    expect(r.out).toContain("`stack clone https://github.com/owner/repo my-app`");
     expect(r.git).toBeNull();
   });
 });

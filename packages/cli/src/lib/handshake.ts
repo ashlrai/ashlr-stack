@@ -17,7 +17,7 @@ interface HandshakeCheck {
   status: "ok" | "missing" | "absent";
 }
 
-export interface Handshake {
+interface Handshake {
   kind: "ashlr.handshake";
   schema_version: 1;
   name: string;
@@ -30,7 +30,7 @@ export interface Handshake {
   receipts: string[];
 }
 
-export interface HandshakeDeps {
+interface HandshakeDeps {
   /** Path of `name` on PATH, or null. */
   which: (name: string) => string | null;
   cwd: string;

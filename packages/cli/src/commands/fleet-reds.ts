@@ -1,7 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 import { defineCommand } from "citty";
-import { DOCTOR_REPOS, type GhRunner } from "../lib/doctor-repos.ts";
-import { locusGh } from "./fleet-latency.ts";
+import { DOCTOR_REPOS, type GhRunner, locusGh } from "../lib/doctor-repos.ts";
 
 /** Named failures in log order, minus TODO/SKIP-marked ones; raw logs and assertion bodies never enter the report. */
 export function failingTests(log: string): string[] {
@@ -138,7 +137,7 @@ async function collectEvent(repo: string, branch: string, event: string, runner:
   return result;
 }
 
-export async function collectFleetReds(runner: GhRunner = locusGh, now = Date.now()) {
+export async function collectFleetReds(runner: GhRunner = locusGh(), now = Date.now()) {
   const repos = await Promise.all(
     DOCTOR_REPOS.map(async (repo) => {
       try {

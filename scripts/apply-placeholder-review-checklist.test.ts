@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
+import { extractMarkdownLinks, resolveDocLink, stripMarkdownCode } from "./repo-hygiene.ts";
 
-const path = resolve(import.meta.dir, "../docs/apply-placeholder-review-checklist.md");
-const doc = readFileSync(path, "utf8");
-const changelog = readFileSync(resolve(import.meta.dir, "../CHANGELOG.md"), "utf8");
+const root = resolve(import.meta.dir, "..");
+const docPath = "docs/apply-placeholder-review-checklist.md";
+const doc = readFileSync(resolve(root, docPath), "utf8");
+const changelog = readFileSync(resolve(root, "CHANGELOG.md"), "utf8");
 
 test("historical placeholder attempts failed without establishing vault contents", () => {
   const introduction = doc.split(/\n\s*\n/)[1].replace(/\s+/g, " ");
@@ -60,11 +62,26 @@ test("review and replacement protect values and avoid treating presence as proof
   expect(doc).not.toMatch(/phantom add[^\n`]*TODO_STACK_APPLY/);
 });
 
+function missingFileTargets(markdown: string): string[] {
+  return extractMarkdownLinks(stripMarkdownCode(markdown)).filter((target) => {
+    const file = resolveDocLink(docPath, target);
+    return file !== null && !statSync(resolve(root, file), { throwIfNoEntry: false })?.isFile();
+  });
+}
+
 test("local documentation links resolve", () => {
-  for (const match of doc.matchAll(/\]\(([^)\s]+)\)/g)) {
-    const target = match[1].split("#")[0];
-    if (target && !/^[a-z]+:/.test(target)) {
-      expect(existsSync(resolve(dirname(path), target)), `broken link: ${match[1]}`).toBe(true);
-    }
-  }
+  expect(missingFileTargets(doc)).toEqual([]);
+});
+
+test("the offline link check reports a missing file target", () => {
+  const missingTarget = "./missing-review-checklist-fixture.md#example";
+  const fixture = [
+    "[Sibling file](apply-troubleshooting.md)",
+    "[Parent file](../CHANGELOG.md#unreleased)",
+    "[Same-page link](#example)",
+    "[External link](https://example.invalid/missing.md)",
+    `[Missing file](${missingTarget})`,
+  ].join("\n");
+
+  expect(missingFileTargets(fixture)).toEqual([missingTarget]);
 });

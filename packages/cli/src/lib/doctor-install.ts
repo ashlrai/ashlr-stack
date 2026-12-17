@@ -14,7 +14,7 @@ import { ECOSYSTEM_TOOLS, type EcosystemEntry, checkEcosystem } from "./ecosyste
  * phantom, locus, lexicon, then the manual ashlr-md step, and `phm doctor`
  * last, where exit 1 for an optional companion is expected.
  */
-export interface InstallTool {
+interface InstallTool {
   /** Name as in ECOSYSTEM_TOOLS and in `--install` / `--apply`. */
   tool: string;
   /** Fixed argv; never built from user input. Absent means manual only. */
@@ -118,7 +118,7 @@ interface InstallStep {
   note?: string;
 }
 
-export interface InstallReport {
+interface InstallReport {
   mode: "preview" | "apply";
   plan: { node: string | null; steps: InstallStep[] };
   outcome: { stopped_at: string | null } | null;
@@ -143,7 +143,7 @@ function whyPending(e: EcosystemEntry | undefined): "missing" | "outdated" | nul
   return null;
 }
 
-export interface InstallDeps {
+interface InstallDeps {
   table?: InstallTool[];
   entries?: EcosystemEntry[];
   runner?: FixRunner;

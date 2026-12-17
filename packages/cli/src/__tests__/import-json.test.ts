@@ -2,16 +2,15 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY } from "./_cli.ts";
 
 /**
  * `stack import --json`: one JSON object naming what was stored, skipped and
  * wired. Names only, never a value.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 const NEW_VALUE = "sk-test-new-not-real";
 const STORED_VALUE = "sk-test-stored-not-real";
 
@@ -89,7 +88,8 @@ describe("stack import --json", () => {
     const { code, stdout, stderr } = stack(["import", "--json", "--from", "broken.json"]);
     expect(code).toBe(1);
     expect(JSON.parse(stdout)).toEqual({
-      error: "Invalid .env input on line 1: expected a valid KEY=VALUE assignment.",
+      error:
+        "Invalid .env input on line 1: expected a valid KEY=VALUE assignment. Nothing was imported; fix that line and run the import again.",
     });
     expect(stdout + stderr).not.toContain(NEW_VALUE);
     expect(existsSync(join(dir, ".stack.toml"))).toBe(false);

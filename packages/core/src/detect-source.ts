@@ -1,7 +1,7 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
-import { SourceDirectoryNotFoundError } from "./errors.ts";
+import { dirname, join, resolve } from "node:path";
+import { SourceDirectoryNotFoundError, fsError, isEnoent } from "./errors.ts";
 
 /**
  * Source-level provider detection. Reads package.json / requirements.txt /
@@ -24,6 +24,12 @@ export interface SourceDetection {
 export interface SourceScanOptions {
   /** Skip detection of providers that require hitting the network. Default: true. */
   offlineOnly?: boolean;
+  /**
+   * Contents of `<cwd>/package.json` when the caller already read it — the
+   * manifest is not read a second time. Callers validating the manifest
+   * themselves (the `scan` command) avoid a duplicate read.
+   */
+  preloadedPackageJson?: string;
 }
 
 interface DepRule {
@@ -164,7 +170,7 @@ const RUST_RULES: DepRule[] = [
 
 export async function scanSource(
   cwd: string,
-  _opts: SourceScanOptions = {},
+  opts: SourceScanOptions = {},
 ): Promise<SourceDetection[]> {
   let root: Awaited<ReturnType<typeof stat>>;
   try {
@@ -174,28 +180,47 @@ export async function scanSource(
     if (code === "ENOENT" || code === "ENOTDIR") {
       throw new SourceDirectoryNotFoundError(cwd, { cause: error });
     }
-    throw error;
+    throw fsError("SOURCE_DIRECTORY_UNREADABLE", "read", cwd, error);
   }
   if (!root.isDirectory()) throw new SourceDirectoryNotFoundError(cwd);
 
   const hits = new Map<string, SourceDetection>();
 
-  const add = (provider: string, signal: string, confidence: DetectionConfidence) => {
-    const existing = hits.get(provider);
-    if (!existing) {
-      hits.set(provider, { provider, confidence, signals: [signal] });
-      return;
-    }
-    if (!existing.signals.includes(signal)) existing.signals.push(signal);
-    existing.confidence = rankUp(existing.confidence, confidence);
-  };
+  type Add = (provider: string, signal: string, confidence: DetectionConfidence) => void;
+  const addTo =
+    (map: Map<string, SourceDetection>): Add =>
+    (provider, signal, confidence) => {
+      const existing = map.get(provider);
+      if (!existing) {
+        map.set(provider, { provider, confidence, signals: [signal] });
+        return;
+      }
+      if (!existing.signals.includes(signal)) existing.signals.push(signal);
+      existing.confidence = rankUp(existing.confidence, confidence);
+    };
 
-  await scanPackageJson(cwd, add);
-  await scanPython(cwd, add);
-  await scanGoMod(cwd, add);
-  await scanCargoToml(cwd, add);
-  await scanConfigFiles(cwd, add);
-  await scanEnvExample(cwd, add);
+  // The scanners touch disjoint files; run them concurrently but merge in a
+  // fixed order so signals stay deterministic across runs.
+  const maps = await Promise.all(
+    [
+      (dir: string, add: Add) => scanPackageJson(dir, add, opts.preloadedPackageJson),
+      scanPython,
+      scanGoMod,
+      scanCargoToml,
+      scanConfigFiles,
+      scanEnvExample,
+    ].map(async (scan) => {
+      const map = new Map<string, SourceDetection>();
+      await scan(cwd, addTo(map));
+      return map;
+    }),
+  );
+  const add = addTo(hits);
+  for (const map of maps) {
+    for (const det of map.values()) {
+      for (const signal of det.signals) add(det.provider, signal, det.confidence);
+    }
+  }
 
   return Array.from(hits.values()).sort((a, b) => {
     const order: Record<DetectionConfidence, number> = { high: 0, medium: 1, low: 2 };
@@ -208,27 +233,44 @@ function rankUp(a: DetectionConfidence, b: DetectionConfidence): DetectionConfid
   return order[Math.max(order.indexOf(a), order.indexOf(b))];
 }
 
+/**
+ * A manifest the scanner found but cannot read (unreadable `requirements.txt`,
+ * a `go.mod` that is a directory). Node's bare `EACCES`/`EISDIR` says neither
+ * which file blocked the scan nor what to do; name it and the fix.
+ */
+async function readScanFile(path: string): Promise<string> {
+  try {
+    return await readFile(path, "utf-8");
+  } catch (err) {
+    throw fsError("SOURCE_FILE_UNREADABLE", "read", path, err);
+  }
+}
+
 async function scanPackageJson(
   cwd: string,
   add: (p: string, s: string, c: DetectionConfidence) => void,
+  preloaded?: string,
 ): Promise<void> {
   const pkgPath = join(cwd, "package.json");
-  if (!existsSync(pkgPath)) return;
+  const text = preloaded ?? (existsSync(pkgPath) ? await readScanFile(pkgPath) : undefined);
+  if (text === undefined) return;
+  let pkg: {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  } | null;
   try {
-    const pkg = JSON.parse(await readFile(pkgPath, "utf-8")) as {
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
-    const allDeps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
-    for (const dep of Object.keys(allDeps)) {
-      for (const rule of JS_RULES) {
-        if (rule.matches(dep)) {
-          add(rule.provider, `package.json:${dep}`, rule.confidence);
-        }
+    pkg = JSON.parse(text);
+  } catch {
+    return; // a malformed package.json is a signal we cannot read, not a blocker
+  }
+  if (pkg === null || typeof pkg !== "object") return;
+  const allDeps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+  for (const dep of Object.keys(allDeps)) {
+    for (const rule of JS_RULES) {
+      if (rule.matches(dep)) {
+        add(rule.provider, `package.json:${dep}`, rule.confidence);
       }
     }
-  } catch {
-    /* malformed package.json — skip */
   }
 }
 
@@ -238,7 +280,7 @@ async function scanPython(
 ): Promise<void> {
   const reqPath = join(cwd, "requirements.txt");
   if (existsSync(reqPath)) {
-    const text = await readFile(reqPath, "utf-8");
+    const text = await readScanFile(reqPath);
     for (const line of text.split(/\r?\n/)) {
       const pkg = line
         .split(/[=<>!~\[]/)[0]
@@ -252,7 +294,7 @@ async function scanPython(
   }
   const pyprojPath = join(cwd, "pyproject.toml");
   if (existsSync(pyprojPath)) {
-    const text = await readFile(pyprojPath, "utf-8");
+    const text = await readScanFile(pyprojPath);
     // Cheap string matching — the TOML module is fine but overkill here.
     for (const rule of PY_RULES) {
       for (const sample of candidatePyprojectNames(rule)) {
@@ -286,7 +328,7 @@ async function scanGoMod(
 ): Promise<void> {
   const path = join(cwd, "go.mod");
   if (!existsSync(path)) return;
-  const text = await readFile(path, "utf-8");
+  const text = await readScanFile(path);
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed.startsWith("require") && !trimmed.match(/^github\.com/)) continue;
@@ -305,7 +347,7 @@ async function scanCargoToml(
 ): Promise<void> {
   const path = join(cwd, "Cargo.toml");
   if (!existsSync(path)) return;
-  const text = await readFile(path, "utf-8");
+  const text = await readScanFile(path);
   for (const rule of RUST_RULES) {
     for (const sample of ["openai", "async-openai", "sentry", "async-stripe"]) {
       if (!rule.matches(sample)) continue;
@@ -371,7 +413,7 @@ async function scanEnvExample(
   for (const candidate of [".env.example", ".env.sample", ".env.template"]) {
     const p = join(cwd, candidate);
     if (!existsSync(p)) continue;
-    const text = await readFile(p, "utf-8");
+    const text = await readScanFile(p);
     const { parseEnv, detectProvider } = await import("./detect.ts");
     for (const { key } of parseEnv(text)) {
       const provider = detectProvider(key);
@@ -382,4 +424,114 @@ async function scanEnvExample(
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// ── shared read-only scan report ───────────────────────────────────────────
+
+/** One row of the `stack scan --json` payload — the CLI and MCP shapes match. */
+export interface ScanReportHit {
+  provider: string;
+  confidence: DetectionConfidence;
+  sources: string[];
+}
+
+export type ScanReport = { ok: true; hits: ScanReportHit[] } | { ok: false; problem: string };
+
+export interface ScanReportOptions {
+  /** The raw `--confidence` value; "" or unset means no flag was given. */
+  confidence?: string;
+  /** Confidence floor when `confidence` is unset: "high" under `--yes`, else "medium". */
+  defaultMinimum?: DetectionConfidence;
+  /** Directory `requested` resolves against. Default: process.cwd(). */
+  cwd?: string;
+}
+
+/**
+ * The read-only half of `stack scan`: validate the confidence flag and the
+ * path, read the dependency manifest once (a malformed one is a refusal, not
+ * a partial report), run `scanSource`, and apply the confidence floor.
+ *
+ * Shared by the CLI's `--json` branch and the MCP server's in-process
+ * `stack_scan` handler so both emit the same `{ hits }` payload and the same
+ * refusal text. `requested` is quoted in error text exactly as typed; it
+ * resolves against `opts.cwd` — for the CLI that is the process cwd, for MCP
+ * the tool call's validated project directory.
+ */
+export async function buildScanReport(
+  requested: string,
+  opts: ScanReportOptions = {},
+): Promise<ScanReport> {
+  const rawConfidence = (opts.confidence ?? "").trim().toLowerCase();
+  if (
+    rawConfidence &&
+    rawConfidence !== "low" &&
+    rawConfidence !== "medium" &&
+    rawConfidence !== "high"
+  ) {
+    return {
+      ok: false,
+      problem: `Unknown confidence "${opts.confidence}". Use one of: low, medium, high, for example \`stack scan --confidence medium\`.`,
+    };
+  }
+  const cwd = resolve(opts.cwd ?? ".", requested);
+  const problem = scanPathProblem(requested, cwd);
+  if (problem) return { ok: false, problem };
+
+  // The shared scanner tolerates broken manifests to collect other signals;
+  // the report must not present that partial scan as a complete result.
+  const manifestPath = join(cwd, "package.json");
+  const manifestLabel = join(requested, "package.json");
+  let manifest: string | undefined;
+  try {
+    manifest = await readFile(manifestPath, "utf8");
+  } catch (err) {
+    if (!isEnoent(err)) {
+      return {
+        ok: false,
+        problem: fsError(
+          "SOURCE_FILE_UNREADABLE",
+          "read",
+          manifestPath,
+          err,
+          `read dependency manifest "${manifestLabel}"`,
+        ).message,
+      };
+    }
+  }
+  if (manifest !== undefined) {
+    try {
+      JSON.parse(manifest);
+    } catch {
+      return {
+        ok: false,
+        problem: `Invalid JSON in dependency manifest "${manifestLabel}". Fix it and retry the scan.`,
+      };
+    }
+  }
+
+  const minimum = (rawConfidence || opts.defaultMinimum || "medium") as DetectionConfidence;
+  const hits = await scanSource(cwd, { preloadedPackageJson: manifest });
+  const order: Record<DetectionConfidence, number> = { low: 0, medium: 1, high: 2 };
+  return {
+    ok: true,
+    hits: hits
+      .filter((h) => order[h.confidence] >= order[minimum])
+      .map((h) => ({ provider: h.provider, confidence: h.confidence, sources: [...h.signals] })),
+  };
+}
+
+/**
+ * Why `--path` cannot be scanned, with the fix, or undefined for a directory.
+ * A missing path and a file need different fixes, so they get different
+ * messages.
+ */
+function scanPathProblem(requested: string, absolute: string): string | undefined {
+  try {
+    if (statSync(absolute).isDirectory()) return undefined;
+    return `Path "${requested}" is a file, not a directory. Pass the project folder instead, for example \`stack scan --path ${dirname(requested)}\`.`;
+  } catch (err) {
+    if (isEnoent(err) || (err as NodeJS.ErrnoException).code === "ENOTDIR")
+      return `Path "${requested}" does not exist. Check the spelling, or run \`stack scan\` from your project root.`;
+    return fsError("SOURCE_DIRECTORY_UNREADABLE", "read", requested, err).message;
+  }
 }

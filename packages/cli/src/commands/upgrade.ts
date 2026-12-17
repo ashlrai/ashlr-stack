@@ -1,7 +1,7 @@
+import { errorMessage, explainUnexpected } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import pkg from "../../package.json" with { type: "json" };
 import { EXIT_CODES } from "../exit-codes.ts";
-import { errorMessage } from "../lib/json-error.ts";
 import { isNewer } from "../lib/update-check.ts";
 import { installUpgrade, isReleaseVersion } from "../lib/upgrade-install.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
@@ -109,14 +109,9 @@ export async function runUpgrade(
       );
     }
   } catch (err) {
-    const error = err instanceof Error ? err.message : "Upgrade failed.";
+    const error = err instanceof Error ? explainUnexpected(err) : "Upgrade failed.";
     if (options.json) process.stdout.write(`${JSON.stringify({ error, current })}\n`);
     else outroError(error);
     process.exitCode = EXIT_CODES.ERROR;
   }
-}
-
-/** Read-only compatibility entry point. */
-export async function runUpgradeJson(current: string = CURRENT_VERSION): Promise<void> {
-  await runUpgrade({ json: true }, current);
 }

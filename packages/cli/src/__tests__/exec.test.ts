@@ -1,37 +1,25 @@
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
-  mkdtempSync,
   readFileSync,
   readlinkSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 
 import { shouldRelaySignal } from "../commands/exec.ts";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 const unixDescribe = process.platform === "win32" ? describe.skip : describe;
 // Subprocess CLI tests can exceed Bun's 5s default under CI or host contention.
 setDefaultTimeout(30_000);
 
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
-
-function tmp(prefix: string): string {
-  const d = mkdtempSync(join(tmpdir(), prefix));
-  created.push(d);
-  return d;
-}
+const tmp = tmpDirs();
 
 unixDescribe("shared executable fixture", () => {
   test("executes a linked mjs target with literal arguments", () => {
@@ -123,7 +111,7 @@ unixDescribe("stack exec stdout", () => {
     const r = runExec(["--", "true"], cwd);
     expect(r.code).toBe(1);
     expect(r.stdout).toBe("");
-    expect(r.stderr).toContain("No .stack.toml found");
+    expect(r.stderr).toMatch(/No \.stack\.toml at \S+\. Run `stack init` first\./);
   });
 
   test("bare stack exec says a command is missing, even without a project or Phantom", () => {
@@ -135,7 +123,9 @@ unixDescribe("stack exec stdout", () => {
       env: { HOME: cwd, NO_COLOR: "1", STACK_TELEMETRY: "0", PATH: dirname(process.execPath) },
     });
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain("Nothing to run. Usage: stack exec -- <command>");
+    expect(r.stderr).toContain(
+      "Nothing to run: no command was given. Example: `stack exec -- npm run dev`.",
+    );
     expect(r.stderr).not.toContain("Phantom");
   });
 });

@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from "
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_harness.ts";
+import { CLI_ENTRY } from "./_cli.ts";
 
 /**
  * `stack doctor` against Phantom Secrets 0.7.9 semantics: `reveal` refuses
@@ -16,7 +16,6 @@ import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_har
  * real binary is covered by `phantom-contract.test.ts`.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 // Subprocess CLI tests against the fake Phantom harness can exceed Bun's 5s default under load.
 setDefaultTimeout(30_000);
 

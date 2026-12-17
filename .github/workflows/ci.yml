@@ -90,16 +90,16 @@ jobs:
             paths: packages/core packages/cli packages/mcp
             smoke: "true"
           - bun: "1.2.0"
-            shard: site-scripts
-            paths: packages/site/tests scripts
+            shard: site-repo
+            paths: packages/site packages/telemetry-worker packages/plugin scripts test/ tests/
             smoke: "false"
           - bun: latest
             shard: core-cli-mcp
             paths: packages/core packages/cli packages/mcp
             smoke: "true"
           - bun: latest
-            shard: site-scripts
-            paths: packages/site/tests scripts
+            shard: site-repo
+            paths: packages/site packages/telemetry-worker packages/plugin scripts test/ tests/
             smoke: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -198,14 +198,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-latest-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
+          key: bun-${{ runner.os }}-latest-${{ hashFiles('bun.lock', 'bun.lockb') }}
           restore-keys: bun-${{ runner.os }}-latest-
 
-      - name: Install root
-        run: bun install --frozen-lockfile
-
-      - name: Install site deps
-        working-directory: packages/site
+      - name: Install workspace
         run: bun install --frozen-lockfile
 
       - name: astro check
@@ -262,7 +258,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-latest-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
+          key: bun-${{ runner.os }}-latest-${{ hashFiles('bun.lock', 'bun.lockb') }}
           restore-keys: bun-${{ runner.os }}-latest-
 
       - name: Install
@@ -470,11 +466,9 @@ jobs:
           retention-days: 7
 
   # Linux job that decides whether macOS runners and the Windows install smoke
-  # start. Install smoke runs when install or packaging paths change, and on
-  # every release-please pull request. Windows tests always start. A pull
-  # request and the merge queue run the affected set and succeed quickly when
-  # it is empty. Push, schedule, and a release-please pull request run every
-  # Windows test. An unreadable diff runs the install smoke.
+  # start. Windows and macOS jobs run outside pull requests and merge groups.
+  # Windows runs the whole suite whenever selected. An unreadable diff runs
+  # the install smoke.
   classify:
     name: OS path gate
     runs-on: ubuntu-latest
@@ -497,11 +491,15 @@ jobs:
         run: node scripts/ci-os-scope.mjs
 
   os-windows:
-    name: Typecheck + affected tests (windows)
+    name: Windows tests (shard ${{ matrix.shard }})
     needs: classify
     if: always() && needs.classify.result == 'success' && needs.classify.outputs.run_foreign_os == 'true'
     runs-on: windows-latest
     timeout-minutes: 13
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
     steps:
       - name: Keep LF endings
         shell: bash
@@ -510,89 +508,36 @@ jobs:
           git config --global core.eol lf
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
           no-cache: "${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}"
-      - name: Plan Windows tests
-        id: plan
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-          HEAD_REF: ${{ github.head_ref || github.ref_name }}
-          CI_WINDOWS_FULL: "1"
-        run: bun scripts/ci-os-test.mjs --plan
-      # Bun's Windows node_modules tree is a symlink farm. actions/cache
-      # restores those links as unreadable files and the next bun build
-      # fails with EPERM. The download cache is what makes install fast.
+      # Cache downloads. Restoring the Windows node_modules links can cause EPERM.
       - name: Restore dependency cache
         id: deps-cache
-        if: steps.plan.outputs.test != 'false'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.bun/install/cache
-            ~/AppData/Local/npm-cache
-          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
-      - name: Restore build output
-        id: build-cache
-        if: steps.plan.outputs.test != 'false'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            packages/cli/dist
-            packages/mcp/dist
-          key: build-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb', 'packages/cli/src/**', 'packages/core/src/**', 'packages/mcp/src/**') }}
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.4-${{ hashFiles('bun.lock', 'bun.lockb') }}
       - name: Install
-        if: steps.plan.outputs.test != 'false'
-        shell: bash
-        run: |
-          mkdir -p "${LOCALAPPDATA:-$USERPROFILE/AppData/Local}/npm-cache"
-          bun install --frozen-lockfile
+        run: bun install --frozen-lockfile
       - name: Save dependency cache
         if: >-
-          steps.plan.outputs.test != 'false' &&
+          matrix.shard == '1/2' &&
           steps.deps-cache.outputs.cache-hit != 'true' &&
           (github.event_name != 'pull_request' ||
            github.event.pull_request.head.repo.full_name == github.repository)
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.bun/install/cache
-            ~/AppData/Local/npm-cache
-          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
-      - name: Typecheck and affected tests
-        if: steps.plan.outputs.test != 'false'
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-          HEAD_REF: ${{ github.head_ref || github.ref_name }}
-          CI_WINDOWS_FULL: "1"
-        run: bun scripts/ci-os-test.mjs
-      - name: Prepare build output cache
-        if: >-
-          steps.plan.outputs.test != 'false' &&
-          steps.build-cache.outputs.cache-hit != 'true' &&
-          (github.event_name != 'pull_request' ||
-           github.event.pull_request.head.repo.full_name == github.repository)
-        shell: bash
-        run: mkdir -p packages/cli/dist packages/mcp/dist
-      - name: Save build output
-        if: >-
-          steps.plan.outputs.test != 'false' &&
-          steps.build-cache.outputs.cache-hit != 'true' &&
-          (github.event_name != 'pull_request' ||
-           github.event.pull_request.head.repo.full_name == github.repository)
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            packages/cli/dist
-            packages/mcp/dist
-          key: build-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb', 'packages/cli/src/**', 'packages/core/src/**', 'packages/mcp/src/**') }}
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.4-${{ hashFiles('bun.lock', 'bun.lockb') }}
+      - name: Typecheck (root workspace)
+        if: matrix.shard == '1/2'
+        run: bunx tsc --noEmit -p tsconfig.json
+      - name: Test shard
+        run: bun test --only-failures --shard=${{ matrix.shard }}
 
   os-macos:
     name: Typecheck + affected tests (macos)
@@ -652,25 +597,8 @@ jobs:
         with:
           bun-version: "1.4.4"
           no-cache: "${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}"
-      - name: Restore Bun install cache
-        id: bun-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-1.4.4-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
-          restore-keys: bun-${{ runner.os }}-1.4.4-
-      - name: Install
-        run: bun install --frozen-lockfile
-      - name: Save Bun install cache
-        if: >-
-          steps.bun-cache.outputs.cache-hit != 'true' &&
-          (github.event_name != 'pull_request' ||
-           github.event.pull_request.head.repo.full_name == github.repository)
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-1.4.4-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
+      - name: Install CLI workspace dependencies
+        run: bun install --frozen-lockfile --filter '@ashlr/stack'
       - name: Install this commit and run the first command
         run: bun scripts/ci-install-smoke.mjs commit
       - name: Install the latest published release and run the first command
@@ -691,31 +619,8 @@ jobs:
         with:
           bun-version: "1.4.4"
           no-cache: "${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}"
-      - name: Restore dependency cache
-        id: deps-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.bun/install/cache
-            ~/AppData/Local/npm-cache
-          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
-      - name: Install
-        shell: bash
-        run: |
-          mkdir -p "${LOCALAPPDATA:-$USERPROFILE/AppData/Local}/npm-cache"
-          bun install --frozen-lockfile
-      - name: Save dependency cache
-        if: >-
-          steps.deps-cache.outputs.cache-hit != 'true' &&
-          (github.event_name != 'pull_request' ||
-           github.event.pull_request.head.repo.full_name == github.repository)
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.bun/install/cache
-            ~/AppData/Local/npm-cache
-          key: bun-deps-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
+      - name: Install CLI workspace dependencies
+        run: bun install --frozen-lockfile --filter '@ashlr/stack'
       - name: Install this commit and run the first command
         run: bun scripts/ci-install-smoke.mjs commit
       - name: Install the latest published release and run the first command
@@ -736,25 +641,8 @@ jobs:
         with:
           bun-version: "1.4.4"
           no-cache: "${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}"
-      - name: Restore Bun install cache
-        id: bun-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-1.4.4-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
-          restore-keys: bun-${{ runner.os }}-1.4.4-
-      - name: Install
-        run: bun install --frozen-lockfile
-      - name: Save Bun install cache
-        if: >-
-          steps.bun-cache.outputs.cache-hit != 'true' &&
-          (github.event_name != 'pull_request' ||
-           github.event.pull_request.head.repo.full_name == github.repository)
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-1.4.4-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
+      - name: Install CLI workspace dependencies
+        run: bun install --frozen-lockfile --filter '@ashlr/stack'
       - name: Install this commit and run the first command
         run: bun scripts/ci-install-smoke.mjs commit
       - name: Install the latest published release and run the first command

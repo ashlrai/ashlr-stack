@@ -16,6 +16,7 @@ export * from "./providers/_base.ts";
 export { providers, getProvider, listProviderNames } from "./providers/index.ts";
 export { takeRevealRefusals } from "./providers/_helpers.ts";
 export * from "./errors.ts";
+export * from "./hash.ts";
 export * from "./templates.ts";
 export * from "./pipeline.ts";
 export * from "./detect.ts";
@@ -34,6 +35,22 @@ export {
   type RetrievalHit,
   type RetrieveOptions,
 } from "./ai/catalog-index.ts";
+export {
+  PROVIDER_CATEGORY_NAMES,
+  buildProvidersReport,
+  buildRecommendReport,
+  buildTemplatesReport,
+  recommendGuidance,
+  resolveProviderCategory,
+  toRecommendOutputHit,
+  unknownCategoryMessage,
+  type ProviderRow,
+  type ProvidersReport,
+  type RecommendOutput,
+  type RecommendOutputHit,
+  type RecommendReport,
+  type TemplatesReport,
+} from "./reports.ts";
 export {
   listRecipes,
   readRecipe,
@@ -77,6 +94,7 @@ export {
 export * from "./agent-onboard.ts";
 export * from "./fleet/capability-matrix.ts";
 export * from "./fleet/job-run.ts";
+export * from "./fleet/is-record.ts";
 export * from "./fleet/non-neg-int.ts";
 export * from "./fleet/sheet-status.ts";
 export * from "./fleet/stage-retry.ts";

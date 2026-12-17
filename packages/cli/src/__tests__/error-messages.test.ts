@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { takeDebugFlag } from "../lib/run-cli.ts";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 
 /**
@@ -13,18 +13,9 @@ import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
  * CLI in a throwaway project.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const newTmp = tmpDirs();
 
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
-
-function tmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-errmsg-"));
-  created.push(dir);
-  return dir;
-}
+const tmp = () => newTmp("stack-errmsg-");
 
 const STACK_TOML = (services = "") =>
   `[stack]\nversion = "1"\nproject_id = "stk_test01"\n${services}\n[[environments]]\nname = "dev"\ndefault = true\n`;
@@ -211,6 +202,248 @@ describe("actionable errors", () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain("Did you mean supabase?");
   });
+
+  test("swap and projects register outside a project name the path they looked at", () => {
+    for (const args of [
+      ["swap", "clerk", "auth0"],
+      ["projects", "register"],
+    ]) {
+      const r = stack(args, tmp());
+      expect(r.code).toBe(1);
+      expect(r.out).toMatch(/No \.stack\.toml at \S+\.stack\.toml\. Run `stack init` first\./);
+    }
+  });
+
+  test("apply: no saved recipes shows the command that saves one", () => {
+    const r = stack(["apply"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("No recipes in .stack/recipes, so there is nothing to apply.");
+    expect(r.out).toContain('`stack recommend "<what you are building>" --save`');
+  });
+
+  test("init: an existing .stack.toml names both ways forward", () => {
+    const r = stack(["init"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("so nothing was written");
+    expect(r.out).toContain("`stack status`");
+    expect(r.out).toContain("`stack init --force`");
+  });
+
+  test("init --template: a failed service shows the command that retries", () => {
+    const r = stack(["init", "--template", "litellm-gateway"], tmp(), {
+      PATH: prependPath(phantomBin()),
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Some services failed to provision:");
+    expect(r.out).toContain(
+      "Fix the cause, then run `stack init --template litellm-gateway --force` again.",
+    );
+  }, 30_000);
+
+  test("a mistyped template suggests the real one", () => {
+    for (const args of [
+      ["init", "--template", "litellm-gatewy"],
+      ["templates", "apply", "litellm-gatewy"],
+    ]) {
+      const r = stack(args, tmp());
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(
+        "Unknown template: litellm-gatewy. Did you mean litellm-gateway? Run `stack templates list` for the names.",
+      );
+    }
+  });
+
+  test("remove: no service name shows each form of the command", () => {
+    const dir = project();
+    const plain = stack(["remove"], dir);
+    expect(plain.code).toBe(1);
+    const json = stack(["remove", "--json"], dir);
+    expect(json.code).toBe(1);
+    for (const out of [plain.out, json.out]) {
+      expect(out).toContain("Missing service name, so nothing was removed.");
+      expect(out).toContain("`stack remove <service>` (names are in `stack list`)");
+      expect(out).toContain("`stack remove --all`");
+    }
+  });
+
+  test("sync: an unsupported platform shows a working command", () => {
+    const r = stack(["sync", "--platform", "heroku"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('Unsupported platform "heroku"; nothing was synced.');
+    expect(r.out).toContain("`stack sync --platform vercel`");
+  });
+
+  test("sync: a platform that is not in the stack says to add it, then sync", () => {
+    const r = stack(["sync", "--platform", "vercel"], project(), {
+      PATH: prependPath(phantomBin()),
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("No vercel project in .stack.toml, so there is nowhere to sync to.");
+    expect(r.out).toContain("Run `stack add vercel`, then `stack sync --platform vercel` again.");
+  });
+
+  test("completion: an unsupported shell shows a working command", () => {
+    const r = stack(["completion", "tcsh"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Unsupported shell: tcsh.");
+    expect(r.out).toContain("`stack completion zsh`");
+  });
+
+  test("worktree-disk: outside a repository says why and names --repo", () => {
+    const r = stack(["worktree-disk"], tmp(), { GIT_CEILING_DIRECTORIES: tmpdir() });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Cannot list worktrees in ");
+    expect(r.out).toContain("not a git repository");
+    expect(r.out).toContain("`stack worktree-disk --repo <path>`");
+  });
+
+  test("env --json without Phantom gives the install command", () => {
+    const dir = project();
+    const emptyBin = join(dir, "empty-bin");
+    mkdirSync(emptyBin);
+    for (const args of [
+      ["env", "show", "--json"],
+      ["env", "diff", "--json"],
+    ]) {
+      const r = spawnSync(process.execPath, [CLI_ENTRY, ...args], {
+        cwd: dir,
+        encoding: "utf8",
+        env: { PATH: emptyBin, HOME: dir, NO_COLOR: "1", CI: "1", STACK_TELEMETRY: "0" },
+      });
+      expect(r.status).toBe(1);
+      expect(JSON.parse(r.stdout).error).toBe(
+        "Phantom is not installed, so Stack cannot read the vault. Install it with `brew install ashlrai/phantom/phantom`, then retry.",
+      );
+    }
+  });
+
+  test("import: a bad line says nothing was imported; --json names --from", () => {
+    const dir = project();
+    writeFileSync(join(dir, ".env"), "not an assignment\n");
+    const bad = stack(["import", "--dryRun"], dir);
+    expect(bad.code).toBe(1);
+    expect(bad.out).toContain("Invalid .env input on line 1:");
+    expect(bad.out).toContain("Nothing was imported; fix that line and run the import again.");
+
+    const missing = stack(["import", "--json", "--from", "nope.env"], dir);
+    expect(missing.code).toBe(1);
+    expect(missing.out).toContain("`stack import --from .env.local --json`");
+  });
+
+  test("a .stack.toml that is a directory says what to remove", () => {
+    const dir = tmp();
+    mkdirSync(join(dir, ".stack.toml"));
+    const r = stack(["list"], dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(".stack.toml: it is a directory, not a file.");
+    expect(r.out).toContain("Remove or rename it, then retry.");
+  });
+
+  test("init against an unwritable config names the file and the fix", () => {
+    // `.stack.local.toml` as a directory fails the write portably — no chmod.
+    const dir = tmp();
+    mkdirSync(join(dir, ".stack.local.toml"));
+    const r = stack(["init", "--noInteractive"], dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Cannot write");
+    expect(r.out).toContain(".stack.local.toml");
+    expect(r.out).toContain("it is a directory, not a file");
+  });
+
+  test("import --from a directory says to point at an env file", () => {
+    const r = stack(["import", "--from", ".", "--dryRun"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("it is a directory, not a file");
+    expect(r.out).toContain("`stack import --from .env.local`");
+  });
+
+  test("scan: an unreadable manifest names the file and the fix", () => {
+    const dir = tmp();
+    mkdirSync(join(dir, "go.mod"));
+    const r = stack(["scan"], dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("go.mod: it is a directory, not a file");
+    expect(r.out).toContain("Remove or rename it, then retry.");
+  });
+
+  test("import --from an absolute path reads that path, not one under the cwd", () => {
+    const dir = project();
+    const outside = join(tmp(), "outside.env");
+    writeFileSync(outside, "not an assignment\n");
+    for (const args of [
+      ["import", "--from", outside, "--dryRun"],
+      ["import", "--json", "--from", outside, "--dryRun"],
+    ]) {
+      const r = stack(args, dir);
+      expect(r.code).toBe(1);
+      // The file was found and parsed: the line error, not "not found".
+      expect(r.out).toContain("Invalid .env input on line 1:");
+      expect(r.out).not.toContain("not found");
+    }
+  });
+
+  test("scan --path: a missing path and a file get different fixes", () => {
+    const dir = tmp();
+    const missing = stack(["scan", "--path", "nope"], dir);
+    expect(missing.code).toBe(1);
+    expect(missing.out).toContain(
+      'Path "nope" does not exist. Check the spelling, or run `stack scan` from your project root.',
+    );
+
+    writeFileSync(join(dir, "package.json"), "{}");
+    const file = stack(["scan", "--path", "package.json"], dir);
+    expect(file.code).toBe(1);
+    expect(file.out).toContain(
+      'Path "package.json" is a file, not a directory. Pass the project folder instead, for example `stack scan --path .`.',
+    );
+  });
+
+  test("scan --confidence: an unknown tier shows a working command", () => {
+    const r = stack(["scan", "--confidence", "hgih"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(
+      'Unknown confidence "hgih". Use one of: low, medium, high, for example `stack scan --confidence medium`.',
+    );
+  });
+
+  test("swap: a service that is not in the stack offers stack add", () => {
+    const r = stack(["swap", "clerk", "auth0", "--dryRun"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('"clerk" is not in this stack, so there is nothing to swap from.');
+    expect(r.out).toContain("Run `stack add auth0` to add auth0 directly");
+
+    // When the target is already configured, `stack add` would be wrong advice.
+    const both = stack(
+      ["swap", "clerk", "auth0", "--dryRun"],
+      project('\n[services.auth0]\nprovider = "auth0"\n'),
+    );
+    expect(both.code).toBe(1);
+    expect(both.out).toContain("auth0 is already configured; run `stack list` to see the stack.");
+    expect(both.out).not.toContain("stack add auth0");
+  });
+
+  test("swap: a category mismatch names the providers command for that category", () => {
+    const r = stack(
+      ["swap", "clerk", "resend", "--dryRun"],
+      project('\n[services.clerk]\nprovider = "clerk"\n'),
+    );
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Both providers must be in the same category;");
+    expect(r.out).toContain("run `stack providers --category Auth` for alternatives to clerk.");
+  });
+
+  test("deps: an empty stack says how to add a service", () => {
+    const r = stack(["deps"], project());
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("No services yet. Add one with `stack add <provider>`");
+  });
+
+  test("projects where with an unknown name points at projects list", () => {
+    const r = stack(["projects", "where", "nothing-here"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('No registered project named "nothing-here".');
+    expect(r.out).toContain("`stack projects list`");
+  });
 });
 
 describe("--debug", () => {
@@ -229,6 +462,33 @@ describe("--debug", () => {
     expect(r.stderr).toContain("Run `stack init` first.");
     expect(r.stderr).not.toContain("Unknown option");
     expect(r.stderr).toMatch(/^\s+at /m);
+  });
+
+  test("a directory given to `stack scan` points at --path", () => {
+    const r = stack(["scan", "./app"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Pass it as `stack scan --path ./app`.");
+    expect(r.out).not.toContain("Quote a value");
+  });
+
+  test("an unknown subcommand lists the valid ones", () => {
+    const r = stack(["templates", "show"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Unknown command `show`. Use one of: list, apply.");
+  });
+
+  test("a short unknown command is not matched to an unrelated one", () => {
+    const r = stack(["mcp"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Unknown command `mcp`. Run `stack --help` to list commands.");
+    expect(r.out).not.toContain("Did you mean");
+  });
+
+  test("an unknown category suggests the nearest and the list", () => {
+    const r = stack(["providers", "--category", "databse"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('Unknown category "databse". Did you mean database?');
+    expect(r.out).toContain("Run `stack providers`");
   });
 
   test("takeDebugFlag leaves wrapped commands' own --debug alone", () => {

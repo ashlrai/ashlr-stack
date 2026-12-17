@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { nonNegInt } from "@ashlr/stack-core";
+import { isRecord, nonNegInt, parseJsonRecord } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import { type GhRunner, checkRepos } from "../lib/doctor-repos.ts";
+import { type GhRunner, checkRepos, locusGh } from "../lib/doctor-repos.ts";
 import { fleetRunsPath, readFleetText } from "../lib/fleet-jsonl.ts";
 import { fleetCollisionsSubcommand } from "./fleet-collisions.ts";
 import { fleetSheetStatusSubcommand } from "./fleet-sheet-status.ts";
@@ -14,11 +13,7 @@ const count = (value: unknown): number | "unknown" => nonNegInt(value) ?? unknow
 
 /** Project only public status fields; never echo raw files or subprocess errors. */
 export function fleetLanes(slotsText: string, log: string) {
-  let slots: Record<string, unknown> = {};
-  try {
-    const parsed = JSON.parse(slotsText);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) slots = parsed;
-  } catch {}
+  const slots = parseJsonRecord(slotsText) ?? {};
   let running: Record<string, unknown> = {};
   let lastTick: string | "unknown" = unknown;
   // Only the final tick is authoritative, even when it is malformed.
@@ -26,17 +21,11 @@ export function fleetLanes(slotsText: string, log: string) {
     .split(/\r?\n/)
     .filter((line) => line.includes("tick run="))
     .at(-1);
-  if (tick) {
-    try {
-      const match = tick.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) tick run=(\{.*?\}) q=/);
-      if (match) {
-        const parsed = JSON.parse(match[2]!);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          running = parsed;
-          lastTick = match[1]!;
-        }
-      }
-    } catch {}
+  const match = tick?.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) tick run=(\{.*?\}) q=/);
+  const parsed = match ? parseJsonRecord(match[2]!) : null;
+  if (parsed) {
+    running = parsed;
+    lastTick = match![1]!;
   }
   return {
     lastTick,
@@ -44,28 +33,19 @@ export function fleetLanes(slotsText: string, log: string) {
       const slot = slots[lane];
       return {
         lane,
-        target: count(
-          slot && typeof slot === "object" ? (slot as Record<string, unknown>).target : undefined,
-        ),
+        target: count(isRecord(slot) ? slot.target : undefined),
         running: count(running[lane]),
       };
     }),
   };
 }
 
-const locusGh: GhRunner = (args, signal) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      "locus",
-      ["exec", "--", "gh", ...args],
-      { signal, timeout: 5000, maxBuffer: 1024 * 1024 },
-      (error, stdout) => (error ? reject(error) : resolve(stdout)),
-    );
-  });
+/** The fast budget `checkRepos` runs under; its 5 s AbortSignal is the real deadline. */
+const fleetGh = locusGh({ timeoutMs: 5_000, maxBuffer: 1024 * 1024 });
 
 export async function collectFleet(
   queue: string,
-  runner: GhRunner = locusGh,
+  runner: GhRunner = fleetGh,
   logPath = join(queue, "dispatchd.log"),
 ) {
   const [slots, log, health] = await Promise.all([
@@ -109,14 +89,14 @@ export const fleetCommand = defineCommand({
     waste: fleetWasteSubcommand,
     "sheet-status": fleetSheetStatusSubcommand,
   },
-  // citty 0.1.6 also calls this parent `run` after a matched subcommand, so
+  // citty also calls this parent `run` after a matched subcommand, so
   // only act when none was given (the env command does the same). Option
   // values arrive joined by bindParentOptionValues (`--queue=/path`).
   async run({ args, rawArgs }) {
     if (rawArgs.some((a) => !a.startsWith("-"))) return;
     const report = await collectFleet(
       args.queue ?? fleetRunsPath("queue"),
-      locusGh,
+      fleetGh,
       args.log ?? fleetRunsPath("dispatchd.log"),
     );
     if (args.json) console.log(JSON.stringify(report));

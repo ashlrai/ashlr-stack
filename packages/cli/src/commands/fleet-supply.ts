@@ -1,4 +1,5 @@
 import { dirname, join } from "node:path";
+import { parseJsonRecord } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { fleetRunsPath, readFleetJson, readFleetText } from "../lib/fleet-jsonl.ts";
 
@@ -37,20 +38,10 @@ export async function collectFleetSupply(
         /^(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\dZ?) tick run=(\{.*?\}) q=\S+ launched=(\d+)/,
       );
       if (!m) return [];
-      try {
-        const time = Date.parse(m[1]!);
-        const running = JSON.parse(m[2]!);
-        if (
-          !Number.isFinite(time) ||
-          !running ||
-          typeof running !== "object" ||
-          Array.isArray(running)
-        )
-          return [];
-        return [{ time, running: running as Record<string, unknown>, launches: Number(m[3]) }];
-      } catch {
-        return [];
-      }
+      const time = Date.parse(m[1]!);
+      const running = parseJsonRecord(m[2]!);
+      if (!Number.isFinite(time) || !running) return [];
+      return [{ time, running, launches: Number(m[3]) }];
     })
     .sort((a, b) => a.time - b.time);
   const targets = (slots.data ?? {}) as Record<string, { target?: number }>;

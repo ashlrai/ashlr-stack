@@ -8,8 +8,8 @@ const CLI_ENTRY = join(import.meta.dir, "..", "..", "cli", "src", "index.ts");
 
 /** Top-level command names from `stack --help`'s USAGE line (citty's subCommands, in order). */
 function cliSubCommands(): string[] {
-  // citty prints help through consola, which drops `log` output when
-  // NODE_ENV=test (as under `bun test`), so run the CLI as a user would.
+  // Run the CLI as a user would: strip the test runner's vars so nothing in
+  // the environment changes how help output is rendered.
   const { TEST: _test, ...env } = process.env;
   const result = spawnSync(process.execPath, [CLI_ENTRY, "--help"], {
     encoding: "utf8",

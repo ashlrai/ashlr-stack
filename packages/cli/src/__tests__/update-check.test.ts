@@ -100,6 +100,16 @@ describe("isNewer", () => {
     expect(isNewer("1.2", "1.2.0")).toBe(false);
     expect(isNewer("1.2", "1.2.1")).toBe(true);
   });
+  test("a leading v is ignored on either side", () => {
+    expect(isNewer("v1.2.3", "1.2.4")).toBe(true);
+    expect(isNewer("1.2.3", "v1.2.3")).toBe(false);
+  });
+  test("a prerelease is older than its own release, never newer", () => {
+    expect(isNewer("1.2.3-beta.1", "1.2.3")).toBe(true);
+    expect(isNewer("1.2.3", "1.2.3-beta.1")).toBe(false);
+    expect(isNewer("1.2.3-beta.1", "1.2.4")).toBe(true);
+    expect(isNewer("1.2.3+build.5", "1.2.3")).toBe(false);
+  });
 });
 
 // ── shouldCheck ───────────────────────────────────────────────────────────────

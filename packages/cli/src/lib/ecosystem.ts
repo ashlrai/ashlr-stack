@@ -1,7 +1,10 @@
 import { spawn } from "node:child_process";
-import { statSync } from "node:fs";
-import { delimiter, resolve } from "node:path";
-import { windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
+import { isEnoent } from "../../../core/src/errors.ts";
+import {
+  pickEnv,
+  resolvePathCommand,
+  windowsScriptLaunch,
+} from "../../../core/src/phantom-process.ts";
 import { type Contract, checkHandshake } from "./handshake-conformance.ts";
 import contractJson from "./handshake-contract.v1.json";
 import { INSTALL_STEP, type NextStep } from "./next-step.ts";
@@ -76,36 +79,9 @@ export function probeEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEn
     "PATHEXT",
     "ComSpec",
   ];
-  const out: NodeJS.ProcessEnv = {};
-  for (const key of keep) if (env[key] !== undefined) out[key] = env[key];
+  const out = pickEnv(env, keep);
   out.NO_COLOR = "1";
   return out;
-}
-
-function commandCandidates(command: string): string[] {
-  if (process.platform !== "win32") return [command];
-  const exts = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
-    .split(";")
-    .map((ext) => ext.trim())
-    .filter((ext) => ext.length > 0)
-    .map((ext) => (ext.startsWith(".") ? ext : `.${ext}`));
-  return [command, ...exts.map((ext) => `${command}${ext}`)];
-}
-
-/** First PATH hit. A missing name is absent, not a shell exit code. */
-function findCommand(command: string): string | undefined {
-  for (const dir of (process.env.PATH ?? process.env.Path ?? "").split(delimiter)) {
-    if (!dir) continue;
-    for (const name of commandCandidates(command)) {
-      const candidate = resolve(dir, name);
-      try {
-        if (statSync(candidate).isFile()) return candidate;
-      } catch {
-        // Keep looking.
-      }
-    }
-  }
-  return undefined;
 }
 
 export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
@@ -118,7 +94,7 @@ export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
         resolvePromise(r);
       }
     };
-    const file = findCommand(command);
+    const file = resolvePathCommand(command);
     if (!file) {
       done({ kind: "missing" });
       return;
@@ -146,7 +122,7 @@ export const defaultProbeRunner: ProbeRunner = (command, timeoutMs) =>
       if (stdout.length < 64_000) stdout += String(d);
     });
     child.on("error", (err: NodeJS.ErrnoException) =>
-      done(err.code === "ENOENT" ? { kind: "missing" } : { kind: "ran", code: 1, stdout: "" }),
+      done(isEnoent(err) ? { kind: "missing" } : { kind: "ran", code: 1, stdout: "" }),
     );
     child.on("close", (code, signal) =>
       done(

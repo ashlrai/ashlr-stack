@@ -18,7 +18,6 @@ import {
   readProviderSecret,
   storeProviderSecret,
 } from "../providers/_credential-stage.ts";
-import aws from "../providers/aws.ts";
 import { providers } from "../providers/index.ts";
 import supabase from "../providers/supabase.ts";
 import { type Harness, readVault, setupFakePhantom } from "./_harness.ts";
@@ -179,7 +178,7 @@ describe("operation-owned credential persistence", () => {
         return { id: "inert" };
       },
     });
-    p.materialize = async (context, resource, auth) => {
+    p.materialize = async (context, _resource, auth) => {
       await storeProviderSecret(context, "FIXTURE_KEY", auth.token);
       return {
         secrets: { FIXTURE_KEY: auth.token, NEW_SLOT: "new" },

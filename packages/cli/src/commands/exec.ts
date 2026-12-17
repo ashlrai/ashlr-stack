@@ -5,6 +5,7 @@ import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { runAgentPreflight } from "../lib/agent-preflight.ts";
 import { expectRefusal, parseExecArgv, readPinnedAlias } from "../lib/locus-identity.ts";
+import { noConfigMessage } from "../lib/not-in-stack.ts";
 import { colors } from "../ui.ts";
 
 /**
@@ -78,12 +79,12 @@ export const execCommand = defineCommand({
     }
     const forwarded = parsed.forwarded;
     if (forwarded.length === 0) {
-      fail("Nothing to run. Usage: stack exec -- <command>");
+      fail("Nothing to run: no command was given. Example: `stack exec -- npm run dev`.");
       return;
     }
 
     if (!hasConfig()) {
-      fail("No .stack.toml found. Run `stack init` first.");
+      fail(noConfigMessage());
       return;
     }
 
@@ -143,7 +144,9 @@ export const execCommand = defineCommand({
       process.exitCode = exitCode;
     });
     child.on("error", (err) => {
-      fail((err as Error).message);
+      fail(
+        `Could not start \`phantom exec\` (${(err as Error).message}), so the command did not run. Run \`stack doctor\` to check Phantom Secrets, then retry.`,
+      );
     });
   },
 });

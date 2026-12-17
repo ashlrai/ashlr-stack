@@ -70,28 +70,6 @@ export function parseLatestRelease(text) {
   return { version, date, heading: `${version} (${date})`, entry: lines.slice(start + 1, end).join('\n').trim() };
 }
 
-/**
- * Bullet entries of a release body (see parseLatestRelease), one string per
- * top-level `- ` item, in file order. Indented continuation lines stay with
- * their entry; subsection headings and blank lines separate entries and are
- * dropped. Duplicates are kept.
- */
-export function parseReleaseEntries(body) {
-  const entries = [];
-  let current = null;
-  for (const line of body.replace(/\r\n?/g, '\n').split('\n')) {
-    if (line.startsWith('- ')) {
-      current = [line];
-      entries.push(current);
-    } else if (current && /^\s+\S/.test(line)) {
-      current.push(line);
-    } else {
-      current = null;
-    }
-  }
-  return entries.map((lines) => lines.join('\n'));
-}
-
 function readJson(path) {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
@@ -277,14 +255,15 @@ function leadingLiterals(text, i) {
 
 // The CLI registry: subCommands keys in declaration order, each with the
 // `meta { name, description }` of its commands/<name>.ts file. The parse is
-// convention-based: entries must be lazy `import("./commands/<file>.ts")`
-// loaders and the file's meta block must name the command.
+// convention-based: entries are `lazyCommand({ meta }, () => import(...))`
+// stubs wrapping a lazy `import("./commands/<file>.ts")` loader, and the
+// file's meta block must name the command.
 function cliCommands(root) {
   const source = readFileSync(join(root, CLI_INDEX), 'utf8');
-  const block = source.match(/subCommands\s*:\s*\{([\s\S]*?)\n[ \t]*\}/);
+  const block = source.match(/subCommands\s*:\s*\{([\s\S]*?)\n {2}\},/);
   if (!block) throw new Error(`${CLI_INDEX}: no subCommands object found`);
   const commands = [];
-  const entry = /["']?([\w-]+)["']?\s*:\s*\(\)\s*=>\s*import\(\s*["']\.\/commands\/([\w-]+)\.ts["']\s*\)/g;
+  const entry = /["']?([\w-]+)["']?\s*:\s*(?:lazyCommand\([\s\S]*?,\s*)?\(\)\s*=>\s*import\(\s*["']\.\/commands\/([\w-]+)\.ts["']\s*\)/g;
   for (const m of block[1].matchAll(entry)) commands.push({ name: m[1], file: `${m[2]}.ts` });
   if (commands.length === 0) throw new Error(`${CLI_INDEX}: subCommands has no lazy import() entries`);
   for (const command of commands) {

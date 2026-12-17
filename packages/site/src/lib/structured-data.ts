@@ -147,7 +147,7 @@ export function homepageSchemas(): Record<string, unknown>[] {
 // <script type="application/ld+json"> tag. No side effects.
 // ───────────────────────────────────────────────────────────────────────────
 
-export interface TechArticleInput {
+interface TechArticleInput {
   headline: string;
   description?: string;
   /** Full canonical URL of the page. */
@@ -200,7 +200,7 @@ interface HowToStep {
   url?: string;
 }
 
-export interface HowToInput {
+interface HowToInput {
   name: string;
   description?: string;
   totalTime?: string; // ISO 8601 duration, e.g. "PT5M"
@@ -231,7 +231,7 @@ export function howToSchema(input: HowToInput): Record<string, unknown> {
   return schema;
 }
 
-export interface FaqItem {
+interface FaqItem {
   question: string;
   answer: string;
 }
@@ -269,7 +269,7 @@ interface ItemListEntry {
   extra?: Record<string, unknown>;
 }
 
-export interface ItemListInput {
+interface ItemListInput {
   name: string;
   description?: string;
   itemListOrder?: "Ascending" | "Descending" | "Unordered";

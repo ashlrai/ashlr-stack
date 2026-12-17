@@ -1,6 +1,7 @@
+import { isRecord } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
-import { isFleetRow, readFleetJson } from "../lib/fleet-jsonl.ts";
+import { readFleetJson } from "../lib/fleet-jsonl.ts";
 
 const sha = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{40}$/.test(v);
 function timestamp(v: unknown) {
@@ -28,10 +29,10 @@ export function reportFleetDeliveryLag(input: unknown, now = Date.now()) {
     oldestPendingCommit: null,
     commits: [],
   };
-  if (!isFleetRow(input) || !Array.isArray(input.commits)) return unavailable;
+  if (!isRecord(input) || !Array.isArray(input.commits)) return unavailable;
   const deployment = input.latestDeployed;
   if (
-    !isFleetRow(deployment) ||
+    !isRecord(deployment) ||
     typeof deployment.version !== "string" ||
     !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/.test(deployment.version) ||
     !Array.isArray(deployment.commits) ||
@@ -41,7 +42,7 @@ export function reportFleetDeliveryLag(input: unknown, now = Date.now()) {
   const deployed = new Set<string>(deployment.commits);
   const counts = new Map<string, number>();
   for (const row of input.commits)
-    if (isFleetRow(row) && sha(row.sha)) counts.set(row.sha, (counts.get(row.sha) ?? 0) + 1);
+    if (isRecord(row) && sha(row.sha)) counts.set(row.sha, (counts.get(row.sha) ?? 0) + 1);
   const commits = input.commits.map((row: unknown, index: number) => {
     const invalid = {
       index,
@@ -51,7 +52,7 @@ export function reportFleetDeliveryLag(input: unknown, now = Date.now()) {
       awaitingDeploymentSeconds: null,
       mergedAt: null,
     };
-    if (!isFleetRow(row) || !sha(row.sha) || counts.get(row.sha) !== 1) return invalid;
+    if (!isRecord(row) || !sha(row.sha) || counts.get(row.sha) !== 1) return invalid;
     const created = timestamp(row.createdAt);
     const merged = row.mergedAt === null ? null : timestamp(row.mergedAt);
     if (

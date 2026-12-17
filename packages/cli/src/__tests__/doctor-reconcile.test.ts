@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { runCli as spawnCli, tmpDirs } from "./_cli.ts";
 
 /**
  * Tests for `stack doctor --reconcile` and `stack remove --all-orphans`.
@@ -18,45 +16,13 @@ import { fileURLToPath } from "node:url";
  *   - We mock phantom via env so removeSecret doesn't error
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+// PHANTOM_MOCK prevents real Phantom calls in remove tests.
+const runCli = (args: string[], cwd: string, extraEnv: Record<string, string> = {}) =>
+  spawnCli(args, cwd, { PHANTOM_MOCK: "1", ...extraEnv });
 
-function runCli(
-  args: string[],
-  cwd: string,
-  extraEnv: Record<string, string> = {},
-): { stdout: string; stderr: string; code: number } {
-  const result = spawnSync("bun", [CLI_ENTRY, ...args], {
-    encoding: "utf8",
-    cwd,
-    env: {
-      ...process.env,
-      NO_COLOR: "1",
-      CI: "1",
-      // Prevent real Phantom calls in remove tests
-      PHANTOM_MOCK: "1",
-      ...extraEnv,
-    },
-  });
-  return {
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-    code: result.status ?? 0,
-  };
-}
+const newTmp = tmpDirs();
 
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-reconcile-"));
-  createdDirs.push(dir);
-  return dir;
-}
+const mkTmp = () => newTmp("stack-reconcile-");
 
 /** Write a minimal .stack.toml with the given service names */
 function writeStackToml(dir: string, services: string[]): void {

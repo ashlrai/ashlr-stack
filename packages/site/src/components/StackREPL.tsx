@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import TerminalLineRow, { type TerminalLineKind } from "~/components/TerminalLineRow";
 import { PROVIDERS_REF, type ProviderRef } from "~/lib/providers-ref";
 import { usePrefersReducedMotion } from "~/lib/use-prefers-reduced-motion";
 import { retrieve } from "../../../core/src/ai/catalog-index";
@@ -21,7 +22,7 @@ import { retrieve } from "../../../core/src/ai/catalog-index";
  *   clear                          — clear screen
  */
 
-type LineKind = "prompt" | "out" | "err" | "ok" | "dim" | "work";
+type LineKind = TerminalLineKind;
 interface Line {
   id: number;
   kind: LineKind;
@@ -441,51 +442,7 @@ export default function StackREPL() {
         onClick={() => inputRef.current?.focus()}
       >
         {lines.map((l) => (
-          <div key={l.id} className="flex items-start gap-2">
-            {l.kind === "prompt" && (
-              <span className="text-[color:var(--color-blade-400)] select-none">›</span>
-            )}
-            {l.kind === "work" && (
-              <span className="text-[color:var(--color-signal-ok,#6fe8a7)] select-none">✓</span>
-            )}
-            {l.kind === "ok" && (
-              <span className="select-none" style={{ opacity: 0 }}>
-                ·
-              </span>
-            )}
-            {l.kind === "err" && (
-              <span className="text-[color:var(--color-signal-err,#f56868)] select-none">✕</span>
-            )}
-            {(l.kind === "out" || l.kind === "dim") && (
-              <span className="select-none" style={{ opacity: 0 }}>
-                ·
-              </span>
-            )}
-            <div className="flex-1 min-w-0 break-words">
-              <span
-                className={
-                  l.kind === "prompt"
-                    ? "text-[color:var(--color-ink-50)]"
-                    : l.kind === "err"
-                      ? "text-[color:var(--color-signal-err,#f56868)]"
-                      : l.kind === "ok"
-                        ? "text-[color:var(--color-signal-ok,#6fe8a7)]"
-                        : l.kind === "dim"
-                          ? "text-[color:var(--color-ink-400)]"
-                          : l.kind === "work"
-                            ? "text-[color:var(--color-ink-100)]"
-                            : "text-[color:var(--color-ink-100)]"
-                }
-              >
-                {l.text}
-              </span>
-              {l.detail && (
-                <span className="ml-2 text-[color:var(--color-ink-500)] text-[11px]">
-                  {l.detail}
-                </span>
-              )}
-            </div>
-          </div>
+          <TerminalLineRow key={l.id} line={l} />
         ))}
 
         {/* Input row */}

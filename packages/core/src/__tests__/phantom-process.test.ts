@@ -14,11 +14,14 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve, win32 } from "node:path";
 import { PhantomNotInstalledError, StackError } from "../errors.ts";
 import {
+  nativeCwd,
   phantomEnv,
   phantomLookupPaths,
   phantomSpawnTarget,
+  resolvePathCommand,
   resolvePhantomBinary,
   windowsBatchCommandLine,
+  windowsScriptLaunch,
 } from "../phantom-process.ts";
 
 const dirs: string[] = [];
@@ -278,4 +281,64 @@ process.stdout.write(r.stdout);`;
       expect(r.stdout).toBe(expected);
     },
   );
+});
+
+// `stack upgrade` resolves the package manager with resolvePathCommand, and
+// phantom.ts runs every Phantom call from nativeCwd. Pin what a user sees.
+describe("bare command lookup (stack upgrade)", () => {
+  test("a command with a path separator is returned as given", () => {
+    expect(resolvePathCommand("./bin/npm", { PATH: "/nonexistent" })).toBe("./bin/npm");
+    expect(resolvePathCommand("C:\\tools\\npm", { PATH: "" })).toBe("C:\\tools\\npm");
+  });
+
+  test("returns the first PATH hit and skips directories with the same name", () => {
+    const shadow = tmp();
+    mkdirSync(join(shadow, name));
+    const first = tmp();
+    const expected = binary(first);
+    const later = tmp();
+    binary(later);
+    const env = { PATH: [shadow, first, later].join(delimiter) };
+    expect(resolvePathCommand(name, env)).toBe(expected);
+  });
+
+  test("an unknown command, empty PATH entries or no PATH resolve to undefined", () => {
+    const cwd = tmp();
+    binary(cwd);
+    expect(resolvePathCommand("definitely-not-a-command", { PATH: cwd })).toBeUndefined();
+    // An empty entry is not the current directory.
+    expect(resolvePathCommand(name, { PATH: delimiter })).toBeUndefined();
+    expect(resolvePathCommand(name, {})).toBeUndefined();
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "a non-executable file earlier on PATH does not shadow the real command, as in a shell",
+    () => {
+      const first = tmp();
+      chmodSync(binary(first), 0o644);
+      const second = tmp();
+      const expected = binary(second);
+      expect(resolvePathCommand(name, { PATH: `${first}${delimiter}${second}` })).toBe(expected);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "Windows script dispatch is a no-op elsewhere, so callers spawn the file directly",
+    () => {
+      const dir = tmp();
+      expect(windowsScriptLaunch(binary(dir), ["--version"])).toBeUndefined();
+      expect(windowsScriptLaunch(join(dir, "phantom.cmd"), ["--version"])).toBeUndefined();
+    },
+  );
+});
+
+describe("nativeCwd", () => {
+  test("canonicalizes a symlinked directory and passes a missing path through", () => {
+    const real = tmp();
+    const link = join(tmp(), "link");
+    symlinkSync(real, link, "dir");
+    expect(nativeCwd(link)).toBe(real);
+    const missing = join(real, "missing");
+    expect(nativeCwd(missing)).toBe(missing);
+  });
 });
