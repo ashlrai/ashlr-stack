@@ -53,6 +53,8 @@ See [Phantom wire data flow](phantom-wire-data-flow.md) for the typed API.
 
 [Check signature verification status](phantom-wire-signature-status.md) or [review a Phantom wire webhook example](phantom-wire-example-review.md).
 
+[Phantom wire example source map](phantom-wire-example-source-map.md) points to the code that generates the webhook examples.
+
 See [Phantom wire assumptions](phantom-wire-assumptions.md) for the trust limits and typed API.
 
 Use the [Phantom wire review questions](phantom-wire-review-questions.md) to review a recipe and its wiring.
