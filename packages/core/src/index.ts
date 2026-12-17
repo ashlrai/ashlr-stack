@@ -16,6 +16,7 @@ export * from "./providers/_base.ts";
 export { providers, getProvider, listProviderNames } from "./providers/index.ts";
 export { takeRevealRefusals } from "./providers/_helpers.ts";
 export * from "./errors.ts";
+export * from "./hash.ts";
 export * from "./templates.ts";
 export * from "./pipeline.ts";
 export * from "./detect.ts";
