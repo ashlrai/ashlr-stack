@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
 /**
  * `stack projects list --json` and `stack templates list --json` used to
@@ -12,19 +11,11 @@ import { fileURLToPath } from "node:url";
  * banners. Both now emit one JSON document on stdout.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 const ESC = String.fromCharCode(27);
 
-const created: string[] = [];
-afterEach(() => {
-  while (created.length > 0) rmSync(created.pop() as string, { recursive: true, force: true });
-});
+const newTmp = tmpDirs();
 
-function tmp(): string {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), "stack-reg-json-")));
-  created.push(d);
-  return d;
-}
+const tmp = () => realpathSync(newTmp("stack-reg-json-"));
 
 function stack(args: string[], cwd: string, registryDir: string) {
   const r = spawnSync("bun", [CLI_ENTRY, ...args], {

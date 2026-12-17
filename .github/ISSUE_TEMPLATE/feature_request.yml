@@ -1,0 +1,48 @@
+name: Feature request
+description: Propose a new CLI command, MCP tool, flag, template, or workflow improvement.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        - **Requesting a third-party service provider?** Use the [Provider request](https://github.com/ashlrai/ashlr-stack/issues/new?template=provider_request.yml) form instead.
+        - **Want to build it yourself, or with your coding agent?** The [contributor path](https://github.com/ashlrai/ashlr-stack/blob/main/CONTRIBUTING.md#contribute-with-an-agent) covers forking, the checks to run, and how PRs merge.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI command
+        - MCP server
+        - Claude Code plugin
+        - Starter template
+        - Landing site / docs
+        - Phantom / Locus integration
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or goal
+      description: What workflow is painful or missing today for you or your coding agent?
+      placeholder: "Describe the task you want to automate or simplify."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Sketch the command, flag, JSON output, or MCP tool you have in mind. Use placeholders for credentials.
+      placeholder: "Example CLI flag, JSON shape, or MCP tool call."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or context
+      description: Workarounds you use today, links to related issues, or constraints to keep in mind.

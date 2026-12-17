@@ -1,22 +1,13 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-  type Dirent,
-  closeSync,
-  existsSync,
-  mkdtempSync,
-  openSync,
-  readSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { type Dirent, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
+import { isEnoent, isRecord, sha256Hex } from "@ashlr/stack-core";
+import { fileStartsWithShebang } from "../../../core/src/phantom-process.ts";
 import {
   type FleetSourceStatus,
-  isFleetRow,
   openFleetFile,
   readFleetJson,
   readFleetText,
@@ -165,20 +156,6 @@ function cleanEnv(gitConfig: string, extra: Record<string, string> = {}): NodeJS
   return { ...env, ...extra };
 }
 
-function isShebang(file: string): boolean {
-  let fd: number | undefined;
-  try {
-    fd = openSync(file, "r");
-    const buf = Buffer.alloc(2);
-    const n = readSync(fd, buf, 0, 2, 0);
-    return n === 2 && buf.toString() === "#!";
-  } catch {
-    return false;
-  } finally {
-    if (fd !== undefined) closeSync(fd);
-  }
-}
-
 async function runProc(
   bin: string,
   args: string[],
@@ -197,7 +174,7 @@ async function runProc(
       argv = [bin, ...args];
     } else if (
       process.platform === "win32" &&
-      isShebang(bin) &&
+      fileStartsWithShebang(bin) &&
       existsSync("C:\\Program Files\\Git\\bin\\bash.exe")
     ) {
       file = "C:\\Program Files\\Git\\bin\\bash.exe";
@@ -283,7 +260,7 @@ export interface GcEntry {
   pr?: string;
 }
 
-export interface FleetGcOptions {
+interface FleetGcOptions {
   root: string;
   runs: string;
   queue?: string;
@@ -334,8 +311,6 @@ function lastResultClass(text: string): { cls: Exclude<ResultClass, "none"> | nu
   return { cls: "other", line };
 }
 
-const sha256Hex = (buf: Buffer | string) => createHash("sha256").update(buf).digest("hex");
-
 /** Bounded regular-file read returning raw bytes (for the rules sha256 pin). */
 async function readFleetBytes(path: string, maxBytes = 1024 * 1024) {
   try {
@@ -350,9 +325,8 @@ async function readFleetBytes(path: string, maxBytes = 1024 * 1024) {
       await file.close();
     }
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
     return {
-      status: (code === "ENOENT" ? "missing" : "invalid") as FleetSourceStatus,
+      status: (isEnoent(error) ? "missing" : "invalid") as FleetSourceStatus,
       bytes: null,
     };
   }
@@ -436,8 +410,7 @@ async function loadFleetState(runs: string, queue: string): Promise<FleetState> 
         return names;
       },
       (error: unknown) => {
-        sources.g1pass =
-          (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unavailable";
+        sources.g1pass = isEnoent(error) ? "missing" : "unavailable";
         return [] as string[];
       },
     ),
@@ -454,7 +427,7 @@ async function loadFleetState(runs: string, queue: string): Promise<FleetState> 
 
   const statusKept = new Set<string>();
   const statusReaping = new Set<string>();
-  if (isFleetRow(statusJson.data)) {
+  if (isRecord(statusJson.data)) {
     for (const key of ["kept_worktrees", "reaping"] as const) {
       const list = statusJson.data[key];
       if (Array.isArray(list))
@@ -499,7 +472,7 @@ async function newestTreeMtime(
   const stack: { path: string; depth: number }[] = [{ path: root, depth: 0 }];
   const note = async (p: string) => {
     const s = await lstat(p).catch((e: NodeJS.ErrnoException) => {
-      if (e.code !== "ENOENT") complete = false;
+      if (!isEnoent(e)) complete = false;
       return null;
     });
     if (s && s.mtimeMs > newest) newest = s.mtimeMs;
@@ -514,7 +487,7 @@ async function newestTreeMtime(
     try {
       dirents = await readdir(path, { withFileTypes: true });
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") complete = false;
+      if (!isEnoent(e)) complete = false;
       continue;
     }
     for (const d of dirents) {
@@ -1221,13 +1194,13 @@ export async function collectFleetGc(options: FleetGcOptions): Promise<FleetGcRe
       return d;
     },
     (error: unknown) => {
-      sources.root = (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unavailable";
+      sources.root = isEnoent(error) ? "missing" : "unavailable";
       return [] as Dirent[];
     },
   );
   sources.runs = await lstat(runs)
     .then((s) => (s.isDirectory() ? "ok" : "invalid"))
-    .catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? "missing" : "unavailable"));
+    .catch((e: NodeJS.ErrnoException) => (isEnoent(e) ? "missing" : "unavailable"));
 
   const names = dirents
     .filter((d) => d.isDirectory() && !d.isSymbolicLink())

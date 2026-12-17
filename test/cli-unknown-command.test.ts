@@ -8,9 +8,16 @@ import { fileURLToPath } from "node:url";
 // and exit 0 for an unmatched first argument, so this guards the exit code.
 const entry = fileURLToPath(new URL("../packages/cli/src/index.ts", import.meta.url));
 
-test.each(["definitely-not-a-stack-command", "provdiers", "命令-🚀", "unknown.command!?@"])(
+const cases: [string, string][] = [
+  ["definitely-not-a-stack-command", ""],
+  ["provdiers", " Did you mean `stack providers`?"],
+  ["命令-🚀", ""],
+  ["unknown.command!?@", ""],
+];
+
+test.each(cases)(
   "unknown command %s exits non-zero with a plain message",
-  (command) => {
+  (command, hint) => {
     const home = mkdtempSync(join(tmpdir(), "stack-cli-unknown-"));
     try {
       const result = Bun.spawnSync([process.execPath, entry, command], {
@@ -39,7 +46,7 @@ test.each(["definitely-not-a-stack-command", "provdiers", "命令-🚀", "unknow
       expect(result.signalCode).toBeUndefined();
       expect(result.exitCode).toBe(1);
       // One plain line naming the command; no stack frames.
-      expect(stderr).toBe(`[error] Unknown command \`${command}\`\n`);
+      expect(stderr).toBe(`[error] Unknown command \`${command}\`.${hint} Run \`stack --help\` to list commands.\n`);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

@@ -1,8 +1,8 @@
 name: Deploy site — stack.ashlr.ai
 
-# Ships the marketing + docs site at packages/site to production on every
-# merge to main. Uses Vercel as the primary target; the Cloudflare Pages
-# fallback is commented below — flip the boolean at the top to switch.
+# Ships the marketing + docs site at packages/site to Vercel production on
+# every merge to main that touches the paths below, once CI Gate is green on
+# that commit.
 
 on:
   push:
@@ -37,9 +37,6 @@ on:
 concurrency:
   group: deploy-site-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  USE_VERCEL: "true" # flip to "false" and set the Cloudflare job below if you move hosts
 
 permissions:
   contents: read
@@ -76,10 +73,9 @@ jobs:
           exit 1
 
   # ─── Vercel ───────────────────────────────────────────────────────────────
-  # Vercel's native Git integration covers the common case — only wire this
-  # Action when you have a VERCEL_TOKEN repo secret and want authoritative,
-  # Actions-gated deploys. Flip `USE_VERCEL` repo variable to "false" to
-  # disable entirely.
+  # Runs only when the VERCEL_TOKEN repo secret is set; without it the job
+  # skips and Vercel's own Git integration deploys. Set the `USE_VERCEL` repo
+  # variable to "false" to turn this job off.
   deploy-vercel:
     needs: ci-gate
     if: ${{ vars.USE_VERCEL != 'false' }}
@@ -145,28 +141,3 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: vercel deploy --prebuilt --prod --token=$VERCEL_TOKEN
-
-  # ─── Cloudflare Pages (alternative) ───────────────────────────────────────
-  # Uncomment and remove the Vercel job above if you'd rather host on Cloudflare.
-  #
-  # deploy-cloudflare:
-  #   if: ${{ vars.USE_VERCEL == 'false' }}
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: oven-sh/setup-bun@v2
-  #       with:
-  #         bun-version: latest
-  #     - name: Install deps
-  #       run: |
-  #         bun install
-  #         cd packages/site && bun install
-  #     - name: Build
-  #       working-directory: packages/site
-  #       run: bun run build
-  #     - name: Publish to Cloudflare Pages
-  #       uses: cloudflare/wrangler-action@v3
-  #       with:
-  #         apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  #         accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-  #         command: pages deploy packages/site/dist --project-name=ashlr-stack

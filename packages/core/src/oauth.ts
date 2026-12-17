@@ -36,7 +36,7 @@ export interface PkceFlowOptions {
   openUrl?: (url: string) => void;
 }
 
-export interface TokenResponse {
+interface TokenResponse {
   access_token: string;
   token_type?: string;
   expires_in?: number;
@@ -128,7 +128,12 @@ export function listenWithFallback(
       }
       server.off("error", onError);
       server.off("listening", handleListening);
-      reject(new StackError("OAUTH_SERVER_ERROR", `OAuth server error: ${err.message}`));
+      reject(
+        new StackError(
+          "OAUTH_SERVER_ERROR",
+          `Could not start the local sign-in callback server on 127.0.0.1 (${err.code ?? err.message}), so the browser sign-in cannot finish.`,
+        ),
+      );
     };
     const handleListening = () => {
       server.off("error", onError);
@@ -204,7 +209,10 @@ async function captureCallback(args: CaptureArgs): Promise<{ code: string; redir
                   "OAUTH_DENIED",
                   `${args.providerName} auth denied${error === "access_denied" ? " (access_denied)" : ""}.`,
                 )
-              : new StackError("OAUTH_STATE_MISMATCH", "Auth callback did not include a code."),
+              : new StackError(
+                  "OAUTH_STATE_MISMATCH",
+                  `The ${args.providerName} sign-in page came back without an authorization code, so nothing was stored.`,
+                ),
           );
           return;
         }

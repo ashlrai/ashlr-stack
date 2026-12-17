@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { PhantomNotInstalledError, StackError } from "./errors.ts";
+import { PhantomNotInstalledError, StackError, isEnoent } from "./errors.ts";
 import {
   nativeCwd,
   phantomEnv,
@@ -200,11 +200,14 @@ export async function exec(args: string[], opts: ExecOptions = {}): Promise<Phan
         ...(timedOut ? { timedOut: true } : {}),
       };
       if (result.code !== 0 && !opts.allowFailure) {
+        // Interactive runs inherit stdio, so there is no captured detail: end
+        // the sentence instead of leaving "failed (exit 3): " before the hint.
+        const detail = stderr.trim() || stdout.trim();
         reject(
           new StackError(
             "PHANTOM_EXEC_FAILED",
             result.completion === "exited"
-              ? `phantom ${formatArgsForError(args)} failed (exit ${result.code}): ${stderr.trim() || stdout.trim()}`
+              ? `phantom ${formatArgsForError(args)} failed (exit ${result.code})${detail ? `: ${detail}` : "."}`
               : `phantom ${formatArgsForError(args)} did not complete (${result.completion}); result unconfirmed`,
           ),
         );
@@ -242,7 +245,7 @@ export async function exec(args: string[], opts: ExecOptions = {}): Promise<Phan
       if (settled) return;
       settled = true;
       clearTimer();
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if (isEnoent(err)) {
         reject(new PhantomNotInstalledError());
         return;
       }
@@ -300,7 +303,7 @@ export async function addSecret(key: string, value: string, cwd?: string): Promi
   }
   throw new StackError(
     "PHANTOM_EXEC_FAILED",
-    `phantom add ${key} --stdin failed (exit ${result.code}): ${detail}`,
+    `phantom add ${key} --stdin failed (exit ${result.code})${detail ? `: ${detail}` : "."}`,
   );
 }
 
@@ -382,31 +385,6 @@ export async function listSecrets(
   return names;
 }
 
-/**
- * Number of secrets in the vault, from `phantom list --json`. Null when the
- * inventory cannot be read (Phantom missing, no .phantom.toml, unrecognized
- * output), so callers never report an unreadable vault as empty.
- */
-export async function countSecrets(
-  cwd?: string,
-  opts?: { timeoutMs?: number; skipInstallCheck?: boolean },
-): Promise<number | null> {
-  try {
-    // skipInstallCheck lets `stack status` overlap this list with the version probe.
-    if (
-      !opts?.skipInstallCheck &&
-      !(await isPhantomInstalled(
-        opts?.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : undefined,
-      ))
-    ) {
-      return null;
-    }
-    return (await listSecrets(cwd, opts)).length;
-  } catch {
-    return null;
-  }
-}
-
 /** Configuration observation only: no vault access, initialization or grants. */
 export async function assertProjectInitialized(cwd?: string): Promise<void> {
   await assertPhantomInstalled();
@@ -441,9 +419,6 @@ export async function assertProjectInitialized(cwd?: string): Promise<void> {
     );
   }
 }
-
-/** @deprecated Use assertProjectInitialized for the metadata-only preflight. */
-export { assertProjectInitialized as ensureInitialized };
 
 /**
  * Read a secret value. Phantom Secrets >= 0.7.3 only reveals into an attached

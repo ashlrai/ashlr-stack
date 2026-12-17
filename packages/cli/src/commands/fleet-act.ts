@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
+import { isEnoent } from "@ashlr/stack-core/errors";
 import { defineCommand } from "citty";
 import { fleetRunsPath } from "../lib/fleet-jsonl.ts";
 
@@ -75,7 +76,7 @@ export async function requestFleetAction(
       if (existing.isSymbolicLink() || !existing.isFile())
         throw new Error("Fleet audit destination must be a regular file.");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (!isEnoent(error)) throw error;
     }
     const file = await open(
       auditPath,

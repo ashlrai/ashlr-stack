@@ -171,8 +171,6 @@
   }
 
   .hairline        { border: 1px solid var(--color-ink-600); }
-  .hairline-steel  { border: 1px solid var(--color-steel-700); }
-  .hairline-blade  { border: 1px solid var(--color-blade-500); }
   .hairline-bottom { border-bottom: 1px solid var(--color-ink-600); }
   .hairline-top    { border-top: 1px solid var(--color-ink-600); }
 
@@ -341,19 +339,12 @@
   /* ─── ANSI colors — terminals use signal-* + blade prompt ─── */
 
   .ansi-dim     { color: var(--color-steel-300); }
-  .ansi-ok      { color: var(--color-signal-ok); }
-  .ansi-warn    { color: var(--color-signal-warn); }
-  .ansi-err     { color: var(--color-signal-err); }
   .ansi-blade   { color: var(--color-blade-500); }
   .ansi-white   { color: var(--color-ink-50); }
-  .ansi-steel   { color: var(--color-steel-100); }
 
-  /* legacy aliases — keep so existing DemoReel/Terminal palette still resolves */
+  /* legacy aliases — terminal demos use these names for the signal/blade palette */
   .ansi-green   { color: var(--color-signal-ok); }
   .ansi-yellow  { color: var(--color-signal-warn); }
-  .ansi-red     { color: var(--color-signal-err); }
-  .ansi-cyan    { color: var(--color-steel-100); }
-  .ansi-blue    { color: var(--color-steel-300); }
   .ansi-magenta { color: var(--color-blade-500); } /* redirects to blade */
 
   .caret::after {
@@ -370,52 +361,6 @@
   @keyframes blink {
     0%, 49%   { opacity: 1; }
     50%, 100% { opacity: 0; }
-  }
-
-  /* ─── Provider cell — sharp steel tile with blade left-edge hover ─── */
-
-  .provider-tile {
-    background: var(--color-ink-800);
-    border: 1px solid var(--color-ink-600);
-    transition:
-      background-color 180ms var(--ease-industrial),
-      border-color 180ms var(--ease-industrial),
-      box-shadow 180ms var(--ease-industrial);
-    position: relative;
-  }
-
-  .provider-tile:hover {
-    background: var(--color-ink-700);
-    border-color: var(--color-steel-500);
-    box-shadow: inset 2px 0 0 0 var(--color-blade-500);
-  }
-
-  /* ─── Stack plate — 2D versions used in HowItWorks + Constellation ─── */
-
-  .stack-plate {
-    background: linear-gradient(180deg, var(--color-ink-700) 0%, var(--color-ink-800) 100%);
-    border: 1px solid var(--color-steel-500);
-    border-left: 2px solid var(--color-blade-500);
-    position: relative;
-  }
-
-  /* ─── Scroll reveal (lightweight; most motion now comes from GSAP) ─── */
-
-  .reveal {
-    opacity: 0;
-    transform: translateY(12px);
-    transition:
-      opacity 640ms var(--ease-industrial),
-      transform 640ms var(--ease-industrial);
-  }
-
-  .reveal.in-view {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  .reveal-stagger .reveal {
-    transition-delay: calc(var(--stagger-i, 0) * 40ms);
   }
 
   @keyframes load-in {
@@ -438,7 +383,6 @@
     scroll-behavior: auto !important;
   }
 
-  .reveal,
   .load-in {
     opacity: 1 !important;
     transform: none !important;

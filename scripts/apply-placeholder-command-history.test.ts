@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { marked } from "marked";
 
 const root = join(import.meta.dir, "..");
 const docPath = join(root, "docs/apply-placeholder-command-history.md");
@@ -202,17 +204,29 @@ test("blockquotes in the doc are verbatim changelog text", () => {
   }
 });
 
-test("every relative link resolves and every changelog fragment names a heading", () => {
+test("every relative link resolves to a file and every changelog fragment names a heading", () => {
   const headings = [...changelogs[0].matchAll(/^#+ (.+)$/gm)].map((heading) =>
     heading[1].toLowerCase().replace(/[^\w\s-]/g, "").replace(/ /g, "-"),
   );
-  for (const match of doc.matchAll(/\]\(([^)\s]+)\)/g)) {
-    const [target, fragment] = match[1].split("#");
-    if (/^[a-z]+:/.test(target)) continue;
-    const path = resolve(dirname(docPath), target);
-    expect(existsSync(path), `broken link: ${match[1]}`).toBe(true);
-    if (fragment && path === join(root, "CHANGELOG.md")) {
-      expect(headings).toContain(fragment);
+  const destinations: string[] = [];
+  marked.walkTokens(marked.lexer(doc), (token) => {
+    if (token.type === "link" && token.href && !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(token.href)) {
+      destinations.push(token.href);
+    }
+  });
+
+  expect(destinations.length).toBeGreaterThan(0);
+  const docUrl = pathToFileURL(docPath);
+  for (const destination of destinations) {
+    const url = new URL(destination, docUrl);
+    const path = fileURLToPath(url);
+    expect(statSync(path, { throwIfNoEntry: false })?.isFile(), `broken link: ${destination}`).toBe(
+      true,
+    );
+    if (url.hash && path === join(root, "CHANGELOG.md")) {
+      expect(headings, `broken changelog anchor: ${destination}`).toContain(
+        decodeURIComponent(url.hash.slice(1)),
+      );
     }
   }
 });

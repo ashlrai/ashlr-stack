@@ -44,7 +44,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "NODE_ENV=production bun build src/server.ts --outdir dist --target node --format esm && node -e \"const fs=require('fs');const f='dist/server.js';let c=fs.readFileSync(f,'utf8');if(c.startsWith('#!'))c=c.slice(c.indexOf('\\n')+1);fs.writeFileSync(f,'#!/usr/bin/env node\\n'+c);fs.chmodSync(f,0o755)\"",
+    "build": "NODE_ENV=production bun src/build.ts && node -e \"const fs=require('fs');const f='dist/server.js';let c=fs.readFileSync(f,'utf8');if(c.startsWith('#!'))c=c.slice(c.indexOf('\\n')+1);fs.writeFileSync(f,'#!/usr/bin/env node\\n'+c);fs.chmodSync(f,0o755)\"",
     "prepack": "bun run build",
     "local-lane": "bun run src/local-lane.ts",
     "start": "bun run src/server.ts",
@@ -53,10 +53,10 @@
   },
   "dependencies": {
     "@ashlr/stack": "workspace:*",
-    "@ashlr/stack-core": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.0.0"
+    "@ashlr/stack-core": "workspace:*"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
     "@types/bun": "latest",
     "typescript": "^5.7.0"
   }

@@ -31,7 +31,7 @@ function cliCommands(): string[] {
   const src = read("packages/cli/src/index.ts");
   const block = src.match(/\n {2}subCommands: \{\n([\s\S]*?)\n {2}\},/);
   if (!block) throw new Error("no subCommands block in packages/cli/src/index.ts");
-  return [...block[1].matchAll(/^\s+"?([\w-]+)"?:/gm)].map((m) => m[1]);
+  return [...block[1].matchAll(/^ {4}"?([\w-]+)"?:/gm)].map((m) => m[1]);
 }
 
 /** Resource URIs the MCP server can list (packages/mcp/src/server.ts). */
@@ -285,9 +285,30 @@ describe("doc facts: templates", () => {
       ["docs/phantom-locus.md", "phantom add --rotate"],
       ["packages/plugin/commands/recommend.md", "rec_xxx"],
       ["packages/plugin/commands/apply.md", "rec_xxx"],
+      ["README.md", "`bun.lock`"],
+      ["packages/site/README.md", "where bun.lock lives"],
+      ["docs/PRIVACY.md", "source constant in the telemetry module"],
+      ["packages/site/src/pages/docs/privacy.astro", "constant in the telemetry module"],
+      ["packages/site/src/pages/docs/telemetry.astro", "constant in the telemetry module"],
+      ["packages/site/src/data/llms-full.txt", "`.env.example` / `.env`"],
+      ["packages/site/src/data/llms-full.txt", "`next.config.js`"],
+      ["packages/site/public/llms-full.txt", "`.env.example` / `.env`"],
+      ["packages/site/public/llms-full.txt", "`next.config.js`"],
     ];
     for (const [rel, token] of forbidden) {
       expect(read(rel), `${rel} should not contain ${token}`).not.toContain(token);
+    }
+  });
+
+  test("provider detail page derives templates, uses valid breadcrumb URL, and covers every category", () => {
+    const page = read("packages/site/src/pages/providers/[slug].astro");
+    expect(page).toContain('url: "/docs/providers/"');
+    expect(page).not.toContain('url: "/providers/"');
+    expect(page).toContain("TEMPLATES_REF");
+    expect(page).not.toContain("TEMPLATES_WITH_PROVIDER");
+    const briefsBlock = page.match(/const CATEGORY_BRIEFS: Record<string, string> = \{([\s\S]*?)\};/)?.[1] ?? "";
+    for (const category of PROVIDER_CATEGORIES) {
+      expect(briefsBlock, `CATEGORY_BRIEFS missing ${category}`).toMatch(new RegExp(`\\b${category}:`));
     }
   });
 

@@ -15,7 +15,9 @@ import {
   type RetrievalHit,
   retrieve,
   retrieveByCategory,
+  topHitsByCategory,
 } from "../../../core/src/ai/catalog-index";
+import { summarizeByCategory, toRecommendOutputHit } from "../../../core/src/ai/recommend-output";
 import { PROVIDER_CATEGORIES } from "../../../core/src/catalog";
 
 /**
@@ -587,9 +589,9 @@ function RecipeModal({ selected, onClose }: RecipeProps) {
 }
 
 /**
- * Build guidance string matching the CLI's buildGuidance() in
- * packages/cli/src/commands/recommend.ts — kept in sync so the site fallback
- * renders identical copy when the API round-trip fails.
+ * Build the site-local guidance copy. Differs from the core `recommendGuidance`
+ * copy (spacing, no apply-command line) — the helpers are shared but the text
+ * is the site's own.
  */
 function buildGuidanceLocal(hits: RetrievalHit[]): string {
   if (hits.length === 0) {
@@ -597,16 +599,7 @@ function buildGuidanceLocal(hits: RetrievalHit[]): string {
   }
   const covered = new Set(hits.map((h) => h.provider.category));
   const missing = PROVIDER_CATEGORIES.filter((c) => !covered.has(c));
-  const topByCat = Object.entries(
-    hits.reduce<Record<string, RetrievalHit>>((acc, h) => {
-      if (!acc[h.provider.category] || acc[h.provider.category].score < h.score) {
-        acc[h.provider.category] = h;
-      }
-      return acc;
-    }, {}),
-  )
-    .sort((a, b) => b[1].score - a[1].score)
-    .map(([cat, h]) => `${cat} → ${h.provider.name}`);
+  const topByCat = topHitsByCategory(hits).map(([cat, h]) => `${cat} → ${h.provider.name}`);
   const parts: string[] = [`Top pick per category: ${topByCat.join(", ")}.`];
   if (missing.length > 0) {
     parts.push(`No matches for: ${missing.join(", ")}.`);
@@ -635,28 +628,10 @@ async function requestRecommendation(query: string): Promise<RecommendResponse> 
   }
   // Client-side fallback: identical inputs/outputs to the CLI's --json shape.
   const hits = retrieve(query, { k: 8 });
-  const byCategory = retrieveByCategory(query, { k: 20 });
   return {
     query,
-    hits: hits.map((h) => ({
-      name: h.provider.name,
-      displayName: h.provider.displayName,
-      category: h.provider.category,
-      authKind: h.provider.authKind,
-      secrets: h.provider.secrets,
-      blurb: h.provider.blurb,
-      score: Number(h.score.toFixed(3)),
-      matched: h.matched,
-    })),
-    byCategory: Object.fromEntries(
-      Object.entries(byCategory).map(([cat, catHits]) => [
-        cat,
-        catHits.map((h) => ({
-          name: h.provider.name,
-          score: Number(h.score.toFixed(3)),
-        })),
-      ]),
-    ),
+    hits: hits.map((h) => toRecommendOutputHit(h)),
+    byCategory: summarizeByCategory(retrieveByCategory(query, { k: 20 })),
     guidance: buildGuidanceLocal(hits),
   };
 }

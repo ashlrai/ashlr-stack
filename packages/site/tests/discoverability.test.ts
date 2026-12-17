@@ -193,7 +193,10 @@ print(json.dumps(urls))
   expect(parsed.exitCode, parsed.stderr.toString()).toBe(0);
   const urls: string[] = JSON.parse(parsed.stdout.toString());
   expect(urls.length).toBe(new Set(urls).size);
-  expect(urls.sort()).toEqual(pages.filter((page) => !page.html.includes('content="noindex,nofollow"')).map((page) => pageUrl(page.path)).sort());
+  // The sitemap writer serializes URLs with WHATWG URL rules, so the bare-origin
+  // home canonical appears as "origin/". Compare both sides in that form.
+  const normalize = (url: string) => new URL(url).href;
+  expect(urls.map(normalize).sort()).toEqual(pages.filter((page) => !page.html.includes('content="noindex,nofollow"')).map((page) => normalize(pageUrl(page.path))).sort());
   expect(read("robots.txt")).toContain(`Sitemap: ${origin}/sitemap-index.xml`);
 });
 

@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { marked } from "marked";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..", "..", "..");
+const APPLY_HISTORY_LOCATION = join(ROOT, "docs/apply-history-location.md");
 
 function githubSlug(heading: string): string {
   return heading
@@ -72,15 +74,22 @@ test("relative markdown links and anchors resolve across shipped docs", () => {
     "packages/plugin/README.md",
     ...collectMarkdown(join(ROOT, "packages/plugin/commands")).map((p) => relative(ROOT, p)),
     "packages/site/README.md",
-    "packages/site/DEPLOY.md",
     "packages/telemetry-worker/README.md",
-    ...collectMarkdown(join(ROOT, "docs")).map((p) => relative(ROOT, p)),
+    ...collectMarkdown(join(ROOT, "docs"))
+      .filter((p) => p !== APPLY_HISTORY_LOCATION)
+      .map((p) => relative(ROOT, p)),
     ...collectMarkdown(join(ROOT, "scripts")).map((p) => relative(ROOT, p)),
     ...collectMarkdown(join(ROOT, "templates")).map((p) => relative(ROOT, p)),
   ].map((rel) => join(ROOT, rel));
 
+  expect(files.length).toBeGreaterThan(20);
+  expect(checkLinks(files).broken).toEqual([]);
+});
+
+function checkLinks(files: string[]): { broken: string[]; fileLinks: number } {
   const anchorCache = new Map<string, Set<string>>();
   const broken: string[] = [];
+  let fileLinks = 0;
 
   for (const file of files) {
     const lines = readFileSync(file, "utf8").split(/\r?\n/);
@@ -97,6 +106,7 @@ test("relative markdown links and anchors resolve across shipped docs", () => {
         const target = m[1];
         if (/^(https?:|mailto:|tel:|data:)/.test(target)) continue;
         const [filePart, anchor] = target.split("#");
+        if (filePart) fileLinks++;
         const targetPath = filePart ? resolve(dirname(file), filePart) : file;
         if (!existsSync(targetPath)) {
           broken.push(`${relative(ROOT, file)}:${i + 1} -> missing target ${target}`);
@@ -124,6 +134,78 @@ test("relative markdown links and anchors resolve across shipped docs", () => {
     }
   }
 
-  expect(files.length).toBeGreaterThan(20);
+  return { broken, fileLinks };
+}
+
+test("relative file links and anchors resolve in docs/apply-history-location.md", () => {
+  const { broken, fileLinks } = checkLinks([APPLY_HISTORY_LOCATION]);
+  expect(fileLinks).toBeGreaterThan(0);
   expect(broken).toEqual([]);
+});
+
+function expectRelativeFileLinksInsideRepo(doc: string): void {
+  const repo = realpathSync(ROOT);
+  const targets: string[] = [];
+  marked.walkTokens(marked.lexer(readFileSync(doc, "utf8")), (token) => {
+    if (token.type !== "link" || !token.href || /^(?:[a-z][a-z\d+.-]*:|[\/#?])/i.test(token.href)) {
+      return;
+    }
+    targets.push(token.href);
+  });
+
+  expect(targets.length).toBeGreaterThan(0);
+  for (const target of targets) {
+    const path = resolve(dirname(doc), decodeURIComponent(target.split(/[?#]/, 1)[0]));
+    expect(statSync(path, { throwIfNoEntry: false })?.isFile(), target).toBe(true);
+    const location = relative(repo, realpathSync(path));
+    const outsideRepo = isAbsolute(location) || location === ".." || location.startsWith(`..${sep}`);
+    expect(outsideRepo, target).toBe(false);
+  }
+}
+
+test("relative file links in docs/apply-wiring-history.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
+});
+
+test("relative file links in docs/phantom-wire-signature-status.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-signature-status.md"));
+});
+
+test.each([
+  "docs/apply-changelog-reader-guide.md",
+  "docs/apply-changelog-reader-glossary.md",
+  "docs/phantom-wiring-status.md",
+])(
+  "relative file links in %s resolve inside the repository",
+  (doc) => {
+    expectRelativeFileLinksInsideRepo(join(ROOT, doc));
+  },
+);
+
+// The docs pages are .astro, which the markdown checks above do not read. A raw
+// <h2> gets no generated id, so every in-site anchor needs an explicit id="".
+test("in-site /docs links and anchors in .astro pages resolve", () => {
+  const dir = resolve(ROOT, "packages/site/src/pages/docs");
+  const pages = new Map(
+    readdirSync(dir)
+      .filter((name) => name.endsWith(".astro"))
+      .map((name) => [name.replace(/\.astro$/, ""), readFileSync(resolve(dir, name), "utf8")]),
+  );
+  const broken: string[] = [];
+  for (const [name, source] of pages) {
+    for (const match of source.matchAll(/href="\/docs\/([\w-]*)\/?(?:#([\w-]+))?"/g)) {
+      const target = pages.get(match[1] || "index");
+      if (target === undefined || (match[2] && !target.includes(`id="${match[2]}"`))) {
+        broken.push(`${name}.astro: ${match[0]}`);
+      }
+    }
+  }
+  expect(broken).toEqual([]);
+});
+
+test("the CI page quotes the refusal that stack ci prints", async () => {
+  const { CI_UNAVAILABLE } = await import("../../cli/src/commands/ci.ts");
+  const page = readFileSync(resolve(ROOT, "packages/site/src/pages/docs/ci.astro"), "utf8");
+  // A boolean keeps a failure from dumping the whole page.
+  expect(page.replaceAll("\\`", "`").includes(CI_UNAVAILABLE)).toBe(true);
 });

@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { type FileHandle, lstat, open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isEnoent, isRecord, parseJsonRecord } from "@ashlr/stack-core";
 
 /** A path under the fleet runs root, `~/.ashlr-runs`; the default source for every `stack fleet` reader. */
 export const fleetRunsPath = (...parts: string[]): string =>
@@ -9,13 +10,11 @@ export const fleetRunsPath = (...parts: string[]): string =>
 
 /** One journal row; prompts, tokens and error bodies never qualify as one. */
 export type FleetRow = Record<string, unknown>;
-export const isFleetRow = (value: unknown): value is FleetRow =>
-  !!value && typeof value === "object" && !Array.isArray(value);
 
 /** "missing" is ENOENT only; every other read failure is unreadable input. */
 export type FleetSourceStatus = "ok" | "missing" | "invalid" | "unavailable";
 
-export interface FleetReadOptions {
+interface FleetReadOptions {
   /** Maximum accepted bytes (default 16 MiB); a non-tail read may probe one extra byte. */
   maxBytes?: number;
   /** Keep only the final maxBytes of a larger file and drop the split first line. */
@@ -43,7 +42,7 @@ export async function openFleetFile(path: string): Promise<FileHandle> {
   }
 }
 
-export type FleetTextSource = { status: FleetSourceStatus; text: string };
+type FleetTextSource = { status: FleetSourceStatus; text: string };
 
 /** Read a bounded snapshot; a tail read keeps the newest maxBytes and drops the torn first line. */
 export async function readFleetText(
@@ -95,13 +94,13 @@ export async function readFleetText(
     }
   } catch (error) {
     return {
-      status: (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : ioStatus,
+      status: isEnoent(error) ? "missing" : ioStatus,
       text: "",
     };
   }
 }
 
-export type FleetJsonSource = { status: FleetSourceStatus; data: unknown };
+type FleetJsonSource = { status: FleetSourceStatus; data: unknown };
 
 /** Whole-document JSON state (slots files, fixtures); `object` rejects arrays and scalars. */
 export async function readFleetJson(
@@ -112,16 +111,16 @@ export async function readFleetJson(
   if (source.status !== "ok") return { status: source.status, data: null };
   try {
     const data: unknown = JSON.parse(source.text);
-    if (options.object && !isFleetRow(data)) throw new Error("Expected a JSON object");
+    if (options.object && !isRecord(data)) throw new Error("Expected a JSON object");
     return { status: "ok", data };
   } catch {
     return { status: "invalid", data: null };
   }
 }
 
-export type FleetRowsSource = { status: FleetSourceStatus; rows: FleetRow[] };
+type FleetRowsSource = { status: FleetSourceStatus; rows: FleetRow[] };
 
-export interface FleetJsonlOptions extends FleetReadOptions {
+interface FleetJsonlOptions extends FleetReadOptions {
   /** Accept a whole-file JSON array (queue snapshots), not just JSONL. Default false. */
   allowArray?: boolean;
   /** Bad lines: "fail" discards the source, "flag" keeps good rows but marks the source
@@ -133,25 +132,21 @@ export interface FleetJsonlOptions extends FleetReadOptions {
   flagRow?: (row: FleetRow) => boolean;
 }
 
-const jsonlLine = (line: string): FleetRow | null => {
-  try {
-    const row: unknown = JSON.parse(line);
-    return isFleetRow(row) ? row : null;
-  } catch {
-    return null;
-  }
-};
-
 /** Parse an already-read journal; null means malformedLines "fail" tripped. */
 export function parseFleetJsonl(
   text: string,
   options: Pick<FleetJsonlOptions, "allowArray" | "malformedLines" | "parseLine" | "flagRow"> = {},
 ): FleetRowsSource | null {
-  const { allowArray = false, malformedLines = "fail", parseLine = jsonlLine, flagRow } = options;
+  const {
+    allowArray = false,
+    malformedLines = "fail",
+    parseLine = parseJsonRecord,
+    flagRow,
+  } = options;
   if (allowArray && text.trim().startsWith("[")) {
     try {
       const data: unknown = JSON.parse(text);
-      if (!Array.isArray(data) || !data.every(isFleetRow)) return null;
+      if (!Array.isArray(data) || !data.every(isRecord)) return null;
       return { status: "ok", rows: data };
     } catch {
       return null;

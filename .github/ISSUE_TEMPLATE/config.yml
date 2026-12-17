@@ -1,6 +1,6 @@
-# Links shown on the "New issue" chooser, below the bug report and provider
-# request templates. Blank issues stay enabled: SUPPORT.md asks for questions
-# as a blank issue titled "Question: ...".
+# Links shown on the "New issue" chooser, below the bug report, feature request,
+# and provider request templates. Blank issues stay enabled: SUPPORT.md asks for
+# questions as a blank issue titled "Question: ...".
 blank_issues_enabled: true
 contact_links:
   - name: Report a security vulnerability

@@ -1,17 +1,13 @@
+import { errorMessage } from "@ashlr/stack-core/errors";
 import { EXIT_CODES } from "../exit-codes.ts";
 
 /**
  * Typed failure payload for `--json` commands, so an agent can tell a failure
  * from a report by `schema` alone. `error` keeps its old meaning.
  */
-export interface JsonError {
+interface JsonError {
   schema: "ashlr.stack.error/v1";
   error: string;
-}
-
-/** `err.message` for an Error, otherwise `String(err)`. */
-export function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 export function jsonError(err: unknown): JsonError {

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -99,5 +100,46 @@ test("every published workspace package bundles a LICENSE copy identical to root
         `packages/${dir}/README.md license link should point at the bundled ./LICENSE (got ${target})`,
       ).toBe(true);
     }
+  }
+});
+
+test("root README, private package READMEs, Homebrew formula, and all tracked LICENSE files agree", async () => {
+  const rootPkg = await readManifest(join(root, "package.json"));
+  const rootLicense = await readFile(join(root, "LICENSE"), "utf8");
+
+  const rootReadme = await readFile(join(root, "README.md"), "utf8");
+  expect(/\]\(\.?\/?LICENSE\)/.test(rootReadme)).toBe(true);
+
+  const formula = await readFile(join(root, ".github/homebrew-formula.template.rb"), "utf8");
+  expect(formula).toContain(`license "${rootPkg.license}"`);
+
+  const publishedDirs = new Set(
+    (await workspaceManifests()).filter(({ pkg }) => pkg.private !== true).map(({ dir }) => dir),
+  );
+  const allPackageDirs = (await readdir(join(root, "packages"), { withFileTypes: true }))
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name);
+  for (const dir of allPackageDirs) {
+    if (publishedDirs.has(dir)) continue;
+    const readme = await readFile(join(root, "packages", dir, "README.md"), "utf8");
+    const links = licenseLinkTargets(readme);
+    expect(links.length, `packages/${dir}/README.md should link to root ../../LICENSE`).toBeGreaterThan(0);
+    for (const target of links) {
+      expect(
+        target === "../../LICENSE",
+        `packages/${dir}/README.md license link should point at ../../LICENSE (got ${target})`,
+      ).toBe(true);
+    }
+  }
+
+  const tracked = spawnSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" });
+  expect(tracked.status, tracked.stderr).toBe(0);
+  const licenseFiles = tracked.stdout
+    .split("\0")
+    .filter((p) => p === "LICENSE" || p.endsWith("/LICENSE"));
+  expect(licenseFiles.length).toBeGreaterThan(0);
+  for (const rel of licenseFiles) {
+    const content = await readFile(join(root, rel), "utf8");
+    expect(content, `${rel} must match root LICENSE`).toBe(rootLicense);
   }
 });

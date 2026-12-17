@@ -6,9 +6,11 @@ import {
   type FleetResourceQuota,
   type JobRequirement,
   buildFleetResource,
+  isEnoent,
   isFleetCapability,
   isFleetRole,
   isFleetTier,
+  isRecord,
   isResourceId,
   matchRequirement,
   nonNegInt,
@@ -21,7 +23,6 @@ import { defineCommand } from "citty";
 import {
   type FleetRow,
   fleetRunsPath,
-  isFleetRow,
   readFleetJson,
   readFleetJsonl,
   readFleetText,
@@ -76,7 +77,7 @@ function readyRow(text: string, job: string): { lane: string | null; tier: strin
   return null;
 }
 
-export interface FleetMatchFlags {
+interface FleetMatchFlags {
   role?: string;
   capabilities?: string[];
   tier?: string;
@@ -90,7 +91,7 @@ export interface FleetMatchJobInfo {
   proposedResource: string | null;
 }
 
-export interface FleetMatchDerivation {
+interface FleetMatchDerivation {
   requirement: JobRequirement | null;
   error: string | null;
   job: FleetMatchJobInfo | null;
@@ -156,7 +157,7 @@ export function deriveFleetRequirement(
   };
 }
 
-export interface FleetMatchOptions extends FleetMatchFlags {
+interface FleetMatchOptions extends FleetMatchFlags {
   job?: string;
   capabilitiesPath?: string;
   modelsPath?: string;
@@ -187,10 +188,7 @@ export async function collectFleetMatch(queue: string, options: FleetMatchOption
     readFleetText(join(queue, "ready.tsv"), { maxBytes: 4 * 1024 * 1024 }),
     lstat(join(queue, "HOLD")).then(
       () => "present" as const,
-      (error: unknown) =>
-        isFleetRow(error) && error.code === "ENOENT"
-          ? ("absent" as const)
-          : ("unavailable" as const),
+      (error: unknown) => (isEnoent(error) ? ("absent" as const) : ("unavailable" as const)),
     ),
     readFleetText(capabilitiesPath),
     readFleetText(modelsPath),
@@ -221,13 +219,13 @@ export async function collectFleetMatch(queue: string, options: FleetMatchOption
       ? parseModelMap(modelsText.text)
       : { map: new Map<string, string>(), dropped: 0, status: "ok" as const };
 
-  const slotRows = isFleetRow(slots.data) ? slots.data : {};
+  const slotRows = isRecord(slots.data) ? slots.data : {};
   const fleetHardCap = nonNegInt(slotRows.hard_cap);
   const ids = new Set<string>();
   // Only object-valued slot entries are resources; top-level scalars like
   // `hard_cap` are fleet-wide settings, not lanes.
   for (const [key, value] of Object.entries(slotRows))
-    if (isFleetRow(value) && isResourceId(key)) ids.add(key);
+    if (isRecord(value) && isResourceId(key)) ids.add(key);
   for (const id of declarations.keys()) ids.add(id);
   if (journalsKnown) for (const id of counts.keys()) ids.add(id);
 
@@ -242,7 +240,7 @@ export async function collectFleetMatch(queue: string, options: FleetMatchOption
   const resources: (FleetResource & { model: string | null; modelVia: string | null })[] = [...ids]
     .sort()
     .map((id) => {
-      const slot = isFleetRow(slotRows[id]) ? slotRows[id] : null;
+      const slot = isRecord(slotRows[id]) ? slotRows[id] : null;
       const quota: FleetResourceQuota | null =
         slots.status === "ok" && slot !== null
           ? {

@@ -126,7 +126,7 @@ The terms below are used in the changelog entries above, in particular the 0.2.1
 | `--noWire` | An apply option that skips both the vault check and webhook stubs; no wiring summary is printed. It does not suppress provider failures. |
 | Applied / failure | A successful apply does not prove all required secrets are present. Missing names alone do not fail apply, but provider failures do. Check both the provider outcome and wiring report. |
 
-For the stub's trust boundary, see [webhook stub review](phantom-wire-signature-review.md#scope-of-the-generated-example).
+For the stub's trust boundary, see [webhook stub review](phantom-wiring-status.md#webhook-examples).
 
 ## Term citations by entry
 
@@ -338,4 +338,4 @@ HOME=$(mktemp -d) bun test packages/site/tests/changelog.test.ts scripts/apply-c
 
 Expect exactly one hit per file for the first `grep`, inside 0.2.1 → Bug fixes, and two per file for the second, one in the 0.2.1 fix entry and one in the 0.1.0 entry; no `diff` output; and the tests to pass, including the site test's byte-equality check.
 
-For deeper reading see the [mirroring guide](changelog-mirroring.md#review-before-syncing) for comparing the two files, and the [apply history guide](apply-history-reader-guide.md).
+For deeper reading see the [mirroring guide](changelog-mirroring.md#review-before-syncing) for comparing the two files, and the [placeholder history](apply-placeholder-history.md).

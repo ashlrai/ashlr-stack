@@ -1,17 +1,8 @@
-import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { CLI_ENTRY, runCli as spawnCli, tmpDirs } from "./_cli.ts";
 import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 
 /**
@@ -23,39 +14,12 @@ import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
  * required). `--noWire` + `--noRollback` isolate the init+pipeline behaviour.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
+const runCli = (args: string[], cwd?: string, env?: Record<string, string>) =>
+  spawnCli(args, cwd, env, { timeout: 20_000 });
 
-function runCli(
-  args: string[],
-  cwd?: string,
-  env: Record<string, string> = {},
-): { stdout: string; stderr: string; code: number } {
-  const result = spawnSync("bun", [CLI_ENTRY, ...args], {
-    encoding: "utf8",
-    cwd,
-    env: { ...process.env, NO_COLOR: "1", CI: "1", ...env },
-    timeout: 20_000,
-  });
-  return {
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-    code: result.status ?? 0,
-  };
-}
+const newTmp = tmpDirs();
 
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-apply-"));
-  createdDirs.push(dir);
-  return dir;
-}
+const mkTmp = () => newTmp("stack-apply-");
 
 // Each test spawns one or two full `bun` CLI processes; on loaded machines a
 // single spawn can take several seconds — well past the 5s default.
@@ -181,6 +145,7 @@ esac
     if (!Bun.version.startsWith("1.2.")) {
       expect(out).toContain("Some providers failed: openai:");
       expect(out).toContain("; anthropic:");
+      expect(out).toMatch(/Fix the cause, then run `stack apply \S+` again\./);
     }
   });
 
@@ -344,7 +309,9 @@ try {
     const env = { HOME: home, STACK_REGISTRY_DIR: join(home, "registry") };
     const picker = runCli(["apply"], dir, env);
     expect(picker.code).toBe(1);
-    expect(picker.stdout + picker.stderr).toContain("No recipe id given. Available: valid.");
+    expect(picker.stdout + picker.stderr).toContain(
+      "No recipe id given, and there is no terminal to pick one in. Available: valid. Run `stack apply valid`.",
+    );
     expect(picker.stdout + picker.stderr).not.toContain("broken");
     const invalid = runCli(["apply", "broken"], dir, env);
     expect(invalid.code).toBe(1);

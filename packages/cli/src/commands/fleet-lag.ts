@@ -1,6 +1,6 @@
 import { defineCommand } from "citty";
-import { DOCTOR_REPOS, type GhRunner } from "../lib/doctor-repos.ts";
-import { locusGh, percentile } from "./fleet-latency.ts";
+import { DOCTOR_REPOS, type GhRunner, locusGh } from "../lib/doctor-repos.ts";
+import { percentile } from "./fleet-latency.ts";
 
 function timestamp(value: unknown): number {
   const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
@@ -9,7 +9,7 @@ function timestamp(value: unknown): number {
 }
 
 /** Latest tag uses GitHub's underlying commit order; age uses tagger date when annotated. */
-export async function collectFleetLag(runner: GhRunner = locusGh, now = Date.now()) {
+export async function collectFleetLag(runner: GhRunner = locusGh(), now = Date.now()) {
   const repos = await Promise.all(
     DOCTOR_REPOS.map(async (repo) => {
       const result = {

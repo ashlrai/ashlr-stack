@@ -366,12 +366,25 @@ describe("source documentation freshness", () => {
       "README.md",
       "STACK.md",
       "CONTRIBUTING.md",
+      "AGENTS.md",
+      "CLAUDE.md",
+      "GEMINI.md",
+      "SUPPORT.md",
+      "SECURITY.md",
+      "CODE_OF_CONDUCT.md",
+      ".github/copilot-instructions.md",
       "llms.txt",
       ...walk("docs"),
       ...walk("templates"),
+      ...walk("packages/plugin/commands"),
       "packages/core/README.md",
       "packages/cli/README.md",
       "packages/mcp/README.md",
+      "packages/plugin/README.md",
+      "packages/telemetry-worker/README.md",
+      "packages/site/README.md",
+      "packages/site/src/pages/docs/_AI_DISCOVERABILITY.md",
+      "packages/site/src/pages/docs/_README.md",
       ...readdirSync(resolve(root, "docs/assets"))
         .filter((name) => name.endsWith(".svg"))
         .map((name) => `docs/assets/${name}`),
@@ -385,6 +398,16 @@ describe("source documentation freshness", () => {
         // This reference deliberately demonstrates a refused option order.
         if (path === "packages/site/public/llms-full.txt" && text === "--json list") {
           await expect(validate(text)).rejects.toThrow("Unknown root option: list");
+          continue;
+        }
+        // These docs quote the changelog's mistyped-command suggestion entry,
+        // which deliberately names a command that does not exist.
+        if (
+          (path === "docs/site-changelog-review.md" ||
+            path === "docs/site-apply-change-reference.md") &&
+          text === "statu"
+        ) {
+          await expect(validate(text)).rejects.toThrow("Unknown command: statu");
           continue;
         }
         try {

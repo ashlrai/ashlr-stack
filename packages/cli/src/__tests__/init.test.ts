@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CLI_ENTRY, runCli as spawnCli, tmpDirs } from "./_cli.ts";
 
 /**
  * Tests for `stack init` — specifically the new provisioning flags added in B2:
@@ -15,7 +16,6 @@ import { fileURLToPath } from "node:url";
  * already covers that boundary. These tests stay at the config-write level.
  */
 
-const CLI_ENTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 // Templates live at <repo-root>/templates; resolve from this test file's location:
 // __tests__ → src → cli → packages → stack (repo root)
 const TEMPLATES_DIR = join(
@@ -27,39 +27,16 @@ const TEMPLATES_DIR = join(
   "templates",
 );
 
-function runCli(args: string[], cwd?: string): { stdout: string; stderr: string; code: number } {
-  const result = spawnSync("bun", [CLI_ENTRY, ...args], {
-    encoding: "utf8",
-    cwd,
-    env: {
-      ...process.env,
-      NO_COLOR: "1",
-      CI: "1",
-      STACK_NO_UPDATE_CHECK: "1",
-      STACK_REGISTRY_DIR: join(cwd ?? tmpdir(), ".test-registry"),
-      STACK_TEMPLATES_DIR: TEMPLATES_DIR,
-    },
+const runCli = (args: string[], cwd?: string) =>
+  spawnCli(args, cwd, {
+    STACK_NO_UPDATE_CHECK: "1",
+    STACK_REGISTRY_DIR: join(cwd ?? tmpdir(), ".test-registry"),
+    STACK_TEMPLATES_DIR: TEMPLATES_DIR,
   });
-  return {
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-    code: result.status ?? 0,
-  };
-}
 
-const createdDirs: string[] = [];
-afterEach(() => {
-  while (createdDirs.length > 0) {
-    const dir = createdDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-});
+const newTmp = tmpDirs();
 
-function mkTmp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "stack-init-"));
-  createdDirs.push(dir);
-  return dir;
-}
+const mkTmp = () => newTmp("stack-init-");
 
 describe("stack init", () => {
   it("blank init (no template) writes .stack.toml without provisioning", () => {

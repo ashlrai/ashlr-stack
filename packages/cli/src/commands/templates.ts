@@ -10,6 +10,7 @@ import {
 } from "@ashlr/stack-core";
 import { buildTemplatesReport } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
+import { unknownTemplateMessage } from "../lib/not-in-stack.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
 const templatesListCommand = defineCommand({
@@ -64,7 +65,7 @@ export const templatesCommand = defineCommand({
 
         const template = await loadTemplate(name);
         if (!template) {
-          outroError(`Unknown template: ${name}. Run \`stack templates list\` for the names.`);
+          outroError(unknownTemplateMessage(name));
           return;
         }
 

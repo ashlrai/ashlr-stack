@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export interface StackCommand {
+interface StackCommand {
   /** Executable to spawn. */
   command: string;
   /** Arguments to put before the `stack` subcommand argv. */
@@ -76,7 +76,7 @@ export function resolveStackCommand(
   return { command: "stack", prefixArgs: [], source: "path" };
 }
 
-export interface StackLaunch {
+interface StackLaunch {
   command: string;
   argsPrefix: string[];
   shell: boolean;

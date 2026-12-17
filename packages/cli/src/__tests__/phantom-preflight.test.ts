@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { __resetPhantomCache } from "@ashlr/stack-core/phantom";
 import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_harness.ts";
 import { removeVaultSecrets, requirePhantom } from "../lib/phantom-preflight.ts";
+import { tmpDirs } from "./_cli.ts";
 import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 
 /**
@@ -25,12 +25,7 @@ import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
 // biome-ignore lint/suspicious/noControlCharactersInRegex: strip ANSI colors
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
-const dirs: string[] = [];
-function tmp(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  dirs.push(dir);
-  return dir;
-}
+const tmp = tmpDirs();
 
 let lines: string[];
 let log: ReturnType<typeof spyOn>;
@@ -48,7 +43,6 @@ afterEach(() => {
   log.mockRestore();
   process.env.PATH = previousPath;
   __resetPhantomCache();
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 const output = () => plain(lines.join("\n"));
