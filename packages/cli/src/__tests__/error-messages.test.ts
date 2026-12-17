@@ -366,6 +366,78 @@ describe("actionable errors", () => {
     expect(r.out).toContain("Remove or rename it, then retry.");
   });
 
+  test("import --from an absolute path reads that path, not one under the cwd", () => {
+    const dir = project();
+    const outside = join(tmp(), "outside.env");
+    writeFileSync(outside, "not an assignment\n");
+    for (const args of [
+      ["import", "--from", outside, "--dryRun"],
+      ["import", "--json", "--from", outside, "--dryRun"],
+    ]) {
+      const r = stack(args, dir);
+      expect(r.code).toBe(1);
+      // The file was found and parsed: the line error, not "not found".
+      expect(r.out).toContain("Invalid .env input on line 1:");
+      expect(r.out).not.toContain("not found");
+    }
+  });
+
+  test("scan --path: a missing path and a file get different fixes", () => {
+    const dir = tmp();
+    const missing = stack(["scan", "--path", "nope"], dir);
+    expect(missing.code).toBe(1);
+    expect(missing.out).toContain(
+      'Path "nope" does not exist. Check the spelling, or run `stack scan` from your project root.',
+    );
+
+    writeFileSync(join(dir, "package.json"), "{}");
+    const file = stack(["scan", "--path", "package.json"], dir);
+    expect(file.code).toBe(1);
+    expect(file.out).toContain(
+      'Path "package.json" is a file, not a directory. Pass the project folder instead, for example `stack scan --path .`.',
+    );
+  });
+
+  test("scan --confidence: an unknown tier shows a working command", () => {
+    const r = stack(["scan", "--confidence", "hgih"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(
+      'Unknown confidence "hgih". Use one of: low, medium, high, for example `stack scan --confidence medium`.',
+    );
+  });
+
+  test("swap: a service that is not in the stack offers stack add", () => {
+    const r = stack(["swap", "clerk", "auth0", "--dryRun"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('"clerk" is not in this stack, so there is nothing to swap from.');
+    expect(r.out).toContain("Run `stack add auth0` to add auth0 directly");
+
+    // When the target is already configured, `stack add` would be wrong advice.
+    const both = stack(
+      ["swap", "clerk", "auth0", "--dryRun"],
+      project('\n[services.auth0]\nprovider = "auth0"\n'),
+    );
+    expect(both.code).toBe(1);
+    expect(both.out).toContain("auth0 is already configured; run `stack list` to see the stack.");
+    expect(both.out).not.toContain("stack add auth0");
+  });
+
+  test("swap: a category mismatch names the providers command for that category", () => {
+    const r = stack(
+      ["swap", "clerk", "resend", "--dryRun"],
+      project('\n[services.clerk]\nprovider = "clerk"\n'),
+    );
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Both providers must be in the same category;");
+    expect(r.out).toContain("run `stack providers --category Auth` for alternatives to clerk.");
+  });
+
+  test("deps: an empty stack says how to add a service", () => {
+    const r = stack(["deps"], project());
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("No services yet. Add one with `stack add <provider>`");
+  });
+
   test("projects where with an unknown name points at projects list", () => {
     const r = stack(["projects", "where", "nothing-here"], tmp());
     expect(r.code).toBe(1);
@@ -390,6 +462,33 @@ describe("--debug", () => {
     expect(r.stderr).toContain("Run `stack init` first.");
     expect(r.stderr).not.toContain("Unknown option");
     expect(r.stderr).toMatch(/^\s+at /m);
+  });
+
+  test("a directory given to `stack scan` points at --path", () => {
+    const r = stack(["scan", "./app"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Pass it as `stack scan --path ./app`.");
+    expect(r.out).not.toContain("Quote a value");
+  });
+
+  test("an unknown subcommand lists the valid ones", () => {
+    const r = stack(["templates", "show"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Unknown command `show`. Use one of: list, apply.");
+  });
+
+  test("a short unknown command is not matched to an unrelated one", () => {
+    const r = stack(["mcp"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Unknown command `mcp`. Run `stack --help` to list commands.");
+    expect(r.out).not.toContain("Did you mean");
+  });
+
+  test("an unknown category suggests the nearest and the list", () => {
+    const r = stack(["providers", "--category", "databse"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('Unknown category "databse". Did you mean database?');
+    expect(r.out).toContain("Run `stack providers`");
   });
 
   test("takeDebugFlag leaves wrapped commands' own --debug alone", () => {

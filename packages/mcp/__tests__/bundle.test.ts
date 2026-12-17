@@ -29,6 +29,17 @@ describe("dist/server.js", () => {
     expect(bundle).toContain("class NoJsonSchemaValidator");
   });
 
+  test("bundles the SDK protocol schemas once", () => {
+    // With a `#!` line on src/server.ts, Bun 1.3 emitted the SDK's types.js
+    // twice (a second set of zod schemas built on every start, named
+    // `JSONRPC_VERSION2` and so on) plus a second core/phantom-process.ts.
+    const bundle = readFileSync(bundlePath, "utf8");
+    expect(bundle.match(/^var JSONRPC_VERSION\d* =/gm)?.length).toBe(1);
+    expect(bundle.match(/^function windowsGitBash\d*\(/gm)?.length).toBe(1);
+    const source = readFileSync(join(packageDir, "src", "server.ts"), "utf8");
+    expect(source.startsWith("#!")).toBe(false);
+  });
+
   test("answers initialize and tools/list under node", async () => {
     const child = spawn("node", [bundlePath], { stdio: ["pipe", "pipe", "pipe"] });
     const replies: Array<{ id?: number; result?: Record<string, unknown> }> = [];

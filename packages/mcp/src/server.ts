@@ -1,10 +1,14 @@
-#!/usr/bin/env bun
 /**
  * ashlr-stack MCP server.
  *
  * Exposes every major `stack` CLI command as an MCP tool, plus the current
  * project's .stack.toml as an MCP resource so Claude can read it without a
  * tool call. Keeps the server thin — all behaviour lives in the CLI.
+ *
+ * No shebang on purpose: with `#!` on the entry, Bun 1.3's bundler emitted the
+ * SDK's types.js (every zod protocol schema) twice into dist/server.js, and
+ * both copies were built on every server start. `bun run src/server.ts` runs
+ * the source; the build script gives dist/server.js its node shebang.
  */
 
 import { spawn } from "node:child_process";
@@ -19,7 +23,7 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { windowsGitBash } from "../../core/src/phantom-process.ts";
-import { planToolCall } from "./cwd.ts";
+import { planToolCall, unknownToolMessage } from "./cwd.ts";
 import { runCatalogTool } from "./local-tools.ts";
 import { compactJsonOutput } from "./output.ts";
 import { resolveResource } from "./resources.ts";
@@ -90,7 +94,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const tool = TOOLS.find((t) => t.name === request.params.name);
   if (!tool) {
     return {
-      content: [{ type: "text", text: `Unknown tool: ${request.params.name}` }],
+      content: [
+        {
+          type: "text",
+          text: unknownToolMessage(
+            request.params.name,
+            TOOLS.map((t) => t.name),
+          ),
+        },
+      ],
       isError: true,
     };
   }
@@ -103,7 +115,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   // JSON catalog reads run in-process — see local-tools.ts. Everything else
   // spawns `stack`, including non-JSON forms and any call with side effects.
   const { stdout, stderr, code } =
-    (await runCatalogTool(tool.name, input)) ?? (await runStack(args, cwd));
+    (await runCatalogTool(tool.name, input, cwd)) ?? (await runStack(args, cwd));
   const body =
     compactJsonOutput(stdout, args) + (stderr.trim() ? `\n\n[stderr]\n${stderr.trim()}` : "");
   return {

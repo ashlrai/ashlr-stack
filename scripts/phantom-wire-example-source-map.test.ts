@@ -83,7 +83,7 @@ describe("Phantom wire example source map", () => {
   );
 
   it.each(referencedWebhookProviders(wiringGuide).sort())(
-    "places the verification reminder after the body read in the referenced %s example",
+    "places the verification reminder between the body read and success response in the referenced %s example",
     (provider) => {
       const example = commentedExampleFor(
         webhookStubFor(provider),
@@ -96,6 +96,19 @@ describe("Phantom wire example source map", () => {
       );
       expect(bodyRead).toBeGreaterThanOrEqual(0);
       expect(reminder).toBeGreaterThan(bodyRead);
+      const instructions = [
+        "//   // Verify over the exact raw body bytes with the webhook secret",
+        `//   // (\`phantom reveal ${provider.toUpperCase()}_WEBHOOK_SECRET\`) and compare in`,
+        "//   // constant time; reject missing or invalid signatures, and only then",
+        "//   // parse, trust, or act on the body.",
+      ];
+      const instructionsStart = lines.indexOf(instructions[0], reminder + 1);
+      expect(instructionsStart).toBeGreaterThan(reminder);
+      expect(lines.slice(instructionsStart, instructionsStart + instructions.length)).toEqual(
+        instructions,
+      );
+      const successResponse = lines.indexOf('//   return new Response("ok", { status: 200 });');
+      expect(successResponse).toBeGreaterThan(instructionsStart + instructions.length - 1);
     },
   );
 

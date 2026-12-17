@@ -1,17 +1,71 @@
-#!/usr/bin/env bun
-import { existsSync } from "node:fs";
+// No shebang on purpose: Bun 1.3's bundler emits a second copy of modules the
+// entry imports when the entry starts with `#!` (about 54 KB of dist/index.js,
+// parsed on every run). Run from source with `bun run src/index.ts`; the build
+// script gives dist/index.js its node shebang. See src/__tests__/bundle.test.ts.
+import { existsSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { defineCommand } from "citty";
 import { EXIT_CODES } from "./exit-codes.ts";
-import { buildHandshake } from "./lib/handshake.ts";
-import { normalizeKebabFlags } from "./lib/normalize-args.ts";
-import { installSynchronousStdio } from "./lib/sync-stdout.ts";
+import { lazyCommand } from "./lib/lazy-command.ts";
 
 // Single source of truth for the CLI version. citty wires this into `--help`
 // and we also use it for `stack --version` (citty ships a standalone flag when
 // `version` is on the meta object — but older citty needs a fallback, below).
 const VERSION = "0.3.16";
+
+const rawArgs = process.argv.slice(2);
+
+/**
+ * Write all of `text` to fd 1 before returning. `writeSync` goes straight to
+ * the file descriptor — nothing is queued for `process.exit` to drop, and the
+ * fast paths below never touch `process.stdout` (about 10 ms of stream
+ * construction under Bun on the first access).
+ */
+function writeStdoutSync(text: string): void {
+  const bytes = Buffer.from(text);
+  let offset = 0;
+  while (offset < bytes.length) {
+    try {
+      offset += writeSync(1, bytes.subarray(offset));
+    } catch (err) {
+      // A non-blocking fd retries; EPIPE/a closed fd means the reader is
+      // gone — nothing more to do either way.
+      if ((err as NodeJS.ErrnoException).code === "EAGAIN") continue;
+      break;
+    }
+  }
+}
+
+// `stack --version` is the most common bare invocation — scripts, MCP
+// clients and doctor probes parse it. It and the companion handshake answer
+// before citty, the stdio patch and the command table below evaluate. The
+// root `run` contract is the bare version string on exactly this argv.
+if (rawArgs.length === 1 && rawArgs[0] === "--version") {
+  writeStdoutSync(`${VERSION}\n`);
+  process.exit(EXIT_CODES.OK);
+}
+// The companion handshake answers before the dispatcher, update check and
+// telemetry too: it must stay local and fast (docs/ashlr-handshake.md).
+const dashDash = rawArgs.indexOf("--");
+const prePassthrough = dashDash === -1 ? rawArgs : rawArgs.slice(0, dashDash);
+if (
+  !prePassthrough.includes("--help") &&
+  !prePassthrough.includes("-h") &&
+  (prePassthrough.includes("--ashlr-handshake") || prePassthrough.includes("--ashlrHandshake"))
+) {
+  const { buildHandshake } = await import("./lib/handshake.ts");
+  writeStdoutSync(`${JSON.stringify(buildHandshake(VERSION))}\n`);
+  process.exit(EXIT_CODES.OK);
+}
+
+// The dispatched path. citty, the stdio patch and run-cli evaluate now —
+// after the machine-facing fast paths have returned.
+const [{ defineCommand }, { installSynchronousStdio }, { normalizeKebabFlags }] = await Promise.all(
+  [import("citty"), import("./lib/sync-stdout.ts"), import("./lib/normalize-args.ts")],
+);
+// Before any output: outroError exits the process, and Bun 1.2 drops queued
+// stdout writes on exit unless they were written synchronously.
+installSynchronousStdio();
 
 const main = defineCommand({
   meta: {
@@ -74,87 +128,325 @@ const main = defineCommand({
     console.log("  The control plane for your entire dev stack.");
     console.log("  Run `stack --help` for the full command list.\n");
   },
-  // Resolve only the selected command. Root version output must not load commands.
+  // Each entry is a lazyCommand stub: its meta is static so `stack --help`
+  // and the unknown-command alias scan resolve every entry without importing
+  // a single command module; the command's own module loads on dispatch or on
+  // `stack <command> --help`. The name/description here must equal the
+  // command's own meta — __tests__/lazy-command.test.ts enforces that.
   subCommands: {
-    init: () => import("./commands/init.ts").then((m) => m.initCommand),
-    import: () => import("./commands/import.ts").then((m) => m.importCommand),
-    scan: () => import("./commands/scan.ts").then((m) => m.scanCommand),
-    clone: () => import("./commands/clone.ts").then((m) => m.cloneCommand),
-    add: () => import("./commands/add.ts").then((m) => m.addCommand),
-    remove: () => import("./commands/remove.ts").then((m) => m.removeCommand),
-    list: () => import("./commands/list.ts").then((m) => m.listCommand),
-    info: () => import("./commands/info.ts").then((m) => m.infoCommand),
-    status: () => import("./commands/status.ts").then((m) => m.statusCommand),
-    env: () => import("./commands/env.ts").then((m) => m.envCommand),
-    deps: () => import("./commands/deps.ts").then((m) => m.depsCommand),
-    doctor: () => import("./commands/doctor.ts").then((m) => m.doctorCommand),
-    "fleet-lanes": () => import("./commands/fleet-lanes.ts").then((m) => m.fleetLanesCommand),
-    "fleet-supply": () => import("./commands/fleet-supply.ts").then((m) => m.fleetSupplyCommand),
-    "fleet-latency": () => import("./commands/fleet-latency.ts").then((m) => m.fleetLatencyCommand),
-    "fleet-lag": () => import("./commands/fleet-lag.ts").then((m) => m.fleetLagCommand),
-    "fleet-waste": () => import("./commands/fleet-waste.ts").then((m) => m.fleetWasteCommand),
-    "fleet-reds": () => import("./commands/fleet-reds.ts").then((m) => m.fleetRedsCommand),
-    "fleet-silent": () => import("./commands/fleet-silent.ts").then((m) => m.fleetSilentCommand),
-    "fleet-collisions": () =>
-      import("./commands/fleet-collisions.ts").then((m) => m.fleetCollisionsCommand),
-    "fleet-delivery-lag": () =>
-      import("./commands/fleet-delivery-lag.ts").then((m) => m.fleetDeliveryLagCommand),
-    "fleet-stuck": () => import("./commands/fleet-stuck.ts").then((m) => m.fleetStuckCommand),
-    "fleet-slo": () => import("./commands/fleet-slo.ts").then((m) => m.fleetSloCommand),
-    "fleet-act": () => import("./commands/fleet-act.ts").then((m) => m.fleetActCommand),
-    "fleet-stream": () => import("./commands/fleet-stream.ts").then((m) => m.fleetStreamCommand),
-    "fleet-graph": () => import("./commands/fleet-graph.ts").then((m) => m.fleetGraphCommand),
-    "worktree-disk": () => import("./commands/worktree-disk.ts").then((m) => m.worktreeDiskCommand),
-    "fleet-gc": () => import("./commands/fleet-gc.ts").then((m) => m.fleetGcCommand),
-    "fleet-bets": () => import("./commands/fleet-bets.ts").then((m) => m.fleetBetsCommand),
-    "fleet-match": () => import("./commands/fleet-match.ts").then((m) => m.fleetMatchCommand),
-    "fleet-sheet-status": () =>
-      import("./commands/fleet-sheet-status.ts").then((m) => m.fleetSheetStatusCommand),
-    fleet: () => import("./commands/fleet.ts").then((m) => m.fleetCommand),
-    exec: () => import("./commands/exec.ts").then((m) => m.execCommand),
-    swap: () => import("./commands/swap.ts").then((m) => m.swapCommand),
-    sync: () => import("./commands/sync.ts").then((m) => m.syncCommand),
-    onboard: () => import("./commands/onboard.ts").then((m) => m.onboardCommand),
-    open: () => import("./commands/open.ts").then((m) => m.openCommand),
-    login: () => import("./commands/login.ts").then((m) => m.loginCommand),
-    telemetry: () => import("./commands/telemetry.ts").then((m) => m.telemetryCommand),
-    templates: () => import("./commands/templates.ts").then((m) => m.templatesCommand),
-    providers: () => import("./commands/providers.ts").then((m) => m.providersCommand),
-    recommend: () => import("./commands/recommend.ts").then((m) => m.recommendCommand),
-    apply: () => import("./commands/apply.ts").then((m) => m.applyCommand),
-    projects: () => import("./commands/projects.ts").then((m) => m.projectsCommand),
-    ci: () => import("./commands/ci.ts").then((m) => m.ciCommand),
-    completion: () => import("./commands/completion.ts").then((m) => m.completionCommand),
-    upgrade: () => import("./commands/upgrade.ts").then((m) => m.upgradeCommand),
+    init: lazyCommand(
+      { name: "init", description: "Scaffold a .stack.toml in the current directory." },
+      () => import("./commands/init.ts").then((m) => m.initCommand),
+    ),
+    import: lazyCommand(
+      { name: "import", description: "Import an existing .env into Phantom + .stack.toml." },
+      () => import("./commands/import.ts").then((m) => m.importCommand),
+    ),
+    scan: lazyCommand(
+      {
+        name: "scan",
+        description:
+          "Detect providers used by this repo (package.json, config files, .env.example).",
+      },
+      () => import("./commands/scan.ts").then((m) => m.scanCommand),
+    ),
+    clone: lazyCommand(
+      { name: "clone", description: "Clone a GitHub repo and auto-detect its Stack services." },
+      () => import("./commands/clone.ts").then((m) => m.cloneCommand),
+    ),
+    add: lazyCommand(
+      { name: "add", description: "Provision a service and wire its secrets + MCP entry." },
+      () => import("./commands/add.ts").then((m) => m.addCommand),
+    ),
+    remove: lazyCommand(
+      {
+        name: "remove",
+        description:
+          "Remove local service config and MCP wiring; attempt Phantom secret removal (headless runs may retain secrets).",
+      },
+      () => import("./commands/remove.ts").then((m) => m.removeCommand),
+    ),
+    list: lazyCommand(
+      { name: "list", description: "List services configured in this stack." },
+      () => import("./commands/list.ts").then((m) => m.listCommand),
+    ),
+    info: lazyCommand(
+      { name: "info", description: "Show everything Stack knows about a configured service." },
+      () => import("./commands/info.ts").then((m) => m.infoCommand),
+    ),
+    status: lazyCommand({ name: "status", description: "Show stack health at a glance." }, () =>
+      import("./commands/status.ts").then((m) => m.statusCommand),
+    ),
+    env: lazyCommand(
+      { name: "env", description: "Inspect the effective env-var map for this stack." },
+      () => import("./commands/env.ts").then((m) => m.envCommand),
+    ),
+    deps: lazyCommand(
+      { name: "deps", description: "Show the service dependency graph for this stack." },
+      () => import("./commands/deps.ts").then((m) => m.depsCommand),
+    ),
+    doctor: lazyCommand(
+      {
+        name: "doctor",
+        description: "Verify every service is reachable and credentials are valid.",
+      },
+      () => import("./commands/doctor.ts").then((m) => m.doctorCommand),
+    ),
+    "fleet-lanes": lazyCommand(
+      {
+        name: "fleet-lanes",
+        description: "Report lane targets, running and queued work, and dispatch idle reasons.",
+      },
+      () => import("./commands/fleet-lanes.ts").then((m) => m.fleetLanesCommand),
+    ),
+    "fleet-supply": lazyCommand(
+      {
+        name: "fleet-supply",
+        description:
+          "Report hourly launches, observed lane idle minutes, restock errors and UTF-8 queue splits.",
+      },
+      () => import("./commands/fleet-supply.ts").then((m) => m.fleetSupplyCommand),
+    ),
+    "fleet-latency": lazyCommand(
+      {
+        name: "fleet-latency",
+        description:
+          "Report per-repo median and p90 open-to-merge seconds for PRs merged in the last six hours.",
+      },
+      () => import("./commands/fleet-latency.ts").then((m) => m.fleetLatencyCommand),
+    ),
+    "fleet-lag": lazyCommand(
+      {
+        name: "fleet-lag",
+        description:
+          "Report per-repo commits since latest tag, tag age and median time for the last 20 merged PRs.",
+      },
+      () => import("./commands/fleet-lag.ts").then((m) => m.fleetLagCommand),
+    ),
+    "fleet-waste": lazyCommand(
+      {
+        name: "fleet-waste",
+        description:
+          "Report per-lane launches, empty finishes, precheck skips by code and unfinished jobs.",
+      },
+      () => import("./commands/fleet-waste.ts").then((m) => m.fleetWasteCommand),
+    ),
+    "fleet-reds": lazyCommand(
+      {
+        name: "fleet-reds",
+        description:
+          "List failed jobs and first failing tests in the latest completed schedule/push CI runs.",
+      },
+      () => import("./commands/fleet-reds.ts").then((m) => m.fleetRedsCommand),
+    ),
+    "fleet-silent": lazyCommand(
+      {
+        name: "fleet-silent",
+        description:
+          "Name silent fleet failures in author, dispatch and job logs (read-only JSON).",
+      },
+      () => import("./commands/fleet-silent.ts").then((m) => m.fleetSilentCommand),
+    ),
+    "fleet-collisions": lazyCommand(
+      {
+        name: "fleet-collisions",
+        description:
+          "Rank touched files by open conflicting PR count from one repository's gh JSON.",
+      },
+      () => import("./commands/fleet-collisions.ts").then((m) => m.fleetCollisionsCommand),
+    ),
+    "fleet-delivery-lag": lazyCommand(
+      {
+        name: "fleet-delivery-lag",
+        description:
+          "Report undeployed merged commits and merge wait from a read-only JSON fixture.",
+      },
+      () => import("./commands/fleet-delivery-lag.ts").then((m) => m.fleetDeliveryLagCommand),
+    ),
+    "fleet-stuck": lazyCommand(
+      {
+        name: "fleet-stuck",
+        description:
+          "List open PRs by merge state, age and auto-merge status with server/ and lockfile path hints.",
+      },
+      () => import("./commands/fleet-stuck.ts").then((m) => m.fleetStuckCommand),
+    ),
+    "fleet-slo": lazyCommand(
+      {
+        name: "fleet-slo",
+        description:
+          "Compare per-repo six-hour merges, open-to-merge latency and conflicting PRs with fleet SLO targets.",
+      },
+      () => import("./commands/fleet-slo.ts").then((m) => m.fleetSloCommand),
+    ),
+    "fleet-act": lazyCommand(
+      {
+        name: "fleet-act",
+        description:
+          "Preview fleet requests; --apply appends a v1 audit request for a dispatcher consumer.",
+      },
+      () => import("./commands/fleet-act.ts").then((m) => m.fleetActCommand),
+    ),
+    "fleet-stream": lazyCommand(
+      {
+        name: "fleet-stream",
+        description: "Translate fleet logs to typed NDJSON or localhost SSE.",
+      },
+      () => import("./commands/fleet-stream.ts").then((m) => m.fleetStreamCommand),
+    ),
+    "fleet-graph": lazyCommand(
+      {
+        name: "fleet-graph",
+        description: "Emit schema-versioned fleet pool, job, and repository nodes and edges.",
+      },
+      () => import("./commands/fleet-graph.ts").then((m) => m.fleetGraphCommand),
+    ),
+    "worktree-disk": lazyCommand(
+      {
+        name: "worktree-disk",
+        description: "Rank registered worktrees by disk usage (read-only).",
+      },
+      () => import("./commands/worktree-disk.ts").then((m) => m.worktreeDiskCommand),
+    ),
+    "fleet-gc": lazyCommand(
+      {
+        name: "fleet-gc",
+        description:
+          "Dry-run report classifying fleet worktrees as preserved or collect-candidates (read-only).",
+      },
+      () => import("./commands/fleet-gc.ts").then((m) => m.fleetGcCommand),
+    ),
+    "fleet-bets": lazyCommand(
+      {
+        name: "fleet-bets",
+        description:
+          "Score leader bets: join queue ledger ids with dispatch state and job outcomes for per-bet status and per-lane merged rate.",
+      },
+      () => import("./commands/fleet-bets.ts").then((m) => m.fleetBetsCommand),
+    ),
+    "fleet-match": lazyCommand(
+      {
+        name: "fleet-match",
+        description:
+          "Map a job requirement to eligible fleet resources by capability, quota and availability.",
+      },
+      () => import("./commands/fleet-match.ts").then((m) => m.fleetMatchCommand),
+    ),
+    "fleet-sheet-status": lazyCommand(
+      {
+        name: "fleet-sheet-status",
+        description:
+          "Report per-sheet last successful sync and staleness, or reconcile one failed execution.",
+      },
+      () => import("./commands/fleet-sheet-status.ts").then((m) => m.fleetSheetStatusCommand),
+    ),
+    fleet: lazyCommand(
+      {
+        name: "fleet",
+        description: "Show repository CI, open PR counts, and dispatcher lane status.",
+      },
+      () => import("./commands/fleet.ts").then((m) => m.fleetCommand),
+    ),
+    exec: lazyCommand(
+      { name: "exec", description: "Run a command with Phantom's secret proxy active." },
+      () => import("./commands/exec.ts").then((m) => m.execCommand),
+    ),
+    swap: lazyCommand(
+      {
+        name: "swap",
+        description: "Migrate a project from one provider to an equivalent in the same category.",
+      },
+      () => import("./commands/swap.ts").then((m) => m.swapCommand),
+    ),
+    sync: lazyCommand(
+      {
+        name: "sync",
+        description: "Push secrets to a deployment platform (via phantom sync).",
+      },
+      () => import("./commands/sync.ts").then((m) => m.syncCommand),
+    ),
+    onboard: lazyCommand(
+      {
+        name: "onboard",
+        description:
+          "Detect Codex, Claude Code, Cursor and Gemini CLI and register the Phantom gateway in each (plan by default).",
+      },
+      () => import("./commands/onboard.ts").then((m) => m.onboardCommand),
+    ),
+    open: lazyCommand(
+      { name: "open", description: "Open a service's dashboard in your browser." },
+      () => import("./commands/open.ts").then((m) => m.openCommand),
+    ),
+    login: lazyCommand(
+      {
+        name: "login",
+        description: "Refresh OAuth / PAT credentials for a specific provider.",
+      },
+      () => import("./commands/login.ts").then((m) => m.loginCommand),
+    ),
+    telemetry: lazyCommand(
+      {
+        name: "telemetry",
+        description: "Opt into / out of anonymous usage telemetry. See docs/PRIVACY.md.",
+      },
+      () => import("./commands/telemetry.ts").then((m) => m.telemetryCommand),
+    ),
+    templates: lazyCommand(
+      { name: "templates", description: "List or apply starter stack templates." },
+      () => import("./commands/templates.ts").then((m) => m.templatesCommand),
+    ),
+    providers: lazyCommand(
+      {
+        name: "providers",
+        description: "List every curated provider Stack can wire up.",
+      },
+      () => import("./commands/providers.ts").then((m) => m.providersCommand),
+    ),
+    recommend: lazyCommand(
+      {
+        name: "recommend",
+        description: "Pick the right providers for what you're building (AI-assisted).",
+      },
+      () => import("./commands/recommend.ts").then((m) => m.recommendCommand),
+    ),
+    apply: lazyCommand(
+      {
+        name: "apply",
+        description:
+          "Apply a saved recipe: provision each provider, check its secrets in Phantom, and add webhook stubs.",
+      },
+      () => import("./commands/apply.ts").then((m) => m.applyCommand),
+    ),
+    projects: lazyCommand(
+      {
+        name: "projects",
+        description: "Manage the cross-project registry at ~/.stack/projects.json.",
+      },
+      () => import("./commands/projects.ts").then((m) => m.projectsCommand),
+    ),
+    ci: lazyCommand(
+      {
+        name: "ci",
+        description: "CI workflow generation (unavailable; use `stack doctor` instead).",
+      },
+      () => import("./commands/ci.ts").then((m) => m.ciCommand),
+    ),
+    completion: lazyCommand(
+      {
+        name: "completion",
+        description: "Emit shell completion for bash, zsh, or fish.",
+      },
+      () => import("./commands/completion.ts").then((m) => m.completionCommand),
+    ),
+    upgrade: lazyCommand(
+      {
+        name: "upgrade",
+        description: "Check for a release or safely upgrade an npm global CLI install.",
+      },
+      () => import("./commands/upgrade.ts").then((m) => m.upgradeCommand),
+    ),
   },
 });
-
-// The companion handshake answers before the update check and telemetry:
-// it must stay local and fast (docs/ashlr-handshake.md).
-const rawArgs = process.argv.slice(2);
-
-// Before any output: outroError exits the process, and Bun 1.2 drops queued
-// stdout writes on exit unless they were written synchronously.
-installSynchronousStdio();
-
-// `stack --version` is the most common bare invocation — scripts, MCP
-// clients and doctor probes parse it. Answer before the dispatcher,
-// update check and handshake machinery run; the root `run` contract is
-// the bare version string on exactly this argv.
-if (rawArgs.length === 1 && rawArgs[0] === "--version") {
-  process.stdout.write(`${VERSION}\n`);
-  process.exit(EXIT_CODES.OK);
-}
-const dashDash = rawArgs.indexOf("--");
-const prePassthrough = dashDash === -1 ? rawArgs : rawArgs.slice(0, dashDash);
-if (
-  !prePassthrough.includes("--help") &&
-  !prePassthrough.includes("-h") &&
-  (prePassthrough.includes("--ashlr-handshake") || prePassthrough.includes("--ashlrHandshake"))
-) {
-  process.stdout.write(`${JSON.stringify(buildHandshake(VERSION))}\n`);
-  process.exit(EXIT_CODES.OK);
-}
 
 const _startMs = Date.now();
 const updateCheck = new AbortController();

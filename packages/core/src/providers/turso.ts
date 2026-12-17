@@ -96,7 +96,7 @@ const turso: Provider = {
     };
   },
 
-  async materialize(ctx, resource, auth): Promise<Materialized> {
+  async materialize(_ctx, resource, auth): Promise<Materialized> {
     const [orgSlug, dbName] = resource.id.split("/");
     const dbToken = await mintDbToken(auth.token, orgSlug, dbName);
     const hostname =

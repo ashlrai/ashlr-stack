@@ -383,7 +383,9 @@ test.each([["--json"], ["--yes"]])(
     ]);
 
     expect(code).toBe(1);
-    expect(stdout + stderr).toContain(`Path "${missing}" does not exist or is not a directory.`);
+    expect(stdout + stderr).toContain(
+      `Path "${missing}" does not exist. Check the spelling, or run \`stack scan\` from your project root.`,
+    );
     expect(stdout).not.toContain('"hits"');
     expect(stdout).not.toContain("No providers detected");
     expect(existsSync(missing)).toBe(false);

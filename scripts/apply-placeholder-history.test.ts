@@ -7,11 +7,25 @@ const docPath = join(root, "docs/apply-placeholder-history.md");
 const doc = readFileSync(docPath, "utf8");
 const flat = doc.replace(/\s+/g, " ");
 const changelog = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+// The retired wiring command: the history must keep it, and the current
+// behavior section must never present it as live behavior.
+const historicalCommand = "`phantom add <KEY> TODO_STACK_APPLY --rotate`";
 
 function section(heading: string): string {
   const start = changelog.indexOf(`\n## ${heading}\n`);
   expect(start, `missing changelog section: ${heading}`).toBeGreaterThanOrEqual(0);
   return changelog.slice(start + 1).split("\n## ")[0];
+}
+
+// The doc has two top-level sections, history first. The split fails unless
+// the boundary heading appears exactly once, so each section below is checked
+// on its own and a doc that loses a section cannot pass through the other.
+function splitSections(text: string): { history: string; current: string } {
+  const boundaries = [...text.matchAll(/^## Current behavior$/gm)];
+  expect(boundaries, "exactly one `## Current behavior` heading").toHaveLength(1);
+  const [history, current] = text.split(/^## Current behavior$/m);
+  expect(history, "the history section must remain first").toContain("## History");
+  return { history: history.replace(/\s+/g, " "), current: (current ?? "").replace(/\s+/g, " ") };
 }
 
 test("history cites the changelog in chronological order", () => {
@@ -44,6 +58,35 @@ test("the timeline records the historical placeholder and its removal in their r
   expect(removal, "0.2.1 timeline row").toContain(
     "`stack apply` stops attempting to write placeholder secrets.",
   );
+});
+
+test("the historical placeholder command appears in the history section", () => {
+  const { history } = splitSections(doc);
+  for (const detail of [
+    historicalCommand,
+    "tried to store a `TODO_STACK_APPLY` placeholder",
+    "Those calls failed; they did not create usable credentials",
+    "These commands are historical; do not run them",
+  ]) {
+    expect(history, `history section must record: ${detail}`).toContain(detail);
+  }
+});
+
+test("the current behavior section never presents the historical placeholder command", () => {
+  const { current } = splitSections(doc);
+  expect(current, "current behavior must not mention the retired placeholder value").not.toContain(
+    "TODO_STACK_APPLY",
+  );
+  expect(current, "current behavior must not present the retired command").not.toContain(
+    "phantom add <KEY> TODO_STACK_APPLY",
+  );
+  const addForms = [...current.matchAll(/`phantom add [^`]+`/g)].map((match) => match[0]);
+  expect(addForms, "current behavior still names how to store a real value").not.toEqual([]);
+  for (const form of addForms) {
+    expect(form, `current \`phantom add\` form must take a secret name, got: ${form}`).toContain(
+      "<NAME>",
+    );
+  }
 });
 
 test("history distinguishes failed attempts, their removal and current operation", () => {

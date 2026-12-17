@@ -21,8 +21,11 @@ const run: UpgradeRunner = async (command, args) => {
     });
     return result.stdout.trim();
   } catch {
+    const failed = `npm ${args.slice(0, 2).join(" ")}`;
     throw new Error(
-      `${command === "npm" ? "npm" : "CLI health check"} failed or timed out. Nothing was changed. Check that \`${command === "npm" ? "npm root --global" : "node"}\` runs in this terminal, then retry \`stack upgrade\`.`,
+      command === "npm"
+        ? `\`${failed}\` failed or timed out. Nothing was changed. Run it yourself to see npm's error (often network, permissions or a stale cache), then retry \`stack upgrade\`.`
+        : "The CLI health check failed or timed out. Nothing was changed. Check that `node --version` runs in this terminal, then retry `stack upgrade`.",
     );
   }
 };

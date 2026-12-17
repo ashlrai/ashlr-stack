@@ -1,6 +1,7 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHmac } from "node:crypto";
 import type { ServiceEntry } from "../config.ts";
 import { StackError } from "../errors.ts";
+import { sha256Hex } from "../hash.ts";
 import type {
   AuthHandle,
   HealthStatus,
@@ -129,7 +130,7 @@ async function callStsIdentity(
   const amzDate = toAmzDate(now);
   const datestamp = amzDate.slice(0, 8);
   const payload = "Action=GetCallerIdentity&Version=2011-06-15";
-  const payloadHash = createHash("sha256").update(payload).digest("hex");
+  const payloadHash = sha256Hex(payload);
 
   const canonicalHeaders = `content-type:application/x-www-form-urlencoded\nhost:${host}\nx-amz-date:${amzDate}\n`;
   const signedHeaders = "content-type;host;x-amz-date";
@@ -137,12 +138,7 @@ async function callStsIdentity(
     "\n",
   );
   const scope = `${datestamp}/${region}/${service}/aws4_request`;
-  const stringToSign = [
-    "AWS4-HMAC-SHA256",
-    amzDate,
-    scope,
-    createHash("sha256").update(canonicalRequest).digest("hex"),
-  ].join("\n");
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256Hex(canonicalRequest)].join("\n");
 
   const kDate = hmac(`AWS4${secretAccessKey}`, datestamp);
   const kRegion = hmac(kDate, region);

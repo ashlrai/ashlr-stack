@@ -131,6 +131,29 @@ describe("closestName", () => {
     expect(closestName("nosuch", ["neon", "supabase"])).toBeUndefined();
     expect(closestName("x", [])).toBeUndefined();
   });
+
+  test("an unambiguous prefix of 3+ letters names the candidate", () => {
+    expect(closestName("ver", ["vercel", "neon"])).toBe("vercel");
+    expect(closestName("supa", ["supabase", "neon"])).toBe("supabase");
+    expect(closestName("su", ["supabase"])).toBeUndefined();
+    // Ambiguous prefixes suggest nothing rather than guess.
+    expect(closestName("sup", ["supabase", "superlink"])).toBeUndefined();
+  });
+
+  test("a swapped pair of letters is one edit, so the intended name wins", () => {
+    // Plain Levenshtein scores both at 2 and returned whichever sorted first.
+    expect(closestName("stack_lsit", ["stack_init", "stack_list"])).toBe("stack_list");
+    expect(closestName("supbaase", ["supabase"], 1)).toBe("supabase");
+    expect(closestName("neno", ["neon"], 1)).toBe("neon");
+    expect(closestName("supbaase", ["supabase"], 0)).toBeUndefined();
+  });
+
+  test("short names get a tighter limit, so unrelated commands are not suggested", () => {
+    expect(closestName("mcp", ["ci", "init"])).toBeUndefined();
+    expect(closestName("token", ["open", "list"])).toBeUndefined();
+    expect(closestName("ls", ["list", "ci"])).toBeUndefined();
+    expect(closestName("cii", ["ci"])).toBe("ci");
+  });
 });
 
 describe("StackError hint option", () => {

@@ -5,9 +5,29 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
+// A `[services.<name>]` table header: bare or quoted key, optional trailing
+// comment. Sub-tables such as `[services.supabase.meta]` (written by legacy
+// single-file configs) are not separate services, so a second dotted segment
+// does not match.
+const SERVICE_HEADER =
+  /^\s*\[\s*services\s*\.\s*("(?:[^"\\]|\\.)*"|'[^']*'|[A-Za-z0-9_-]+)\s*\]\s*(?:#.*)?$/;
+
+/** Count the distinct services declared in a `.stack.toml` body. */
+export function countServices(text) {
+  const names = new Set();
+  for (const line of text.split(/\r?\n/)) {
+    const match = SERVICE_HEADER.exec(line);
+    if (match) names.add(match[1].replace(/^(["'])(.*)\1$/, "$2"));
+  }
+  return names.size;
+}
+
+/** The notice to print, or "" when the file declares no services. */
 export function noticeFor(text) {
-  const services = text.split(/\r?\n/).filter((line) => line.startsWith("[services.")).length;
-  return `[ashlr-stack] .stack.toml detected (${services} services). Run /stack:status for an overview.\n`;
+  const services = countServices(text);
+  if (services === 0) return "";
+  const noun = services === 1 ? "service" : "services";
+  return `[ashlr-stack] .stack.toml detected (${services} ${noun}). Run /stack:status for an overview.\n`;
 }
 
 function main() {

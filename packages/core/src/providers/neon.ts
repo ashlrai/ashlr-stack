@@ -87,7 +87,7 @@ const neon: Provider = {
     return toResource(body.project);
   },
 
-  async materialize(ctx, resource, auth): Promise<Materialized> {
+  async materialize(_ctx, resource, auth): Promise<Materialized> {
     // Always fetch the connection URI from the API — the vault's DATABASE_URL
     // is a generic key that may belong to another project or another provider.
     // Don't trust it as a cache here.

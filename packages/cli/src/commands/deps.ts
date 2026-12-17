@@ -1,69 +1,9 @@
 import { type StackConfig, readConfig } from "@ashlr/stack-core/config";
 import { errorMessage } from "@ashlr/stack-core/errors";
-import { getProvider } from "@ashlr/stack-core/providers";
+import { buildDepsReport } from "@ashlr/stack-core/reports";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors, intro, outro } from "../ui.ts";
-
-/**
- * Stable machine shape for `stack deps --json`. Fields may be added but
- * existing ones must not change meaning. Secret *names* only, never values.
- * Services whose provider is not in the registry are listed in `unresolved`
- * (the human graph omits them) but still count toward `totals`.
- */
-interface DepsReport {
-  schema: "ashlr.stack.deps/v1";
-  project_id: string | null;
-  template: string | null;
-  categories: Array<{
-    category: string;
-    services: Array<{
-      name: string;
-      provider: string;
-      displayName: string;
-      secrets: string[];
-      mcp: string | null;
-    }>;
-  }>;
-  unresolved: string[];
-  totals: { services: number; secrets: number; mcp: number };
-}
-
-export async function buildDepsReport(config: StackConfig): Promise<DepsReport> {
-  const services = Object.entries(config.services);
-  const byCategory = new Map<string, DepsReport["categories"][number]["services"]>();
-  const unresolved: string[] = [];
-  for (const [name, entry] of services) {
-    try {
-      const p = await getProvider(entry.provider);
-      const list = byCategory.get(p.category) ?? [];
-      list.push({
-        name,
-        provider: entry.provider,
-        displayName: p.displayName,
-        secrets: [...(entry.secrets ?? [])],
-        mcp: entry.mcp ?? null,
-      });
-      byCategory.set(p.category, list);
-    } catch {
-      unresolved.push(name);
-    }
-  }
-  return {
-    schema: "ashlr.stack.deps/v1",
-    project_id: config.stack.project_id ?? null,
-    template: config.stack.template ?? null,
-    categories: [...byCategory.keys()]
-      .sort()
-      .map((category) => ({ category, services: byCategory.get(category) ?? [] })),
-    unresolved,
-    totals: {
-      services: services.length,
-      secrets: services.reduce((acc, [, e]) => acc + (e.secrets?.length ?? 0), 0),
-      mcp: services.filter(([, e]) => e.mcp).length,
-    },
-  };
-}
 
 /**
  * `stack deps` — render an ASCII dependency graph of the services Stack has
@@ -99,7 +39,9 @@ export const depsCommand = defineCommand({
     const config = await readConfig();
     const report = await buildDepsReport(config);
     if (report.totals.services === 0) {
-      outro(colors.dim("No services yet."));
+      outro(
+        colors.dim("No services yet. Add one with `stack add <provider>` (see `stack providers`)."),
+      );
       return;
     }
 

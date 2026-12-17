@@ -58,6 +58,11 @@ describe("unknown options are refused", () => {
     expect(r.stderr).toContain("Run `stack templates list --help`");
   });
 
+  test("an unknown option lists the options the command accepts", () => {
+    const r = stack(["templates", "list", "--bogus"]);
+    expect(r.stderr).toMatch(/It accepts --[a-z-]+/);
+  });
+
   test("an unknown option with an attached value exits unsuccessfully and names the option", () => {
     const r = stack(["templates", "list", "--bogus=value"]);
     expect(r.code).toBe(1);

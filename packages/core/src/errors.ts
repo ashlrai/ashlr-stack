@@ -158,26 +158,46 @@ export function apiError(code: string, what: string, status: number, reason?: st
   return new StackError(code, fix ? `${head} ${fix}` : head, { hint: false });
 }
 
+/**
+ * Edit distance where swapping two adjacent letters costs 1 (optimal string
+ * alignment). Plain Levenshtein charges a transposition 2, so `stack_lsit`
+ * tied `stack_init` with `stack_list` and the wrong name could win.
+ */
 function editDistance(a: string, b: string): number {
-  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  let prev2: number[] = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
-    let prev = row[0];
-    row[0] = i;
+    const row = [i];
     for (let j = 1; j <= b.length; j++) {
-      const next = row[j];
-      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = next;
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        row[j] = Math.min(row[j], prev2[j - 2] + 1);
     }
+    prev2 = prev;
+    prev = row;
   }
-  return row[b.length];
+  return prev[b.length];
 }
 
-/** The candidate within `max` edits of `name` (case-insensitive), if any. */
+/**
+ * The candidate within `max` edits of `name` (case-insensitive), if any. The
+ * limit shrinks for short names (one edit per three letters), so `mcp` does
+ * not "mean" `ci` and `token` does not "mean" `open`.
+ */
 export function closestName(name: string, candidates: string[], max = 2): string | undefined {
+  // `ver` is not near `vercel` by edit distance, but it is plainly a prefix:
+  // accept a prefix of 3+ letters when exactly one candidate starts with it.
+  if (max > 0 && name.length >= 3) {
+    const lower = name.toLowerCase();
+    const starts = candidates.filter((n) => n.toLowerCase().startsWith(lower));
+    if (starts.length === 1) return starts[0];
+  }
+  const limit = Math.min(max, Math.max(1, Math.floor(name.length / 3)));
   const best = candidates
     .map((n) => ({ n, d: editDistance(name.toLowerCase(), n.toLowerCase()) }))
     .sort((x, y) => x.d - y.d)[0];
-  return best && best.d <= max ? best.n : undefined;
+  return best && best.d <= limit ? best.n : undefined;
 }
 
 export class ProviderNotFoundError extends StackError {

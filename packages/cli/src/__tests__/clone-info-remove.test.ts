@@ -129,7 +129,7 @@ describe("stack clone", () => {
       git: { committed: false },
     });
     expect(r.code).toBe(1);
-    expect(r.out).toContain("suspicious target path");
+    expect(r.out).toContain('cannot start with "-" or contain ".."');
     expect(existsSync(join(cwd, "..", "escape"))).toBe(false);
   });
 
