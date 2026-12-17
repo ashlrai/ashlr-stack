@@ -1,10 +1,18 @@
-import type { CommandDef } from "citty";
+import type { CommandDef, Resolvable } from "citty";
 
-// A command anywhere in the tree — citty's own SubCommandsDef types children
+// A command anywhere in the tree. citty's own SubCommandsDef types children
 // as CommandDef<any>; a specific CommandDef<T> is not assignable to
 // CommandDef<ArgsDef> under citty 0.2's stricter generics.
+//
+// `default` and `plugins` are declared here as well as by citty 0.2. citty
+// 0.1.x has neither, and a stale workspace install that still links 0.1.6
+// into packages/cli made `bun run typecheck` fail on this file alone. The
+// intersection is a no-op against the locked 0.2.2 types.
 // biome-ignore lint/suspicious/noExplicitAny: mirrors citty's SubCommandsDef
-type AnyCommand = CommandDef<any>;
+export type AnyCommand = CommandDef<any> & {
+  default?: Resolvable<string>;
+  plugins?: unknown[];
+};
 
 /**
  * A CommandDef whose identity (`meta`) is static but whose every other field

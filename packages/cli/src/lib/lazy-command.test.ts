@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import type { ArgsDef, CommandDef } from "citty";
-import { lazyCommand } from "./lazy-command.ts";
+import { type AnyCommand, lazyCommand } from "./lazy-command.ts";
 
 const resolveValue = async <T>(value: unknown): Promise<T | undefined> =>
   typeof value === "function" ? await (value as () => Promise<T>)() : await (value as T);
 
 const context = { args: {}, rawArgs: [], cmd: {} };
 
-function countingLoader(cmd: CommandDef) {
+function countingLoader(cmd: AnyCommand) {
   let loads = 0;
   const stub = lazyCommand({ name: "x", description: "desc" }, async () => {
     loads += 1;
