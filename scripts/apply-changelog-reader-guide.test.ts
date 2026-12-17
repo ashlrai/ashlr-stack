@@ -890,7 +890,6 @@ describe("root and site comparison", () => {
   const comparison = doc;
   const sources = paths.map(read);
 
-
   // Identify each entry by its release, subsection and opening text. Include the
   // indented examples and sub-bullets so wording changes there are also detected.
   const entries = [
@@ -912,12 +911,15 @@ describe("root and site comparison", () => {
     const sectionBody = releaseBody?.split(`${section}\n`)[1]?.split("\n### ")[0];
     const matches = sectionBody?.split(/\n(?=- )/).filter((part) => part.startsWith(opening)) ?? [];
     expect(matches, `${release} / ${section} / ${opening}`).toHaveLength(1);
-    return matches[0].trimEnd();
+    // Preserve trailing spaces on the entry itself, including Markdown hard breaks.
+    return matches[0].replace(/\n+$/, "");
   }
 
   test("the documented apply entries match in both checked-in changelogs", () => {
     for (const [release, section, opening] of entries) {
-      expect(entry(sources[0], release, section, opening)).toBe(entry(sources[1], release, section, opening));
+      expect(entry(sources[1], release, section, opening), `${release} / ${section} / ${opening}`).toBe(
+        entry(sources[0], release, section, opening),
+      );
     }
     expect(sources[0]).toBe(sources[1]);
     expect(comparison).toContain("**no wording differences**");
@@ -926,6 +928,14 @@ describe("root and site comparison", () => {
       expect(comparison).toContain(location);
     }
     expect(comparison).toContain("diff -u CHANGELOG.md packages/site/src/data/CHANGELOG.md");
+  });
+
+  test("the Unreleased stack apply comparison detects trailing spaces in the entry", () => {
+    const location = entries[0];
+    const sourceEntry = entry(sources[0], ...location);
+    const siteEntry = entry(sources[1], ...location);
+    const changedSite = sources[1].replace(`${siteEntry}\n`, `${siteEntry}  \n`);
+    expect(entry(changedSite, ...location)).toBe(`${sourceEntry}  `);
   });
 
   test("the entry comparison catches wording changes in examples as well as bullets", () => {
