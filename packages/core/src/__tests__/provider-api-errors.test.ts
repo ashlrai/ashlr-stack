@@ -156,7 +156,7 @@ describe("providers report a refused API call with the status-specific fix", () 
   });
 
   test("turso create names the database and keeps the generic hint for a 400", async () => {
-    respond((url, method) =>
+    respond((_url, method) =>
       method === "GET"
         ? Response.json([{ slug: "my-org", name: "My Org" }])
         : new Response('{"error":"invalid group"}', { status: 400 }),

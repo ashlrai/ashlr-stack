@@ -79,7 +79,7 @@ export const swapCommand = defineCommand({
     // ── 2. Same category check ────────────────────────────────────────────
     if (fromRef.category !== toRef.category) {
       outroError(
-        `Cannot swap: "${from}" is ${colors.bold(fromRef.category)} but "${to}" is ${colors.bold(toRef.category)}. Both providers must be in the same category.`,
+        `Cannot swap: "${from}" is ${colors.bold(fromRef.category)} but "${to}" is ${colors.bold(toRef.category)}. Both providers must be in the same category; run \`stack providers --category ${fromRef.category}\` for alternatives to ${from}.`,
       );
       return;
     }
@@ -94,7 +94,11 @@ export const swapCommand = defineCommand({
     const fromEntry = config.services[from];
     if (!fromEntry) {
       outroError(
-        `"${from}" is not configured in this stack — nothing to swap from.\nRun \`stack list\` to see active services.`,
+        `"${from}" is not in this stack, so there is nothing to swap from. ${
+          config.services[to]
+            ? `${to} is already configured; run \`stack list\` to see the stack.`
+            : `Run \`stack add ${to}\` to add ${to} directly, or \`stack list\` to see what is configured.`
+        }`,
       );
       return;
     }
@@ -167,7 +171,9 @@ export const swapCommand = defineCommand({
         initialValue: true,
       });
       if (!confirmed || prompts.isCancel(confirmed)) {
-        outroError("Cancelled.");
+        outroError(
+          `Cancelled; nothing was changed. Run \`stack swap ${from} ${to}\` to try again.`,
+        );
         return;
       }
       console.log();

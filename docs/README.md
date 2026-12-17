@@ -11,7 +11,7 @@ Many docs below are dated snapshots, research notes or proposals. Each one says 
 - [Getting started with the Ashlr tools together](getting-started-ecosystem.md): all seven tools (Phantom, Phantom Secrets, Locus, Lexicon, Ashlr Markdown, the ashlr plugin and Stack) with install commands.
 - [Copy-paste examples](examples.md): runnable command blocks, starting with `stack providers --json`.
 - [CLI command map](cli-command-map.md): every top-level command, an example, and what state it can change.
-- [Scan an existing project](scan-guide.md), [scan output examples](scan-output-examples.md) and [troubleshooting `stack scan`](scan-troubleshooting.md).
+- [Scan an existing project](scan-guide.md): inputs, JSON output and errors.
 - [Stack config files](stack-toml-schema.md): the `.stack.toml` and `.stack.local.toml` format the writer produces.
 - [Provider auth matrix](provider-auth-matrix.md): how each provider authenticates.
 - [Custom model endpoints](model-endpoints.md): `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `OLLAMA_HOST` and the allowed URLs.
@@ -37,10 +37,9 @@ Many docs below are dated snapshots, research notes or proposals. Each one says 
 
 The fleet commands read the state of the agent fleet that works on the Ashlr repos.
 
-- [Fleet commands](fleet-commands.md): what each `fleet-*` command reads and reports.
+- [Fleet commands](fleet-commands.md): what each `fleet-*` command reads and reports, plus the outcome trends report and job run records.
 - [Fleet machinery: source map](fleet-architecture.md).
-- [Fleet job run records](fleet-job-runs.md) and [fleet job prompts](fleet-job-prompts.md).
-- [Fleet outcome trends](fleet-metrics.md).
+- [Fleet job prompts](fleet-job-prompts.md).
 - [Worktree disk report](worktree-disk.md) and the [safe fleet worktree GC proposal](worktree-gc-proposal.md).
 - Fleet repo hygiene: `bun scripts/repo-hygiene.ts --md <file>` writes a current, read-only report on demand. No snapshot is committed.
 - [Autonomous fleet recovery](AUTONOMOUS-RECOVERY.md): operator runbook and proposal.
@@ -50,7 +49,7 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 
 [Phantom wiring in `stack apply`](phantom-wiring-status.md): the vault inventory check, what each result means, and what the generated webhook examples do and do not verify.
 
-Previous location of the webhook guidance: [Verification comment context](phantom-wire-comment-context.md).
+[Check signature verification status](phantom-wire-signature-status.md) or [review a Phantom wire webhook example](phantom-wire-example-review.md).
 
 ## The `stack apply` placeholder change
 

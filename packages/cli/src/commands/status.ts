@@ -1,5 +1,6 @@
 import { type StackConfig, hasConfig, readConfig } from "@ashlr/stack-core/config";
 import { PhantomTimeoutError, listSecrets, probePhantomInstalled } from "@ashlr/stack-core/phantom";
+import { type ServiceReportEntry, serviceReportEntries } from "@ashlr/stack-core/reports";
 import { defineCommand } from "citty";
 import { exitWithJsonError } from "../lib/json-error.ts";
 import {
@@ -43,14 +44,7 @@ interface StatusReport {
     /** Present only when `phantom --version` timed out, so installed is unknown. */
     installed_error?: "timeout";
   };
-  services: Array<{
-    name: string;
-    provider: string;
-    resource_id: string | null;
-    region: string | null;
-    secrets: string[];
-    mcp: string | null;
-  }>;
+  services: ServiceReportEntry[];
 }
 
 export function buildStatusReport(input: {
@@ -91,14 +85,7 @@ export function buildStatusReport(input: {
         : {}),
       ...(input.installedError ? { installed_error: input.installedError } : {}),
     },
-    services: Object.entries(config?.services ?? {}).map(([name, entry]) => ({
-      name,
-      provider: entry.provider,
-      resource_id: entry.resource_id ?? null,
-      region: entry.region ?? null,
-      secrets: [...(entry.secrets ?? [])],
-      mcp: entry.mcp ?? null,
-    })),
+    services: serviceReportEntries(config),
   };
 }
 

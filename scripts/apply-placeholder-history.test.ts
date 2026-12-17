@@ -82,6 +82,14 @@ test("the historical placeholder was a failed attempt, not a usable credential",
   expect(history).toContain("Do not add placeholder values yourself: they are not credentials");
 });
 
+test("the wiring history identifies TODO_STACK_APPLY as a historical placeholder", () => {
+  const wiringHistory = readFileSync(join(root, "docs/apply-wiring-history.md"), "utf8");
+  const [intro, previousBehavior] = wiringHistory.split("\n## Previous behavior\n");
+
+  expect(intro).toMatch(/describes the historical\s+command to explain the change/);
+  expect(previousBehavior?.split("\n## ")[0]).toMatch(/`TODO_STACK_APPLY`\s+was a dummy\s+value/);
+});
+
 test("history summarises the 0.2.1 fix with the same terms as the changelog", () => {
   const fix = section("0.2.1 (2026-10-16)");
   for (const detail of [

@@ -6,6 +6,7 @@ import {
   type FleetResourceQuota,
   type JobRequirement,
   buildFleetResource,
+  isEnoent,
   isFleetCapability,
   isFleetRole,
   isFleetTier,
@@ -187,8 +188,7 @@ export async function collectFleetMatch(queue: string, options: FleetMatchOption
     readFleetText(join(queue, "ready.tsv"), { maxBytes: 4 * 1024 * 1024 }),
     lstat(join(queue, "HOLD")).then(
       () => "present" as const,
-      (error: unknown) =>
-        isRecord(error) && error.code === "ENOENT" ? ("absent" as const) : ("unavailable" as const),
+      (error: unknown) => (isEnoent(error) ? ("absent" as const) : ("unavailable" as const)),
     ),
     readFleetText(capabilitiesPath),
     readFleetText(modelsPath),

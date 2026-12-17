@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { copyFile, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { StackError, fsError } from "./errors.ts";
+import { isRecord } from "./fleet/is-record.ts";
+import { sha256Hex } from "./hash.ts";
 import {
   atomicWriteJsonFile,
   atomicWriteText,
@@ -168,7 +169,7 @@ function inspectFile(spec: ClientSpec, path: string): Inspection {
   if (raw.trim() === "") return { state: "not-wired" };
   try {
     const parsed = parseJsonText<{ mcpServers?: Record<string, unknown> }>(raw);
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    if (!isRecord(parsed)) {
       return { state: "error", error: "config is not a JSON object" };
     }
     const servers = parsed.mcpServers;
@@ -232,8 +233,6 @@ export function manifestPath(home: string): string {
   return join(home, ".ashlr-stack", "onboard-manifest.json");
 }
 
-const sha = (buf: Buffer | string): string => createHash("sha256").update(buf).digest("hex");
-
 function renderJson(spec: ClientSpec, existing: string | undefined): string {
   const base =
     existing && existing.trim() !== "" ? parseJsonText<Record<string, unknown>>(existing) : {};
@@ -286,7 +285,7 @@ export async function applyOnboarding(opts: OnboardOptions = {}): Promise<ApplyR
       client: item.client,
       configPath: item.configPath,
       backupPath,
-      postHash: sha(next),
+      postHash: sha256Hex(next),
     });
   }
   let mPath: string | null = null;
@@ -351,7 +350,7 @@ export async function undoOnboarding(opts: { home?: string } = {}): Promise<Undo
       continue;
     }
     try {
-      if (sha(await readFile(entry.configPath)) !== entry.postHash) {
+      if (sha256Hex(await readFile(entry.configPath)) !== entry.postHash) {
         refused.push({ entry, reason: "file changed since onboarding wrote it" });
         continue;
       }

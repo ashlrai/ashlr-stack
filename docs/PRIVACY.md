@@ -32,7 +32,7 @@ The client constructs these fields before attempting an HTTP POST:
 | `durationMs` | number | Duration supplied by the caller, defaulting to 0. |
 | `runId` | UUID | Random process-level identifier; not persisted by this module. |
 | `installId` | UUID | Persistent installation identifier in `~/.ashlr/stack/config.json`. |
-| `stackVersion` | string | A source constant in the telemetry module; it is not proof of the installed package version. |
+| `stackVersion` | string | The CLI passes its version (matching `stack --version`); the core API defaults to `"unknown"` when omitted. |
 | `platform` | string | The running process platform. |
 
 ## What we do NOT collect

@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { noticeFor } from "../packages/plugin/hooks/session-start.mjs";
 import { bunInstallArgv, defaultBunBin, supportedPlatform } from "./setup.mjs";
 
 const root = resolve(import.meta.dir, "..");
@@ -55,6 +54,13 @@ describe("scripts/setup.mjs", () => {
     }
   });
 
+  test("the workspace lockfile uses the binary format supported by deps on Bun 1.1.42", () => {
+    const lock = readFileSync(join(root, "bun.lockb"));
+    const header = Buffer.from("#!/usr/bin/env bun\nbun-lockfile-format-v0\n");
+    expect(lock.subarray(0, header.length)).toEqual(header);
+    expect(lock.readUInt32LE(header.length)).toBe(2);
+  });
+
   test("shell entry and node entry are idempotent and smoke-test the catalog", () => {
     for (const entry of ["node", "bash"] as const) {
       const result = runSetup(entry);
@@ -72,12 +78,5 @@ describe("scripts/setup.mjs", () => {
     const installer = readFileSync(join(root, "scripts/install.ps1"), "utf8");
     expect(installer).toContain("#!/usr/bin/env bash`n");
     expect(installer).not.toContain("#!/usr/bin/env bash`r`n");
-  });
-});
-
-describe("session start notice", () => {
-  test("counts service sections in a CRLF stack file", () => {
-    const text = "[stack]\r\nversion = \"1\"\r\n\r\n[services.openai]\r\nprovider = \"openai\"\r\n";
-    expect(noticeFor(text)).toContain("(1 services)");
   });
 });

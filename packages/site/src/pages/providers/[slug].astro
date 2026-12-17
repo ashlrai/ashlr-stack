@@ -25,6 +25,7 @@ import Docs from "~/layouts/Docs.astro";
 import { Code } from "astro:components";
 import { PROVIDERS_REF, type ProviderRef } from "~/lib/providers-ref";
 import { PROVIDERS } from "~/lib/providers";
+import { TEMPLATES_REF } from "~/lib/templates-ref";
 import { getIconPath } from "~/lib/icons";
 import { breadcrumbSchema, faqPageSchema } from "~/lib/structured-data";
 import { SITE_URL } from "~/lib/og";
@@ -83,7 +84,8 @@ const CATEGORY_BRIEFS: Record<string, string> = {
   Code: "git hosting and CI",
   Tickets: "issue tracking for my team",
   Cloud: "raw cloud infrastructure for scale",
-  Features: "feature flags and A/B testing for my app",
+  Observability: "logs, metrics, and traces for my service",
+  FeatureFlags: "feature flags and A/B testing for my app",
 };
 
 const authExplainer =
@@ -122,23 +124,10 @@ const related = PROVIDERS_REF.filter(
   (q) => q.category === p.category && q.name !== p.name,
 ).slice(0, 5);
 
-// Find templates that include this provider (from packages/core/src/templates
-// indirectly — we don't have templates-ref.ts yet, so we hard-list a tiny
-// mapping for now. This surfaces real recipes without a second data source.
-const TEMPLATES_WITH_PROVIDER: Record<string, string[]> = {
-  supabase: ["nextjs-supabase-posthog", "supabase-posthog-sentry-resend"],
-  neon: ["nextjs-neon-vercel-sentry"],
-  vercel: ["nextjs-neon-vercel-sentry"],
-  posthog: ["nextjs-supabase-posthog", "supabase-posthog-sentry-resend"],
-  sentry: ["nextjs-neon-vercel-sentry", "supabase-posthog-sentry-resend"],
-  resend: ["supabase-posthog-sentry-resend"],
-  turso: ["cloudflare-turso-clerk"],
-  clerk: ["cloudflare-turso-clerk"],
-  cloudflare: ["cloudflare-turso-clerk"],
-  openai: ["claude-agent-openai-anthropic"],
-  anthropic: ["claude-agent-openai-anthropic"],
-};
-const templates = TEMPLATES_WITH_PROVIDER[p.name] ?? [];
+// Templates that include this provider, derived from the shared template list.
+const templates = TEMPLATES_REF.filter((t) =>
+  t.services.some((s) => s.provider === p.name),
+).map((t) => t.name);
 
 const pageUrl = `${SITE_URL}/providers/${p.name}/`;
 const title = `${p.displayName} — Ashlr Stack Provider`;
@@ -150,7 +139,7 @@ const faq = faqPageSchema(
 );
 
 const breadcrumbs = breadcrumbSchema([
-  { name: "Providers", url: "/providers/" },
+  { name: "Providers", url: "/docs/providers/" },
   { name: p.displayName, url: `/providers/${p.name}/` },
 ]);
 ---

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { marked } from "marked";
 
 // docs/apply-placeholder-operator-checklist.md absorbed the former operator
 // check and operator impact docs. packages/core and packages/cli tests also
 // read it, so keep the missing-name example as its first ```text block.
-const docPath = resolve(import.meta.dir, "../docs/apply-placeholder-operator-checklist.md");
-const doc = readFileSync(docPath, "utf8");
-const changelog = readFileSync(resolve(import.meta.dir, "../CHANGELOG.md"), "utf8");
+const docUrl = new URL("../docs/apply-placeholder-operator-checklist.md", import.meta.url);
+const doc = readFileSync(docUrl, "utf8");
+const changelog = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
 
 // Check across wrapped lines and shell continuations, while keeping separately
 // backtick-delimited commands and historical marker mentions apart.
@@ -53,10 +53,23 @@ describe("apply placeholder operator checklist", () => {
     expect(samples[1]).toContain("phantom-wire skipped: openai");
   });
 
-  it("resolves every local link", () => {
-    for (const match of doc.matchAll(/\]\(([^)\s]+)\)/g)) {
-      const target = match[1].split("#")[0];
-      if (target) expect(existsSync(resolve(dirname(docPath), target)), match[1]).toBe(true);
+  it("resolves every relative Markdown link to a file", () => {
+    const targets: string[] = [];
+    marked.walkTokens(marked.lexer(doc), (token) => {
+      if (
+        token.type === "link" &&
+        token.href &&
+        !/^(?:[a-z][a-z\d+.-]*:|[/#?])/i.test(token.href)
+      ) {
+        targets.push(token.href);
+      }
+    });
+
+    expect(targets.length).toBeGreaterThan(0);
+    for (const target of targets) {
+      expect(statSync(new URL(target, docUrl), { throwIfNoEntry: false })?.isFile(), target).toBe(
+        true,
+      );
     }
   });
 

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { resolve } from "node:path";
 import {
   addSecret,
   assertPhantomInstalled,
@@ -101,7 +101,8 @@ export const importCommand = defineCommand({
     }
     intro("stack import");
 
-    const envPath = join(process.cwd(), String(args.from));
+    // `resolve`, not `join`: an absolute `--from /abs/.env` must stay absolute.
+    const envPath = resolve(String(args.from));
     if (!existsSync(envPath)) {
       outroError(
         `${envPath} not found. Point --from at your env file, for example \`stack import --from .env.local\`.`,
@@ -213,7 +214,7 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
     process.exitCode = EXIT_CODES.ERROR;
   };
   try {
-    const envPath = join(process.cwd(), from);
+    const envPath = resolve(from);
     if (!existsSync(envPath)) {
       fail(
         `${envPath} not found. Point --from at your env file, for example \`stack import --from .env.local --json\`.`,

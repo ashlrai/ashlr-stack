@@ -143,8 +143,7 @@ test("relative file links and anchors resolve in docs/apply-history-location.md"
   expect(broken).toEqual([]);
 });
 
-test("relative file links in docs/phantom-wire-comment-context.md resolve inside the repository", () => {
-  const doc = join(ROOT, "docs/phantom-wire-comment-context.md");
+function expectRelativeFileLinksInsideRepo(doc: string): void {
   const repo = realpathSync(ROOT);
   const targets: string[] = [];
   marked.walkTokens(marked.lexer(readFileSync(doc, "utf8")), (token) => {
@@ -162,4 +161,51 @@ test("relative file links in docs/phantom-wire-comment-context.md resolve inside
     const outsideRepo = isAbsolute(location) || location === ".." || location.startsWith(`..${sep}`);
     expect(outsideRepo, target).toBe(false);
   }
+}
+
+test("relative file links in docs/apply-wiring-history.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
+});
+
+test("relative file links in docs/phantom-wire-signature-status.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-signature-status.md"));
+});
+
+test.each([
+  "docs/apply-changelog-reader-guide.md",
+  "docs/apply-changelog-reader-glossary.md",
+  "docs/phantom-wiring-status.md",
+])(
+  "relative file links in %s resolve inside the repository",
+  (doc) => {
+    expectRelativeFileLinksInsideRepo(join(ROOT, doc));
+  },
+);
+
+// The docs pages are .astro, which the markdown checks above do not read. A raw
+// <h2> gets no generated id, so every in-site anchor needs an explicit id="".
+test("in-site /docs links and anchors in .astro pages resolve", () => {
+  const dir = resolve(ROOT, "packages/site/src/pages/docs");
+  const pages = new Map(
+    readdirSync(dir)
+      .filter((name) => name.endsWith(".astro"))
+      .map((name) => [name.replace(/\.astro$/, ""), readFileSync(resolve(dir, name), "utf8")]),
+  );
+  const broken: string[] = [];
+  for (const [name, source] of pages) {
+    for (const match of source.matchAll(/href="\/docs\/([\w-]*)\/?(?:#([\w-]+))?"/g)) {
+      const target = pages.get(match[1] || "index");
+      if (target === undefined || (match[2] && !target.includes(`id="${match[2]}"`))) {
+        broken.push(`${name}.astro: ${match[0]}`);
+      }
+    }
+  }
+  expect(broken).toEqual([]);
+});
+
+test("the CI page quotes the refusal that stack ci prints", async () => {
+  const { CI_UNAVAILABLE } = await import("../../cli/src/commands/ci.ts");
+  const page = readFileSync(resolve(ROOT, "packages/site/src/pages/docs/ci.astro"), "utf8");
+  // A boolean keeps a failure from dumping the whole page.
+  expect(page.replaceAll("\\`", "`").includes(CI_UNAVAILABLE)).toBe(true);
 });

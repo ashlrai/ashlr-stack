@@ -7,6 +7,8 @@ import {
   SourceDirectoryNotFoundError,
   StackError,
   closestName,
+  explainUnexpected,
+  isEnoent,
 } from "../errors.ts";
 
 describe("StackError", () => {
@@ -129,6 +131,29 @@ describe("closestName", () => {
     expect(closestName("nosuch", ["neon", "supabase"])).toBeUndefined();
     expect(closestName("x", [])).toBeUndefined();
   });
+
+  test("an unambiguous prefix of 3+ letters names the candidate", () => {
+    expect(closestName("ver", ["vercel", "neon"])).toBe("vercel");
+    expect(closestName("supa", ["supabase", "neon"])).toBe("supabase");
+    expect(closestName("su", ["supabase"])).toBeUndefined();
+    // Ambiguous prefixes suggest nothing rather than guess.
+    expect(closestName("sup", ["supabase", "superlink"])).toBeUndefined();
+  });
+
+  test("a swapped pair of letters is one edit, so the intended name wins", () => {
+    // Plain Levenshtein scores both at 2 and returned whichever sorted first.
+    expect(closestName("stack_lsit", ["stack_init", "stack_list"])).toBe("stack_list");
+    expect(closestName("supbaase", ["supabase"], 1)).toBe("supabase");
+    expect(closestName("neno", ["neon"], 1)).toBe("neon");
+    expect(closestName("supbaase", ["supabase"], 0)).toBeUndefined();
+  });
+
+  test("short names get a tighter limit, so unrelated commands are not suggested", () => {
+    expect(closestName("mcp", ["ci", "init"])).toBeUndefined();
+    expect(closestName("token", ["open", "list"])).toBeUndefined();
+    expect(closestName("ls", ["list", "ci"])).toBeUndefined();
+    expect(closestName("cii", ["ci"])).toBe("ci");
+  });
 });
 
 describe("StackError hint option", () => {
@@ -158,5 +183,60 @@ describe("ConfigInvalidError", () => {
       "/p/.stack.toml is not valid TOML at line 1: incomplete key-value: cannot find end of key. Fix the syntax at that line (it is plain TOML), then retry.",
     );
     expect(err.message).not.toContain("^");
+  });
+});
+
+describe("isEnoent", () => {
+  test("matches only objects whose code is ENOENT", () => {
+    expect(isEnoent(Object.assign(new Error("x"), { code: "ENOENT" }))).toBe(true);
+    expect(isEnoent({ code: "ENOENT" })).toBe(true);
+    expect(isEnoent(Object.assign(new Error("x"), { code: "EACCES" }))).toBe(false);
+    expect(isEnoent(new Error("ENOENT"))).toBe(false);
+    expect(isEnoent(null)).toBe(false);
+    expect(isEnoent("ENOENT")).toBe(false);
+  });
+});
+
+describe("explainUnexpected", () => {
+  const errno = (code: string, extra: Record<string, unknown> = {}) =>
+    Object.assign(new Error(`${code}: raw node text`), { code, ...extra });
+
+  test("a raw fs error names the file, the reason and the fix, without the node text", () => {
+    const msg = explainUnexpected(errno("EACCES", { path: "/p/.stack.toml", syscall: "open" }));
+    expect(msg).toContain("Cannot write /p/.stack.toml: permission denied.");
+    expect(msg).toContain("chmod u+w /p");
+    expect(msg).not.toContain("raw node text");
+  });
+
+  test("a read syscall gets the read fix", () => {
+    const msg = explainUnexpected(errno("ENOENT", { path: "/p/x", syscall: "stat" }));
+    expect(msg).toContain("Cannot read /p/x: it does not exist.");
+  });
+
+  test("network failures, including a fetch cause, say what to check", () => {
+    for (const err of [
+      errno("ENOTFOUND"),
+      errno("ECONNREFUSED"),
+      Object.assign(new Error("fetch failed"), { cause: { code: "ETIMEDOUT" } }),
+      new Error("Unable to connect. Is the computer able to access the url?"),
+    ])
+      expect(explainUnexpected(err)).toMatch(/network request failed.*internet connection/);
+  });
+
+  test("a port clash says how to free it", () => {
+    expect(explainUnexpected(errno("EADDRINUSE"))).toContain("--port");
+  });
+
+  test("bad JSON says it is a file problem and the fix", () => {
+    const msg = explainUnexpected(new SyntaxError("JSON Parse error: Unexpected EOF"));
+    expect(msg).toContain("not valid JSON");
+    expect(msg).toContain("--debug");
+  });
+
+  test("Stack's own errors, plain messages and non-errors pass through", () => {
+    const own = new StackError("X", "already actionable.");
+    expect(explainUnexpected(own)).toBe(own.message);
+    expect(explainUnexpected(new Error("Invalid timestamp"))).toBe("Invalid timestamp");
+    expect(explainUnexpected("boom")).toBe("boom");
   });
 });

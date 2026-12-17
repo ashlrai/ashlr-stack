@@ -319,24 +319,22 @@ test("CLI excludes untracked source markers from the tracked-source count", asyn
   }
 });
 
-test("CLI counts a HACK marker in an eligible code file toward the TODO count", async () => {
+test.each(["HACK", "XXX"])("CLI counts a %s marker in an eligible code file toward the TODO count", async (marker) => {
   const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
-  const dir = await mkdtemp(join(tmpdir(), "hygiene-hack-"));
+  const dir = await mkdtemp(join(tmpdir(), "hygiene-single-marker-"));
   try {
     const bin = join(dir, "bin");
     const root = join(dir, "repos");
     await mkdir(bin);
     await mkdir(root);
-    const repo = join(root, "hack-fixture");
+    const repo = join(root, "marker-fixture");
     await mkdir(repo);
     expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
-    // One real HACK marker in code; HACKY/HACKS suffixes and a HACK in a
-    // non-code file must not count.
-    await writeFile(join(repo, "source.ts"), "// HACK: work around upstream bug\nconst HACKY = 1;\n");
-    await writeFile(join(repo, "NOTES.md"), "HACK: documentation marker\n");
+    await writeFile(join(repo, "source.ts"), `// ${marker}: work around upstream bug\nconst ${marker}Y = 1;\n`);
+    await writeFile(join(repo, "NOTES.md"), `${marker}: documentation marker\n`);
     expect(spawnSync("git", ["-C", repo, "add", "."]).status).toBe(0);
     await installGh(bin);
     const result = spawnSync(process.execPath, [join(import.meta.dir, "repo-hygiene.ts"), "--root", root, "--json"], {
@@ -653,7 +651,23 @@ test("CLI reports zero markers when a repository has no tracked source files", a
   }
 });
 
-test("CLI reports a zero TODO count for a fixture repo with no markers", async () => {
+test.each([
+  {
+    name: "a fixture repo with no markers",
+    files: {
+      "a.ts": "export const answer = 42;\nconst TODO_suffix = 1;\nconst MYTODOS = 2;\n",
+      "b.js": "module.exports = { ok: true };\n",
+      "c.rs": "pub fn ok() -> bool { true }\n",
+      "README.md": "# Clean fixture\nNothing to flag here.\n",
+    },
+    codePaths: ["a.ts", "b.js", "c.rs"],
+  },
+  {
+    name: "a tracked source file containing only the TODOLIST identifier",
+    files: { "a.ts": "export const TODOLIST = [];\n" },
+    codePaths: ["a.ts"],
+  },
+])("CLI reports a zero TODO count for $name", async ({ files, codePaths }) => {
   const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -667,14 +681,6 @@ test("CLI reports a zero TODO count for a fixture repo with no markers", async (
     const repo = join(root, "clean-fixture");
     await mkdir(repo);
     expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
-    // Several eligible code types, none with a marker; marker-like substrings
-    // inside longer words are not markers either.
-    const files: Record<string, string> = {
-      "a.ts": "export const answer = 42;\nconst TODO_suffix = 1;\nconst MYTODOS = 2;\n",
-      "b.js": "module.exports = { ok: true };\n",
-      "c.rs": "pub fn ok() -> bool { true }\n",
-      "README.md": "# Clean fixture\nNothing to flag here.\n",
-    };
     for (const [name, body] of Object.entries(files)) await writeFile(join(repo, name), body);
     expect(spawnSync("git", ["-C", repo, "add", "."]).status).toBe(0);
     await installGh(bin);
@@ -686,7 +692,7 @@ test("CLI reports a zero TODO count for a fixture repo with no markers", async (
     const json = JSON.parse(result.stdout);
     expect(json.repos).toHaveLength(1);
     expect(json.repos[0].deadCode.todoFixmeCount).toBe(0);
-    await expect(gitGrepCount(repo, TODO_MARKER_PATTERN, ["a.ts", "b.js", "c.rs"])).resolves.toBe(0);
+    await expect(gitGrepCount(repo, TODO_MARKER_PATTERN, codePaths)).resolves.toBe(0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

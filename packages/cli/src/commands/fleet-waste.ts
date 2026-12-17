@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline";
+import { isRecord } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { type FleetRow, fleetRunsPath, openFleetFile } from "../lib/fleet-jsonl.ts";
 
@@ -37,7 +38,7 @@ export async function collectFleetWaste(metrics: string, hours = 1, now = Date.n
             let row: FleetRow;
             try {
               row = JSON.parse(line);
-              if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error();
+              if (!isRecord(row)) throw new Error();
               if (typeof row.event !== "string") throw new Error();
               if (!["launch", "finish", "precheck_skip"].includes(row.event)) continue;
               const ts = row.ts ?? row.timestamp;

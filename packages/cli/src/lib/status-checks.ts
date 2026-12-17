@@ -45,11 +45,14 @@ export async function runStatusChecks<T>(
   opts: StatusCheckRunOptions,
 ): Promise<Array<StatusCheckResult<T>>> {
   const results: Array<StatusCheckResult<T>> = [];
-  const concurrency = Math.max(1, Math.floor(opts.concurrency));
+  // NaN would make the loop below stop before the first batch and drop every probe.
+  const concurrency = Number.isFinite(opts.concurrency)
+    ? Math.max(1, Math.floor(opts.concurrency))
+    : 1;
   for (let start = 0; start < checks.length; start += concurrency) {
     const batch = checks.slice(start, start + concurrency);
     const settled = await Promise.allSettled(
-      batch.map((check) => withTimeout(check.name, check.run(), opts.timeoutMs)),
+      batch.map((check) => withTimeout(check.name, startCheck(check), opts.timeoutMs)),
     );
     for (let i = 0; i < batch.length; i++) {
       const check = batch[i];
@@ -59,6 +62,15 @@ export async function runStatusChecks<T>(
     }
   }
   return results;
+}
+
+/** A probe that throws before returning a promise is an error result, not a crash. */
+function startCheck<T>(check: StatusCheck<T>): Promise<T> {
+  try {
+    return check.run();
+  } catch (error) {
+    return Promise.reject(error);
+  }
 }
 
 function toResult<T>(name: string, item: PromiseSettledResult<T>): StatusCheckResult<T> {

@@ -8,6 +8,9 @@
  * ships Ajv, ajv-formats and fast-uri: about 240 KB of the 730 KB bundle,
  * parsed on every server start.
  *
+ * Because the bundle inlines the SDK, package.json lists it under
+ * devDependencies: users installing ashlr-stack-mcp get 9 packages, not 105.
+ *
  * The package.json build script then adds the node shebang and the exec bit.
  */
 import { join } from "node:path";

@@ -267,6 +267,17 @@ describe("MCP server runtime", () => {
     expect(text.startsWith(`${name}: `)).toBe(true);
     expect(text).not.toContain("undefined");
   }, 20_000);
+
+  test("a mistyped tool name gets the near miss, not a bare refusal", async () => {
+    const result = (await client.callTool({ name: "stack_lsit", arguments: {} })) as {
+      isError?: boolean;
+      content: Array<{ type: string; text: string }>;
+    };
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain(
+      "Unknown tool: stack_lsit. Did you mean stack_list? Call tools/list for the",
+    );
+  }, 20_000);
 });
 
 describe("MCP CLI completion", () => {

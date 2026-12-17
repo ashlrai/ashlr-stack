@@ -22,6 +22,7 @@ import {
   ListToolsRequestSchema,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import { unknownToolMessage } from "./cwd.ts";
 import { readServerVersion } from "./stack-bin.ts";
 
 const HOST = "127.0.0.1";
@@ -138,7 +139,10 @@ async function handle(
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     const route = ctx.routes.get(params.name);
     if (!route)
-      return { content: [{ type: "text", text: `Unknown tool: ${params.name}` }], isError: true };
+      return {
+        content: [{ type: "text", text: unknownToolMessage(params.name, [...ctx.routes.keys()]) }],
+        isError: true,
+      };
     return route.client.callTool({ name: route.tool, arguments: params.arguments ?? {} });
   });
   const hosts = [`${HOST}:${ctx.port()}`, `localhost:${ctx.port()}`];
@@ -194,7 +198,9 @@ async function main(argv: string[]): Promise<number> {
     const i = rest.indexOf("--port");
     const port = i === -1 ? 0 : Number(rest[i + 1]);
     if (!Number.isInteger(port) || port < 0 || port > 65535) {
-      console.error("--port must be an integer from 0 to 65535");
+      console.error(
+        "--port must be an integer from 0 to 65535 (0 picks a free port), for example `bun packages/mcp/src/local-lane.ts serve --port 8787`.",
+      );
       return 2;
     }
     const bridge = await startLaneBridge({ port });
