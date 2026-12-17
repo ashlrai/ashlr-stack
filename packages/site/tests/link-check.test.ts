@@ -175,6 +175,7 @@ test("relative file links in docs/phantom-wire-signature-status.md resolve insid
 test.each([
   "docs/apply-changelog-reader-guide.md",
   "docs/apply-changelog-reader-glossary.md",
+  "docs/changelog-placeholder-timeline.md",
   "docs/phantom-wiring-status.md",
   "docs/phantom-wire-data-flow.md",
   "docs/apply-placeholder-upgrade-questions.md",
