@@ -53,6 +53,8 @@ See [Phantom wire data flow](phantom-wire-data-flow.md) for the typed API.
 
 [Check signature verification status](phantom-wire-signature-status.md) or [review a Phantom wire webhook example](phantom-wire-example-review.md).
 
+See [Phantom wire assumptions](phantom-wire-assumptions.md) for the trust limits and typed API.
+
 ## The `stack apply` placeholder change
 
 In 0.2.1, `stack apply` stopped trying to write placeholder secrets into Phantom. Start with the [placeholder history](apply-placeholder-history.md) or the [placeholder FAQ](apply-placeholder-faq.md), then [troubleshooting `stack apply`](apply-troubleshooting.md) or [inspecting a result](apply-observation.md).
