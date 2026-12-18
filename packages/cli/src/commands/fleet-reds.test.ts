@@ -398,6 +398,25 @@ test("TAP TODO failure followed by a real failure reports the real failure", () 
   expect(firstFailingTest(ghLog)).toBe("real failure");
 });
 
+test("TAP real failure followed by a TODO failure still returns the first real failure", () => {
+  const tap = [
+    "TAP version 13",
+    "not ok 1 - first real failure",
+    "not ok 2 - known gap # TODO pending fix",
+    "not ok 3 - later real failure",
+  ].join("\n");
+  const expected = ["first real failure", "later real failure"];
+  expect(failingTests(tap)).toEqual(expected);
+  expect(firstFailingTest(tap)).toBe("first real failure");
+
+  const ghLog = tap
+    .split("\n")
+    .map((line) => `Test job\tRun tests\t2026-11-09T05:00:00.0000000Z \x1b[31m${line}\x1b[0m`)
+    .join("\r\n");
+  expect(failingTests(ghLog)).toEqual(expected);
+  expect(firstFailingTest(ghLog)).toBe("first real failure");
+});
+
 test("a ✖ failure marked TODO is excluded from reported failures", () => {
   const ts = "Tests\tRun\t2026-11-09T05:00:00.0000000Z ";
   // Only TODO-marked failures: nothing to report.
