@@ -14,7 +14,14 @@ const fixtures = [
   ["vitest verbose", " × rejects expiry 12ms\n × later failure 1ms", "rejects expiry"],
   [
     "node:test TAP",
-    "TAP version 13\n    not ok 1 - rejects expiry\nnot ok 2 - parent suite",
+    [
+      "TAP version 13",
+      "ok 1 - setup",
+      "    ok 1 - accepts valid token",
+      "    ok 2 - refreshes token",
+      "    not ok 3 - rejects expiry",
+      "not ok 2 - parent suite",
+    ].join("\n"),
     "rejects expiry",
   ],
   [
@@ -194,16 +201,22 @@ test("a passing TAP description containing TODO is not reported as a failure", (
   }
 });
 test("a passing TAP description containing not ok is not reported as a failure", () => {
-  const passing = "ok 1 - handles a not ok response";
-  const failure = "not ok 2 - real failure";
-  for (const log of [
-    passing,
-    `Tests\tRun\t2026-11-09T12:00:00.0000000Z \u001b[32m${passing}\u001b[0m\r\n`,
-  ]) {
+  const passing = [
+    "ok 1 - handles a not ok response",
+    "ok 2 - renders not ok 99 - simulated failure",
+  ];
+  const failure = "not ok 3 - real failure";
+  const ghLine = (line: string, color: number) =>
+    `Tests\tRun\t2026-11-09T12:00:00.0000000Z \u001b[${color}m${line}\u001b[0m`;
+  const rawPasses = passing.join("\n");
+  const ghPasses = passing.map((line) => ghLine(line, 32)).join("\r\n");
+  for (const log of [rawPasses, ghPasses]) {
     expect(failingTests(log)).toEqual([]);
     expect(firstFailingTest(log)).toBeNull();
-    expect(failingTests(`${log}\n${failure}`)).toEqual(["real failure"]);
-    expect(firstFailingTest(`${log}\n${failure}`)).toBe("real failure");
+  }
+  for (const log of [`${rawPasses}\n${failure}`, `${ghPasses}\r\n${ghLine(failure, 31)}`]) {
+    expect(failingTests(log)).toEqual(["real failure"]);
+    expect(firstFailingTest(log)).toBe("real failure");
   }
 });
 test("the first real failure wins across reporter formats", () => {
@@ -853,9 +866,11 @@ test.skipIf(process.platform === "win32")(
 test("an unmarked TAP failure in a job log is included in the reported failures", async () => {
   const tap = [
     "TAP version 13",
-    "not ok 1 - expected failure # TODO",
-    "not ok 2 - flaky # SKIP",
-    "not ok 3 - handles TODO items",
+    "ok 1 - setup",
+    "not ok 2 - expected failure # TODO",
+    "ok 3 - handles a passing assertion",
+    "not ok 4 - flaky # SKIP",
+    "not ok 5 - handles TODO items",
   ].join("\n");
   const report = await collectFleetReds(async (args, signal) =>
     args.includes("--job") ? tap : client(args, signal),
