@@ -1,17 +1,18 @@
 import { execFile } from "node:child_process";
-import { type Dirent, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { type Dirent, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
 import { isEnoent, isRecord, sha256Hex } from "@ashlr/stack-core";
-import { fileStartsWithShebang } from "../../../core/src/phantom-process.ts";
+import { pickEnv, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
 import {
   type FleetSourceStatus,
   openFleetFile,
   readFleetJson,
   readFleetText,
 } from "./fleet-jsonl.ts";
+import { type WorktreeInfo, parseWorktreePorcelain } from "./git-worktree.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -143,11 +144,7 @@ export function openEmptyGitConfig(): { path: string; close: () => void } {
 }
 
 function cleanEnv(gitConfig: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const key of ENV_ALLOW) {
-    const value = process.env[key];
-    if (value !== undefined) env[key] = value;
-  }
+  const env: NodeJS.ProcessEnv = pickEnv(process.env, ENV_ALLOW);
   env.PATH ??= "/usr/bin:/bin:/usr/sbin:/sbin";
   env.GIT_TERMINAL_PROMPT = "0";
   env.GIT_OPTIONAL_LOCKS = "0";
@@ -168,23 +165,27 @@ async function runProc(
     let file = bin;
     let argv = args;
     // CreateProcess will not run a script. A .cjs stand-in uses the current
-    // runtime. A shebang uses Git bash when that binary is installed.
+    // runtime (the GC test stubs are .cjs); other scripts dispatch through the
+    // shared launcher — cmd.exe for .cmd/.bat, the shebang's interpreter, or
+    // Git bash.
+    let verbatim = false;
     if (process.platform === "win32" && /\.[cm]?js$/i.test(bin)) {
       file = process.execPath;
       argv = [bin, ...args];
-    } else if (
-      process.platform === "win32" &&
-      fileStartsWithShebang(bin) &&
-      existsSync("C:\\Program Files\\Git\\bin\\bash.exe")
-    ) {
-      file = "C:\\Program Files\\Git\\bin\\bash.exe";
-      argv = [bin, ...args];
+    } else {
+      const launch = windowsScriptLaunch(bin, args);
+      if (launch) {
+        file = launch.file;
+        argv = launch.args;
+        verbatim = launch.windowsVerbatimArguments === true;
+      }
     }
     const { stdout } = await execFileAsync(file, argv, {
       cwd,
       env: cleanEnv(gitConfig.path),
       timeout: timeoutMs,
       maxBuffer,
+      ...(verbatim ? { windowsVerbatimArguments: true as const } : {}),
     });
     return { code: 0, stdout, timedOut: false };
   } catch (error) {
@@ -201,42 +202,6 @@ async function runProc(
 
 const runGit = (args: string[], cwd: string, timeoutMs = 15_000) =>
   runProc("git", args, cwd, timeoutMs, 8 * 1024 * 1024);
-
-interface WorktreeInfo {
-  path: string;
-  head: string;
-  branch: string | null;
-  detached: boolean;
-  locked: boolean;
-  prunable: boolean;
-}
-
-/** Parse `git worktree list --porcelain -z`: NUL-terminated attributes, "" separates entries. */
-export function parseWorktreePorcelain(text: string): WorktreeInfo[] {
-  const out: WorktreeInfo[] = [];
-  let cur: WorktreeInfo | null = null;
-  for (const rec of text.split("\0")) {
-    if (rec.startsWith("worktree ")) {
-      if (cur) out.push(cur);
-      cur = {
-        path: rec.slice("worktree ".length),
-        head: "",
-        branch: null,
-        detached: false,
-        locked: false,
-        prunable: false,
-      };
-    } else if (cur) {
-      if (rec.startsWith("HEAD ")) cur.head = rec.slice(5);
-      else if (rec.startsWith("branch ")) cur.branch = rec.slice(7);
-      else if (rec === "detached") cur.detached = true;
-      else if (rec === "locked" || rec.startsWith("locked ")) cur.locked = true;
-      else if (rec === "prunable" || rec.startsWith("prunable ")) cur.prunable = true;
-    }
-  }
-  if (cur) out.push(cur);
-  return out;
-}
 
 type GcClass = "preserve" | "collect-candidate";
 /** Evidence basis: verified PR result, verified EMPTY result, DONE-NOOP, or inferred EMPTY. */

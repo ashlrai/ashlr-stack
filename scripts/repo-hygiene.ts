@@ -19,7 +19,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, delimiter, dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readJsonFile } from "../packages/core/src/json-file.ts";
 import { DOCTOR_REPOS } from "../packages/cli/src/lib/doctor-repos.ts";
+import { parseWorktreePorcelain } from "../packages/cli/src/lib/git-worktree.ts";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(SCRIPT_DIR, "..");
@@ -128,21 +130,13 @@ async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>
 
 type WorktreeSummary = { total: number; detached: number; prunable: number };
 
-/** Parse `git worktree list --porcelain` output. */
-export function parseWorktreesPorcelain(porcelain: string): WorktreeSummary {
-  const summary: WorktreeSummary = { total: 0, detached: 0, prunable: 0 };
-  let sawWorktree = false;
-  for (const line of porcelain.split("\n")) {
-    if (line.startsWith("worktree ")) {
-      summary.total++;
-      sawWorktree = true;
-    } else if (line === "detached") {
-      summary.detached++;
-    } else if (line.startsWith("prunable")) {
-      summary.prunable++;
-    }
-  }
-  return sawWorktree ? summary : { total: 0, detached: 0, prunable: 0 };
+function worktreeSummary(porcelain: string): WorktreeSummary {
+  const list = parseWorktreePorcelain(porcelain);
+  return {
+    total: list.length,
+    detached: list.filter((w) => w.detached).length,
+    prunable: list.filter((w) => w.prunable).length,
+  };
 }
 
 type OutdatedDep = {
@@ -403,12 +397,8 @@ type Manifest = {
 
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "target", "build", ".next", "coverage"]);
 
-async function readJson(path: string): Promise<Record<string, unknown> | null> {
-  try {
-    return JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
+function readJson(path: string): Promise<Record<string, unknown> | null> {
+  return readJsonFile<Record<string, unknown>>(path).catch(() => null);
 }
 
 function countKeys(value: unknown): number {
@@ -939,7 +929,7 @@ async function collectRepo(repoPath: string): Promise<Record<string, unknown>> {
   const lastCommit = (await gitTry(repoPath, ["log", "-1", "--format=%cI"]))?.trim() ?? null;
   const porcelain = (await gitTry(repoPath, ["status", "--porcelain"])) ?? "";
   const dirtyFiles = porcelain.split("\n").filter((l) => l.trim().length > 0).length;
-  const worktrees = parseWorktreesPorcelain((await gitTry(repoPath, ["worktree", "list", "--porcelain"])) ?? "");
+  const worktrees = worktreeSummary((await gitTry(repoPath, ["worktree", "list", "--porcelain"])) ?? "");
 
   let defaultBranch: string | null = null;
   const originHead = await gitTry(repoPath, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);

@@ -11,6 +11,7 @@ import { readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isAbsolutePathLike } from "@ashlr/stack-core/paths";
 
 interface StackCommand {
   /** Executable to spawn. */
@@ -82,13 +83,6 @@ interface StackLaunch {
   shell: boolean;
 }
 
-/** Windows drive paths stay absolute when this file is tested on another OS. */
-function isAbsoluteCommand(command: string, platform: string): boolean {
-  if (command.startsWith("-")) return false;
-  if (platform === "win32") return /^[A-Za-z]:[\\/]/.test(command) || command.startsWith("\\\\");
-  return command.startsWith("/");
-}
-
 /**
  * How to spawn `stack`. An absolute extensionless STACK_BIN on Windows is a
  * shell script. CreateProcess cannot start it; Git bash can.
@@ -106,7 +100,7 @@ export function planStackLaunch(
     Boolean(opts.bash) &&
     !batch &&
     !binary &&
-    isAbsoluteCommand(stack.command, "win32")
+    isAbsolutePathLike(stack.command, "win32")
   ) {
     return {
       command: opts.bash ?? "",

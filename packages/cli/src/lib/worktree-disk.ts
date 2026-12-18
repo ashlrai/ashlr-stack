@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { lstat, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { parseWorktreePorcelain } from "./fleet-gc.ts";
+import { parseWorktreePorcelain } from "./git-worktree.ts";
 
 type ReadDir = (path: string) => Promise<string[]>;
 

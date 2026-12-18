@@ -411,3 +411,20 @@ export function explainUnexpected(err: unknown): string {
     return `${message} — this looks like a Stack bug, not your setup. Rerun with --debug (or STACK_DEBUG=1) for the trace, then report it.`;
   return message;
 }
+
+/**
+ * Typed failure payload for `--json` commands, so an agent can tell a failure
+ * from a report by `schema` alone. `error` keeps its old meaning. The CLI and
+ * the MCP server emit the same shape.
+ */
+export interface JsonError {
+  schema: "ashlr.stack.error/v1";
+  error: string;
+}
+
+export function jsonError(err: unknown): JsonError {
+  return {
+    schema: "ashlr.stack.error/v1",
+    error: explainUnexpected(err),
+  };
+}
