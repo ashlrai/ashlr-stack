@@ -31,4 +31,4 @@ bun scripts/repo-hygiene.ts --root ~/Projects/ashlrai --md /tmp/fleet-repo-hygie
 
 The Markdown report starts with a fleet table, then one section per repository. The per-repo section points out examples of outdated dependencies, dead-export candidates, broken doc links, and missing package scripts so you can inspect the exact files before acting.
 
-For the Markdown renderer, inspect [the report section in `scripts/repo-hygiene.ts`](../scripts/repo-hygiene.ts#report-rendering). For the fleet worktree retention rules that should guide manual cleanup, read [the safe fleet worktree GC proposal](worktree-gc-proposal.md).
+For the Markdown renderer, inspect the `renderMarkdown` function in [scripts/repo-hygiene.ts](../scripts/repo-hygiene.ts). For the fleet worktree retention rules that should guide manual cleanup, read [the safe fleet worktree GC proposal](worktree-gc-proposal.md).
