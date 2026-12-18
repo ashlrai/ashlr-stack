@@ -58,7 +58,10 @@ describe("scripts/setup.mjs", () => {
     const lock = readFileSync(join(root, "bun.lockb"));
     const header = Buffer.from("#!/usr/bin/env bun\nbun-lockfile-format-v0\n");
     expect(lock.subarray(0, header.length)).toEqual(header);
-    expect(lock.readUInt32LE(header.length)).toBe(2);
+    expect(
+      lock.readUInt32LE(header.length),
+      "Regenerate bun.lockb with Bun 1.1.42 from the last compatible lockfile.",
+    ).toBe(2);
   });
 
   test("shell entry and node entry are idempotent and smoke-test the catalog", () => {

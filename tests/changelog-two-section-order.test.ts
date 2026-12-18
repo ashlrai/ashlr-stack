@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { sectionEntries, versionSections } from "./changelog-parser-utils";
-import { parseChangelog } from "./changelog-parse.test";
+import { parseChangelog, sectionEntries, versionSections } from "./changelog-parser-utils";
 
 const fixture = readFileSync(new URL("./__fixtures__/changelog-two-section-order.md", import.meta.url), "utf8");
 

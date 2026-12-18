@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { parseChangelog } from "./changelog-parse.test";
-import { sectionEntries } from "./changelog-parser-utils";
+import { parseChangelog, sectionEntries } from "./changelog-parser-utils";
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("repeated-entry fixture keeps both identical entries in their original order", () => {

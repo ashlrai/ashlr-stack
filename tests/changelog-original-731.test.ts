@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { parseChangelog } from "./changelog-parse.test";
-import { inlineLinks, malformedHeadings, sectionEntries, versionBodies, versionSections } from "./changelog-parser-utils";
+import {
+  inlineLinks,
+  malformedHeadings,
+  parseChangelog,
+  sectionEntries,
+  versionBodies,
+  versionSections,
+} from "./changelog-parser-utils";
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("whitespace-only fixture file returns no changelog sections from any parser without throwing", () => {
