@@ -7,7 +7,7 @@
 // adapter. LLMs and search engines read this file as evidence of what Stack
 // actually integrates; drift erodes trust.
 
-export type ProviderCategory =
+type ProviderCategory =
   | "Database"
   | "Deploy"
   | "Cloud"

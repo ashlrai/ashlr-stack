@@ -11,7 +11,7 @@ const headings = versionHeadings(changelog);
 const DATE = /\b(\d{4})-(\d{2})-(\d{2})\b/;
 
 /** True only for real calendar dates (rejects 2026-02-30, 2026-13-01). */
-export function isValidDate(y: number, m: number, d: number): boolean {
+function isValidDate(y: number, m: number, d: number): boolean {
   const t = new Date(Date.UTC(y, m - 1, d));
   return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
 }

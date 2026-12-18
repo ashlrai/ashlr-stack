@@ -5,13 +5,7 @@ import { delimiter, join, normalize, resolve } from "node:path";
 import { StackError, fsError } from "./errors.ts";
 import { isRecord } from "./fleet/is-record.ts";
 import { sha256Hex } from "./hash.ts";
-import {
-  atomicWriteJsonFile,
-  atomicWriteText,
-  formatJson,
-  parseJsonText,
-  readJsonFile,
-} from "./json-file.ts";
+import { atomicWriteJsonFile, atomicWriteText, formatJson, parseJsonText } from "./json-file.ts";
 import { sameJson } from "./same-json.ts";
 
 /**

@@ -8,7 +8,7 @@ import {
   versionSections,
 } from "./changelog-parser-utils";
 
-export interface ChangelogVersion {
+interface ChangelogVersion {
   /** `null` for `## Unreleased`. */
   version: string | null;
   /** `YYYY-MM-DD`, or `null` for `## Unreleased`. */
@@ -20,7 +20,7 @@ export interface ChangelogVersion {
 const HEADING = /^## (?:Unreleased|\[?(\d+\.\d+\.\d+)\]?\s+(?:\(|—\s+)(\d{4}-\d{2}-\d{2})\)?.*)$/;
 
 /** Parses level-2 version headings and their bullet entries (fenced code ignored). */
-export function parseChangelog(markdown: string): ChangelogVersion[] {
+function parseChangelog(markdown: string): ChangelogVersion[] {
   const out: ChangelogVersion[] = [];
   let fenced = false;
   for (const line of markdown.replace(/\r\n/g, "\n").split("\n")) {

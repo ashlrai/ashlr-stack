@@ -39,11 +39,11 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export const BOT_MARKER = "Autorevert-By: github-actions[bot]";
-export const BOT_NAME = "github-actions[bot]";
-export const BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
+const BOT_NAME = "github-actions[bot]";
+const BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
 export const SELFTEST_SUBJECT = "chore: autorevert selftest";
 export const ROTATION_NOTICE = "rotation required: a revert does not un-leak a key";
-export const DEFAULT_DELAYS = "0 20 20 30 30 60 60 60 60 60 90 90 90 90 90 90 120 120";
+const DEFAULT_DELAYS = "0 20 20 30 30 60 60 60 60 60 90 90 90 90 90 90 120 120";
 export const CI_WORKFLOW = "ci.yml";
 
 const SHA_RE = /^[0-9a-f]{40}$/;
@@ -51,7 +51,7 @@ const REVERT_REF_RE = /^revert\/(?:[0-9a-f]{40}|selftest-[0-9]{1,20})$/;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const FORBIDDEN_GH = new Set(["--admin", "--force", "-f", "--force-with-lease", "--delete-branch"]);
 
-export function assertSha(sha) {
+function assertSha(sha) {
   if (!SHA_RE.test(sha ?? "")) throw new Error("sha must be 40 lowercase hex characters");
   return sha;
 }
@@ -206,7 +206,7 @@ export function pullNumberFromUrl(url, repo) {
   return Number(match[2]);
 }
 
-export function headFilter(repo, branch) {
+function headFilter(repo, branch) {
   const owner = assertRepo(repo).split("/")[0];
   return `${owner}:${assertRevertRef(branch)}`;
 }
@@ -250,7 +250,7 @@ const MAX_INITIAL_ENQUEUE_TRIES = 3;
 const MAX_REF_READ_FAILURES = 6;
 // Seconds between polls once queued: fast until checks run on the queue sha, then
 // slow. The queue watch ends after QUEUE_WATCH seconds or QUEUE_PASSES polls.
-export const DEFAULT_QUEUE_POLL = "5 20 1500 400";
+const DEFAULT_QUEUE_POLL = "5 20 1500 400";
 
 const PULL_QUERY =
   "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id state merged headRefOid mergeStateStatus isInMergeQueue isCrossRepository headRefName author{login} mergeQueueEntry{state position}}}}";
@@ -308,7 +308,7 @@ function isOwnRevertRun(run, repo) {
 const BOT_AUTHORS = new Set(["github-actions", "app/github-actions", "github-actions[bot]"]);
 
 /** Why a pull request is not the bot's own same-repo revert pull request, or null. */
-export function revertPullMismatch(pull) {
+function revertPullMismatch(pull) {
   if (pull.isCrossRepository !== false) return "cross-repository";
   if (!/^revert\//.test(pull.headRefName ?? "")) return "not-revert-branch";
   if (!BOT_AUTHORS.has(pull.author?.login)) return "not-bot-author";
@@ -359,11 +359,11 @@ export function ghCommandList({ repo, branch, title, body, number }) {
 // When a commit between the last green push run and the failing one has no
 // completed push run, the culprit is unclear: skip and flag instead of guessing.
 
-export const GATE_JOB = "CI Gate";
-export const GATE_WORKFLOW = "CI";
-export const GUARD_WINDOW = 25;
-export const GATE_BATCH = 5;
-export const FLAG_TITLE = "auto-revert: main red, culprit unclear";
+const GATE_JOB = "CI Gate";
+const GATE_WORKFLOW = "CI";
+const GUARD_WINDOW = 25;
+const GATE_BATCH = 5;
+const FLAG_TITLE = "auto-revert: main red, culprit unclear";
 
 const CHAIN_QUERY =
   "query($owner:String!,$name:String!,$sha:GitObjectID!,$n:Int!){repository(owner:$owner,name:$name){object(oid:$sha){... on Commit{history(first:$n){nodes{oid parents(first:2){nodes{oid}}}}}}}}";
@@ -427,7 +427,7 @@ export function pushGateState(commit) {
 }
 
 /** First-parent chain, newest first: [{ sha, parent }], or null when unreadable. */
-export function parseGateChain(payload) {
+function parseGateChain(payload) {
   const nodes = payload?.data?.repository?.object?.history?.nodes;
   if (!Array.isArray(nodes)) return null;
   return nodes
@@ -436,7 +436,7 @@ export function parseGateChain(payload) {
 }
 
 /** Map of sha to push gate state from a gateStatesArgs payload. */
-export function parseGateStates(payload) {
+function parseGateStates(payload) {
   const repository = payload?.data?.repository;
   const states = new Map();
   for (const commit of repository && typeof repository === "object" ? Object.values(repository) : []) {
@@ -1112,7 +1112,7 @@ function waitForFailure(cfg) {
   return { decision, runUrl, secretScanFailed: leaked };
 }
 
-export function configFromEnv(env) {
+function configFromEnv(env) {
   const token = env.GH_TOKEN || env.GITHUB_TOKEN || "";
   if (!token) throw new Error("GH_TOKEN is required");
   const mode = env.MODE || "push";

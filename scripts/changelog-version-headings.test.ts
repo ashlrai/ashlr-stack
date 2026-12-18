@@ -124,7 +124,7 @@ const VERSION_HEADING = new RegExp(
   `^## (?:\\[(${SEMVER})\\]|(${SEMVER}))(?: — (${DATE})(?: \\([^()]+\\))?| \\((${DATE})\\))$`,
 );
 
-export function checkChangelogHeadings(changelog: string): string[] {
+function checkChangelogHeadings(changelog: string): string[] {
   const problems: string[] = [];
   const seen = new Set<string>();
   let index = 0;
