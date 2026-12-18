@@ -4,6 +4,22 @@ import { join } from "node:path";
 
 const root = join(import.meta.dir, "..");
 
+test("placeholder timeline lists all release entries in chronological order", () => {
+  const doc = readFileSync(join(root, "docs/changelog-placeholder-timeline.md"), "utf8");
+  const timeline = doc.split(/^## Timeline\s*$/m)[1]?.split(/^## /m)[0] ?? "";
+  const entries = [...timeline.matchAll(/^\| `## ([^`]+)` \| ([^|]+) \|/gm)].map(
+    ([, release, date]) => [release, date.trim()],
+  );
+
+  expect(entries).toEqual([
+    ["0.1.0 — 2026-04-19", "2026-04-19"],
+    ["0.2.1 (2026-10-16)", "2026-10-16"],
+    ["0.2.2 (2026-10-25)", "2026-10-25"],
+    ["0.3.0 (2026-10-31)", "2026-10-31"],
+    ["Unreleased", "—"],
+  ]);
+});
+
 for (const path of [
   "docs/changelog-placeholder-timeline.md",
   "CHANGELOG.md",
