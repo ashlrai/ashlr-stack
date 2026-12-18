@@ -204,6 +204,7 @@ test.each([
   "docs/phantom-wire-signature-note.md",
   "docs/phantom-wire-signature-review.md",
   "docs/phantom-wire-example-trust.md",
+  "docs/phantom-wire-example-caveats.md",
   "docs/changelog-apply-reader-questions.md",
   "docs/apply-changelog-reader-glossary.md",
   "docs/changelog-placeholder-timeline.md",
