@@ -459,8 +459,9 @@ describe("source documentation freshness", () => {
     const index = read("docs/README.md");
     const unlisted = readdirSync(resolve(root, "docs"))
       .filter((name) => name.endsWith(".md") && name !== "README.md")
-      .filter((name) => !index.includes(`](${name})`) && !index.includes(`](${name}#`));
-    expect(unlisted).toEqual([]);
+      .filter((name) => !index.includes(`](${name})`) && !index.includes(`](${name}#`))
+      .sort();
+    expect(unlisted, "Add missing document links to docs/README.md").toEqual([]);
   });
 
   test("table row extraction rejects missing, duplicate and empty sections", () => {
