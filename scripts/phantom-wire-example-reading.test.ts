@@ -1,9 +1,9 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
-import { marked } from "marked";
 import { setupFakePhantom } from "../packages/core/src/__tests__/_harness.ts";
 import { wirePhantomForRecipe } from "../packages/core/src/ai/phantom-wire.ts";
+import { extractMarkdownLinks, stripMarkdownCode } from "./repo-hygiene.ts";
 
 setDefaultTimeout(30_000);
 
@@ -13,13 +13,20 @@ const WIRING_GUIDE_URL = new URL("../docs/phantom-wiring-status.md", import.meta
 const REPO_ROOT = realpathSync(new URL("../", import.meta.url));
 
 function relativeFileLinks(markdown: string): string[] {
-  const links: string[] = [];
-  marked.walkTokens(marked.lexer(markdown), (token) => {
-    if (token.type === "link" && token.href && !/^(?:[a-z][a-z\d+.-]*:|[/\\#?])/i.test(token.href)) {
-      links.push(token.href);
-    }
-  });
-  return links;
+  const stripped = stripMarkdownCode(markdown);
+  const links = extractMarkdownLinks(stripped);
+  const referenceDefinitions = new Map<string, string>();
+
+  for (const match of stripped.matchAll(/^\[([^\]]+)\]:\s*(\S+)$/gm)) {
+    referenceDefinitions.set(match[1]!.trim().toLowerCase(), match[2]!);
+  }
+
+  for (const match of stripped.matchAll(/\[[^\]]+\]\[([^\]]+)\]/g)) {
+    const target = referenceDefinitions.get(match[1]!.trim().toLowerCase());
+    if (target) links.push(target);
+  }
+
+  return links.filter((target) => !/^(?:[/\\#?])/i.test(target));
 }
 
 function resolvesInsideRepository(link: string, document: URL, root = REPO_ROOT): boolean {
