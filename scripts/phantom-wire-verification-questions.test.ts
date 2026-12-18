@@ -8,6 +8,7 @@ const OPEN_VERIFICATION_QUESTION =
   "## How will this handler verify the provider's signature before trusting the request body?";
 const SECURITY_TODO = "TODO(security): signature verification is NOT implemented here.";
 const BODY_READ_LINE = "//   const body = await req.text();";
+const QUOTED_REVIEW_REMINDER = `> \`${SECURITY_TODO}\``;
 const QUOTED_SECURITY_REMINDER_PREFIX = `//   // ${SECURITY_TODO}`;
 const REMINDER_END_LINE = "//   // parse, trust, or act on the body.";
 const SUCCESS_RESPONSE_LINE = '//   return new Response("ok", { status: 200 });';
@@ -37,13 +38,13 @@ function requireBodyReadBeforeQuotedSecurityReminder(example: string, label: str
 }
 
 describe("phantom wire verification questions", () => {
-  it("presents the verification reminder before the open verification question", () => {
+  it("keeps the verification reminder in the open verification section", () => {
     const doc = readFileSync(REVIEW_URL, "utf8");
-    const reminderPosition = doc.indexOf(SECURITY_TODO);
     const questionPosition = doc.indexOf(OPEN_VERIFICATION_QUESTION);
+    const reminderPosition = doc.indexOf(QUOTED_REVIEW_REMINDER);
 
-    expect(reminderPosition).toBeGreaterThanOrEqual(0);
-    expect(questionPosition).toBeGreaterThan(reminderPosition);
+    expect(questionPosition).toBeGreaterThanOrEqual(0);
+    expect(reminderPosition).toBeGreaterThan(questionPosition);
   });
 
   it("keeps the documented example's body read before the quoted security reminder", () => {
