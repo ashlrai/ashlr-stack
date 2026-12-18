@@ -692,6 +692,48 @@ test("reports real TAP failures without reporting SKIP failures", async () => {
     }
   }
 });
+test("a complete TAP log containing only TODO and SKIP failures identifies no failing test", async () => {
+  const lines = [
+    "TAP version 13",
+    "# Subtest: deferred assertion",
+    "not ok 1 - deferred assertion # TODO pending fix",
+    "  ---",
+    "  error: 'expected assertion failure'",
+    "  ...",
+    "# Subtest: unavailable fixture",
+    "not ok 2 - unavailable fixture # SKIP needs a tty",
+    "1..2",
+    "# tests 2",
+    "# pass 0",
+    "# fail 0",
+    "# cancelled 0",
+    "# skipped 1",
+    "# todo 1",
+  ];
+  const tap = lines.join("\n");
+  const ghLog = lines
+    .map((line) => `Tests\tRun\t2026-11-09T05:00:00.0000000Z \x1b[31m${line}\x1b[0m`)
+    .join("\r\n");
+  for (const log of [tap, ghLog]) {
+    expect(failingTests(log)).toEqual([]);
+    expect(firstFailingTest(log)).toBeNull();
+  }
+
+  const report = await collectFleetReds(async (args, signal) => {
+    if (!args.includes("--job")) return client(args, signal);
+    return args.includes("1") ? tap : ghLog;
+  });
+  expect(report.repos).toHaveLength(DOCTOR_REPOS.length);
+  for (const repo of report.repos) {
+    expect(repo.runs).toHaveLength(2);
+    for (const run of repo.runs ?? []) {
+      expect(run.jobs).toEqual([
+        { name: "Tests 1", firstFailingTest: null, logStatus: "unrecognized" },
+        { name: "Tests 3", firstFailingTest: null, logStatus: "unrecognized" },
+      ]);
+    }
+  }
+});
 test("reports an unmarked spec failure without reporting a SKIP failure", async () => {
   const skipped = "✖ needs a tty (1ms) # SKIP";
   const report = await collectFleetReds(async (args, signal) => {
