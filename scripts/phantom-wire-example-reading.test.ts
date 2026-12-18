@@ -42,6 +42,14 @@ function occurrenceCount(text: string, needle: string): number {
   return text.split(needle).length - 1;
 }
 
+function markdownSection(doc: string, heading: string): string {
+  const marker = `## ${heading}`;
+  const start = doc.indexOf(marker);
+  expect(start).toBeGreaterThanOrEqual(0);
+  if (start < 0) throw new Error(`Missing section: ${heading}`);
+  return doc.slice(start + marker.length).trimStart();
+}
+
 function generatedReminderBlock(text: string): string {
   const lines = text.split("\n");
   const bodyLine = lines.indexOf(BODY_READ_LINE);
@@ -70,6 +78,16 @@ function expectQuotedReminderOccursOnceInExcerpt(excerpt: string, reminder: stri
 function expectQuotedReminderOccursOnceInReadingGuide(doc: string, reminder: string): void {
   const quotedReminder = `> \`${reminder}\``;
   expect(occurrenceCount(doc, quotedReminder)).toBe(1);
+}
+
+function expectReminderBeforeExplanationInVerificationSection(section: string, reminder: string): void {
+  const quotedReminder = `> \`${reminder}\``;
+  const reminderPosition = section.indexOf(quotedReminder);
+  const explanationPosition = section.indexOf("Start with [Webhook examples in the Phantom wiring guide]");
+
+  expectQuotedReminderOccursOnceInReadingGuide(section, reminder);
+  expect(reminderPosition).toBeGreaterThanOrEqual(0);
+  expect(explanationPosition).toBeGreaterThan(reminderPosition);
 }
 
 describe("Phantom wire example reading note", () => {
@@ -111,17 +129,28 @@ describe("Phantom wire example reading note", () => {
     expect(resolvesInsideRepository("../CHANGELOG.md", REVIEW_URL, docsRoot)).toBe(false);
   });
 
-  it("quotes the security reminder exactly once in the reading guide before the open verification question", () => {
+  it("quotes the security reminder exactly once in the reading guide's open verification section", () => {
     const doc = readFileSync(REVIEW_URL, "utf8");
-    const quotedReminder = `> \`${QUOTED_SECURITY_REMINDER}\``;
-    const reminderPosition = doc.indexOf(quotedReminder);
-    const questionPosition = doc.indexOf(
-      "## How will this handler verify the provider's signature before trusting the request body?",
+    const section = markdownSection(
+      doc,
+      "How will this handler verify the provider's signature before trusting the request body?",
     );
 
-    expectQuotedReminderOccursOnceInReadingGuide(doc, QUOTED_SECURITY_REMINDER);
-    expect(reminderPosition).toBeGreaterThanOrEqual(0);
-    expect(questionPosition).toBeGreaterThan(reminderPosition);
+    expectReminderBeforeExplanationInVerificationSection(section, QUOTED_SECURITY_REMINDER);
+  });
+
+  it("fails the open verification section check when the reminder is missing or follows the explanation", () => {
+    const quotedReminder = `> \`${QUOTED_SECURITY_REMINDER}\``;
+    const explanation =
+      "Start with [Webhook examples in the Phantom wiring guide](phantom-wiring-status.md#webhook-examples)";
+
+    expect(() => expectReminderBeforeExplanationInVerificationSection(explanation, QUOTED_SECURITY_REMINDER)).toThrow();
+    expect(() =>
+      expectReminderBeforeExplanationInVerificationSection(
+        `${explanation}\n\n${quotedReminder}`,
+        QUOTED_SECURITY_REMINDER,
+      ),
+    ).toThrow();
   });
 
   it("fails the reminder checks when the quoted reminder is missing or duplicated", () => {
