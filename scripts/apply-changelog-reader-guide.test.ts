@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { marked, type Token } from "marked";
 
 const root = join(import.meta.dir, "..");
 const docPath = join(root, "docs/apply-changelog-reader-guide.md");
@@ -53,12 +55,92 @@ test("the changelogs are identical and the guide's claims match the entries", ()
   expect(section(repository, "0.2.1 (2026-10-16)")).toContain("### Earlier 0.2.1 notes (2026-10-12)");
 });
 
+function headingIds(tokens: Token[]): Set<string> {
+  const ids = new Set<string>();
+  marked.walkTokens(tokens, (token) => {
+    if (token.type !== "heading") return;
+    // GitHub preserves hyphens and spaces in release headings, including the
+    // double hyphen around the em dash in the original 0.1.0 entry.
+    const base = token.text
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/<[^>]+>/g, "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N} _-]/gu, "")
+      .replace(/ /g, "-");
+    let id = base;
+    for (let suffix = 1; ids.has(id); suffix++) id = `${base}-${suffix}`;
+    ids.add(id);
+  });
+  return ids;
+}
+
+function checkGuideLinks(markdown: string): { count: number; broken: string[] } {
+  const source = pathToFileURL(docPath);
+  const tokens = marked.lexer(markdown);
+  const headingsByContents = new Map([[markdown, headingIds(tokens)]]);
+  const broken: string[] = [];
+  let count = 0;
+  marked.walkTokens(tokens, (token) => {
+    if (token.type !== "link" || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(token.href)) return;
+    count++;
+    const target = new URL(token.href, source);
+    if (!statSync(target, { throwIfNoEntry: false })?.isFile()) {
+      broken.push(`missing file: ${token.href}`);
+      return;
+    }
+    if (target.hash) {
+      const fragment = decodeURIComponent(target.hash.slice(1));
+      const contents = target.pathname === source.pathname ? markdown : readFileSync(target, "utf8");
+      if (!headingsByContents.has(contents)) {
+        // Target files only need heading blocks. Skip their inline tokenization.
+        const blocks = new marked.Lexer().blockTokens(contents);
+        headingsByContents.set(contents, headingIds(blocks));
+      }
+      if (!headingsByContents.get(contents)?.has(fragment)) {
+        broken.push(`missing heading: ${token.href}`);
+      }
+    }
+  });
+  return { count, broken };
+}
+
 test("links resolve and the verify commands name real paths", () => {
-  for (const match of doc.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
-    expect(existsSync(join(dirname(docPath), match[1])), `broken link: ${match[1]}`).toBe(true);
-  }
+  // The former apply-placeholder-reader-note.md was folded into this guide.
+  const { count, broken } = checkGuideLinks(doc);
+  expect(count).toBeGreaterThan(0);
+  expect(broken).toEqual([]);
   expect(doc).toContain("diff -u CHANGELOG.md packages/site/src/data/CHANGELOG.md");
   expect(existsSync(join(root, "packages/site/tests/changelog.test.ts"))).toBe(true);
+});
+
+test("the guide link check detects missing files and headings, including reference links", () => {
+  const fixture = [
+    "## Reading the report",
+    "[Here](#reading-the-report)",
+    "[Release][release]",
+    "[Missing file](missing-reader-guide.md)",
+    "[Directory](../docs/)",
+    "[Missing heading](../CHANGELOG.md#missing-reader-guide-heading)",
+    "[Fenced heading](#not-a-heading)",
+    "[External](https://example.invalid/missing)",
+    "`[Code](missing-code.md)`",
+    "",
+    "```md",
+    "## Not a heading",
+    "```",
+    "",
+    "[release]: ../CHANGELOG.md#021-2026-10-16",
+  ].join("\n");
+  expect(checkGuideLinks(fixture)).toEqual({
+    count: 6,
+    broken: [
+      "missing file: missing-reader-guide.md",
+      "missing file: ../docs/",
+      "missing heading: ../CHANGELOG.md#missing-reader-guide-heading",
+      "missing heading: #not-a-heading",
+    ],
+  });
 });
 
 describe("release by release", () => {
