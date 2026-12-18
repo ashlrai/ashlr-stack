@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { extractMarkdownLinks, resolveDocLink, stripMarkdownCode } from "./repo-hygiene.ts";
 
 const root = resolve(import.meta.dir, "..");
+const repoRoot = realpathSync(root);
 const docPath = "docs/apply-placeholder-review-checklist.md";
 const doc = readFileSync(resolve(root, docPath), "utf8");
 const changelog = readFileSync(resolve(root, "CHANGELOG.md"), "utf8");
@@ -62,26 +63,39 @@ test("review and replacement protect values and avoid treating presence as proof
   expect(doc).not.toMatch(/phantom add[^\n`]*TODO_STACK_APPLY/);
 });
 
-function missingFileTargets(markdown: string): string[] {
-  return extractMarkdownLinks(stripMarkdownCode(markdown)).filter((target) => {
-    const file = resolveDocLink(docPath, target);
-    return file !== null && !statSync(resolve(root, file), { throwIfNoEntry: false })?.isFile();
-  });
+function resolvesInsideRepo(target: string): boolean {
+  const file = resolveDocLink(docPath, target);
+  if (file === null) return true;
+  const absolute = resolve(root, file);
+  if (!statSync(absolute, { throwIfNoEntry: false })?.isFile()) return false;
+  const rooted = relative(repoRoot, realpathSync(absolute));
+  return !isAbsolute(rooted) && rooted !== ".." && !rooted.startsWith(`..${sep}`);
 }
 
-test("local documentation links resolve", () => {
-  expect(missingFileTargets(doc)).toEqual([]);
+function brokenRepoTargets(markdown: string): string[] {
+  return extractMarkdownLinks(stripMarkdownCode(markdown)).filter((target) => !resolvesInsideRepo(target));
+}
+
+test("relative markdown links resolve to files inside the repository", () => {
+  expect(brokenRepoTargets(doc)).toEqual([]);
 });
 
-test("the offline link check reports a missing file target", () => {
-  const missingTarget = "./missing-review-checklist-fixture.md#example";
+test("the offline link check resolves relative markdown files against the repo", () => {
+  const target = "../CHANGELOG.md#unreleased";
   const fixture = [
     "[Sibling file](apply-troubleshooting.md)",
-    "[Parent file](../CHANGELOG.md#unreleased)",
+    `[Parent file](${target})`,
     "[Same-page link](#example)",
     "[External link](https://example.invalid/missing.md)",
-    `[Missing file](${missingTarget})`,
+    "`[Code link](missing-review-checklist-fixture.md)`",
   ].join("\n");
 
-  expect(missingFileTargets(fixture)).toEqual([missingTarget]);
+  expect(brokenRepoTargets(fixture)).toEqual([]);
+  expect(resolvesInsideRepo(target)).toBe(true);
+});
+
+test("the offline link check reports missing files, directory links, and targets outside the repo", () => {
+  expect(resolvesInsideRepo("./missing-review-checklist-fixture.md#example")).toBe(false);
+  expect(resolvesInsideRepo("../docs/")).toBe(false);
+  expect(resolvesInsideRepo("../../../../../../tmp/review-checklist.md")).toBe(false);
 });
