@@ -99,13 +99,21 @@ describe("built entry", () => {
     expect(readdirSync(join(PKG_DIR, "dist"))).toContain("index.js");
   });
 
-  // Every static import of a Node builtin is hoisted to the top of the bundle
-  // and loaded on every start. node:http drags in Node's whole HTTP client
-  // (undici, ~15ms); only the OAuth callback server needs it, so it must stay
-  // a dynamic import.
+  // Every module in the entry's static-import closure loads on every start.
+  // node:http drags in Node's whole HTTP client (undici, ~15ms); only the
+  // OAuth callback server needs it, so it must stay a dynamic import.
   test("dist/index.js does not load node:http at startup", () => {
-    const bundle = readFileSync(DIST_ENTRY, "utf8");
-    expect(bundle).not.toMatch(/^import [^;]*from "(node:)?http";?$/m);
+    const dist = dirname(DIST_ENTRY);
+    const queue = ["index.js"];
+    const seen = new Set<string>();
+    while (queue.length > 0) {
+      const file = queue.pop() as string;
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const text = readFileSync(join(dist, file), "utf8");
+      expect(text).not.toMatch(/^import [^;]*from "(node:)?http";?$/m);
+      for (const match of text.matchAll(/from "\.\/([^"]+)"/g)) queue.push(match[1]);
+    }
   });
 });
 
