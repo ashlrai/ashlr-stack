@@ -46,6 +46,13 @@ test("Phantom signature review links resolve to local files and headings offline
   }
 });
 
+test("Phantom signature review explicitly says the example does not implement signature verification", () => {
+  const doc = readFileSync(docUrl, "utf8");
+  expect(doc).toContain("does **not** implement signature verification");
+  expect(doc).toContain("TODO(security)");
+  expect(doc).toContain("unauthenticated until you add the provider's real verification step");
+});
+
 test("signature review link check detects missing files, directories and headings", () => {
   const broken = [
     "./missing-signature-review-fixture.md#example",
