@@ -508,6 +508,111 @@ describe("actionable errors", () => {
     expect(r.out).toContain("Invalid --job id");
     expect(r.out).toContain("RQ-123");
   });
+
+  test("doctor: a corrupt .stack.toml fails, it does not read as absent", () => {
+    const dir = tmp();
+    writeFileSync(join(dir, ".stack.toml"), '[stack]\nversion = "1"\nthis is [not toml\n');
+    const r = stack(["doctor"], dir, { PATH: prependPath(phantomBin()) });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(".stack.toml");
+    expect(r.out).toContain("not valid TOML at line 3");
+    expect(r.out).not.toContain("(no .stack.toml)");
+    expect(r.out).not.toContain("All services healthy.");
+  });
+
+  test("doctor --reconcile: a corrupt .stack.toml fails instead of claiming no drift", () => {
+    const dir = tmp();
+    writeFileSync(join(dir, ".stack.toml"), '[stack]\nversion = "1"\nthis is [not toml\n');
+    for (const args of [
+      ["doctor", "--reconcile"],
+      ["doctor", "--reconcile", "--json"],
+    ]) {
+      const r = stack(args, dir);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("not valid TOML");
+      expect(r.out).not.toContain("No drift");
+      expect(r.out).not.toContain("in-sync");
+    }
+  });
+
+  test("remove --all-orphans: a corrupt .stack.toml names the real error, not stack init", () => {
+    const dir = tmp();
+    writeFileSync(join(dir, ".stack.toml"), '[stack]\nversion = "1"\nthis is [not toml\n');
+    const r = stack(["remove", "--all-orphans"], dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("not valid TOML");
+    expect(r.out).not.toContain("stack init");
+  });
+
+  test("doctor --reconcile: a missing .stack.toml still reports drift against source", () => {
+    // Only a *broken* config is an error; no config at all means nothing is
+    // configured and detected providers are genuinely untracked.
+    const r = stack(["doctor", "--reconcile"], tmp());
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("No drift");
+  });
+
+  test("fleet-collisions: a missing --file says how to generate it", () => {
+    const r = stack(["fleet-collisions", "--file", "nope.json"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("cannot read nope.json: it does not exist.");
+    expect(r.out).toContain(
+      "`gh pr list --repo <owner/repo> --state all --json number,state,mergeable,files > prs.json`",
+    );
+  });
+
+  test("fleet-collisions: bad JSON and a wrong shape name the producing command", () => {
+    const dir = tmp();
+    writeFileSync(join(dir, "bad.json"), "not json\n");
+    const bad = stack(["fleet-collisions", "--file", "bad.json"], dir);
+    expect(bad.code).toBe(1);
+    expect(bad.out).toContain("bad.json is not valid JSON");
+    expect(bad.out).toContain("gh pr list --repo <owner/repo>");
+
+    writeFileSync(join(dir, "wrong.json"), "{}");
+    const wrong = stack(["fleet-collisions", "--file", "wrong.json"], dir);
+    expect(wrong.code).toBe(1);
+    expect(wrong.out).toContain("wrong.json is not the shape this report needs");
+    expect(wrong.out).toContain("Expected a gh PR JSON array");
+    expect(wrong.out).toContain("gh pr list --repo <owner/repo>");
+  });
+
+  test("fleet-sheet-status: --execution and --expect errors show the accepted form", () => {
+    const dir = tmp();
+    const exec = stack(["fleet-sheet-status", "--execution="], dir);
+    expect(exec.code).toBe(1);
+    expect(exec.out).toContain("--execution needs the executionId of a job-run record");
+    expect(exec.out).toContain("`stack fleet-sheet-status --execution");
+
+    const expect_ = stack(["fleet-sheet-status", "--expect", "nope"], dir);
+    expect(expect_.code).toBe(1);
+    expect(expect_.out).toContain("--expect must be a positive number of milliseconds");
+    expect(expect_.out).toContain("`stack fleet-sheet-status --expect 3600000`");
+  });
+
+  test("onboard: an unknown --client shows a working command", () => {
+    const r = stack(["onboard", "--client", "bogus"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Unknown client: bogus");
+    expect(r.out).toContain("`stack onboard --client claude,codex`");
+  });
+
+  test("exec: --as without -- shows the full usage and a working example", () => {
+    const r = stack(["exec", "--as", "work", "npm", "run", "dev"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Usage: stack exec --as <alias> -- <command>");
+    expect(r.out).toContain("`stack exec --as work -- npm run dev`");
+  });
+
+  test("import: an `export` line names the prefix to remove", () => {
+    const dir = project();
+    writeFileSync(join(dir, ".env"), "export API_KEY=abc\n");
+    const r = stack(["import", "--dryRun"], dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Invalid .env input on line 1:");
+    expect(r.out).toContain("must not start with `export`; remove the prefix");
+    expect(r.out).toContain("Nothing was imported; fix that line and run the import again.");
+  });
 });
 
 describe("--debug", () => {

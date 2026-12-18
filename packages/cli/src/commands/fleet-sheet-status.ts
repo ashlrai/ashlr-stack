@@ -157,7 +157,10 @@ async function emitSheetStatus(args: {
 }): Promise<void> {
   const runs = args.runs ?? defaultRunsPath();
   if (args.execution !== undefined) {
-    if (args.execution.trim().length === 0) throw new Error("Execution id must be non-empty.");
+    if (args.execution.trim().length === 0)
+      throw new Error(
+        "--execution needs the executionId of a job-run record in the table, for example `stack fleet-sheet-status --execution 2026-12-18T12-00-00Z`.",
+      );
     const report = await collectSheetReconcile(runs, args.execution);
     if (args.json) console.log(JSON.stringify(report));
     else printReconcile(report);
@@ -165,7 +168,9 @@ async function emitSheetStatus(args: {
   }
   const expected = args.expect === undefined ? undefined : Number(args.expect);
   if (expected !== undefined && (!Number.isFinite(expected) || expected <= 0))
-    throw new Error("Expected interval must be a positive number of milliseconds.");
+    throw new Error(
+      "--expect must be a positive number of milliseconds, for example `stack fleet-sheet-status --expect 3600000` (one hour).",
+    );
   const report = await collectSheetStatusReport(runs, {
     expectedIntervalMs: expected,
     sheet: args.sheet,

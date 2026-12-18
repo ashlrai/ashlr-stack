@@ -40,6 +40,9 @@ export function collectFleetCollisions(input: unknown) {
   };
 }
 
+/** The command that produces the input this report expects. */
+const PRODUCER = "gh pr list --repo <owner/repo> --state all --json number,state,mergeable,files";
+
 export const fleetCollisionsCommand = defineCommand({
   meta: {
     name: "fleet-collisions",
@@ -50,18 +53,42 @@ export const fleetCollisionsCommand = defineCommand({
     json: { type: "boolean", description: "Emit schemaVersion 1 JSON (also the default)." },
   },
   async run({ args }) {
-    try {
-      let text: string;
-      if (args.file && args.file !== "-") text = (await readFleetText(args.file)).text;
-      else {
-        const chunks: Buffer[] = [];
-        for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
-        text = Buffer.concat(chunks).toString("utf8");
-      }
-      console.log(JSON.stringify(collectFleetCollisions(JSON.parse(text))));
-    } catch {
-      console.error("fleet-collisions: cannot read PR JSON; require number,state,mergeable,files.");
+    const fail = (message: string) => {
+      console.error(`fleet-collisions: ${message}`);
       process.exitCode = EXIT_CODES.ERROR;
+    };
+    let text: string;
+    const fromFile = args.file && args.file !== "-";
+    if (fromFile) {
+      const source = await readFleetText(args.file);
+      if (source.status !== "ok") {
+        fail(
+          source.status === "missing"
+            ? `cannot read ${args.file}: it does not exist. Generate the input with \`${PRODUCER} > prs.json\`, then pass --file prs.json.`
+            : `cannot read ${args.file}. Check the path and permissions, or regenerate it with \`${PRODUCER}\`.`,
+        );
+        return;
+      }
+      text = source.text;
+    } else {
+      const chunks: Buffer[] = [];
+      for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+      text = Buffer.concat(chunks).toString("utf8");
+    }
+    const from = fromFile ? args.file : "stdin";
+    let input: unknown;
+    try {
+      input = JSON.parse(text);
+    } catch {
+      fail(`${from} is not valid JSON. Expected the output of \`${PRODUCER}\`.`);
+      return;
+    }
+    try {
+      console.log(JSON.stringify(collectFleetCollisions(input)));
+    } catch (err) {
+      fail(
+        `${from} is not the shape this report needs (${err instanceof Error ? err.message : String(err)}). Expected the output of \`${PRODUCER}\`.`,
+      );
     }
   },
 });

@@ -32,7 +32,11 @@ function parseImportEnv(raw: string): ReturnType<typeof parseEnv> {
     const key = eq < 0 ? "" : line.slice(0, eq).trim();
     const value = eq < 0 ? "" : line.slice(eq + 1).trim();
     let reason: string | undefined;
-    if (eq < 0 || !/^[A-Z_][A-Z0-9_]*$/i.test(key)) {
+    if (/^export\s/i.test(line)) {
+      // bash-style `export KEY=value` lines are common in hand-maintained
+      // env files; the import wants plain assignments.
+      reason = "lines must not start with `export`; remove the prefix";
+    } else if (eq < 0 || !/^[A-Z_][A-Z0-9_]*$/i.test(key)) {
       reason = "expected a valid KEY=VALUE assignment";
     } else if (
       (value.startsWith('"') || value.startsWith("'")) &&

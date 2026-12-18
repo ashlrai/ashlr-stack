@@ -80,7 +80,7 @@ export const onboardCommand = defineCommand({
       if (bad.length > 0 || clients.length === 0) {
         // A usage error exits 1 like every other command's, and --json gets
         // `{"error"}` on stdout instead of nothing to parse.
-        const message = `Unknown client: ${bad.join(", ") || "(none)"}. Use: ${AGENT_CLIENTS.join(", ")}.`;
+        const message = `Unknown client: ${bad.join(", ") || "(none)"}. Use: ${AGENT_CLIENTS.join(", ")}, for example \`stack onboard --client claude,codex\`.`;
         if (args.json) console.log(JSON.stringify({ error: message }));
         console.error(colors.red(message));
         process.exitCode = EXIT_CODES.ERROR;

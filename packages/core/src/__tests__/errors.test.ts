@@ -241,10 +241,51 @@ describe("explainUnexpected", () => {
     for (const err of [
       errno("ENOTFOUND"),
       errno("ECONNREFUSED"),
+      errno("ENETDOWN"),
+      errno("EAI_FAIL"),
+      errno("EPROTO"),
       Object.assign(new Error("fetch failed"), { cause: { code: "ETIMEDOUT" } }),
       new Error("Unable to connect. Is the computer able to access the url?"),
     ])
       expect(explainUnexpected(err)).toMatch(/network request failed.*internet connection/);
+  });
+
+  test("a certificate-verification failure names the interceptor and the fix", () => {
+    const msg = explainUnexpected(errno("SELF_SIGNED_CERT_IN_CHAIN"));
+    expect(msg).toContain("certificate verification (SELF_SIGNED_CERT_IN_CHAIN)");
+    expect(msg).toContain("proxy, VPN or antivirus");
+    expect(msg).toContain("NODE_EXTRA_CA_CERTS");
+  });
+
+  test("undici timeout codes on the fetch cause get the timed-out answer", () => {
+    const msg = explainUnexpected(
+      Object.assign(new TypeError("fetch failed"), {
+        cause: { code: "UND_ERR_CONNECT_TIMEOUT" },
+      }),
+    );
+    expect(msg).toContain("timed out waiting for the server (UND_ERR_CONNECT_TIMEOUT)");
+  });
+
+  test("undici socket teardown gets the lost-connection answer", () => {
+    expect(explainUnexpected(errno("UND_ERR_SOCKET"))).toContain(
+      "connection was lost mid-request (UND_ERR_SOCKET)",
+    );
+  });
+
+  test("a missing module says the install is incomplete and how to reinstall", () => {
+    const msg = explainUnexpected(errno("ERR_MODULE_NOT_FOUND"));
+    expect(msg).toContain("installation is incomplete");
+    expect(msg).toContain("`npm install --global @ashlr/stack@latest`");
+  });
+
+  test("an AggregateError, or a fetch cause that is one, explains the first inner error", () => {
+    const aggregate = new AggregateError(
+      [errno("ECONNREFUSED"), errno("EHOSTDOWN")],
+      "All promises were rejected",
+    );
+    expect(explainUnexpected(aggregate)).toContain("network request failed (ECONNREFUSED)");
+    const wrapped = Object.assign(new TypeError("fetch failed"), { cause: aggregate });
+    expect(explainUnexpected(wrapped)).toContain("network request failed (ECONNREFUSED)");
   });
 
   test("a port clash says how to free it", () => {
