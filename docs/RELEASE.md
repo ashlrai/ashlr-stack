@@ -14,11 +14,12 @@ The manifests name three packages:
 - [`@ashlr/stack`](../packages/cli/package.json)
 
 Source versions do not establish publication. The last recorded registry and
-release check, on December 14, 2026, found npm version 0.3.16 for all three
+release check, on December 17, 2026, found npm version 0.3.19 for all three
 packages (each declaring Node.js 20 or newer) and five native binaries with
-checksum sidecars in the v0.3.16 GitHub release; see the
+checksum sidecars in the v0.3.19 GitHub release; see the
 [ecosystem getting-started guide](getting-started-ecosystem.md) for its scope.
-Check registry, consumer and artifact evidence again
+Check `npm view @ashlr/stack-core version`, `npm view @ashlr/stack version`, and
+`npm view ashlr-stack-mcp version`, along with consumer and artifact evidence,
 before updating guidance for any later version.
 
 ## Automatic releases
