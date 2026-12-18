@@ -708,6 +708,24 @@ test("empty job output retains failed jobs without identifying a failing test", 
     }
   }
 });
+test("empty job output after a parsed failure has no failing test of its own", async () => {
+  const report = await collectFleetReds(async (args, signal) => {
+    if (!args.includes("--job")) return client(args, signal);
+    return args.includes("1") ? "not ok 1 - actual failure" : "";
+  });
+  expect(report.repos).toHaveLength(DOCTOR_REPOS.length);
+  for (const repo of report.repos) {
+    expect(repo.status).toBe("ok");
+    expect(repo.runs).toHaveLength(2);
+    for (const run of repo.runs ?? []) {
+      expect(run.status).toBe("ok");
+      expect(run.jobs).toEqual([
+        { name: "Tests 1", firstFailingTest: "actual failure", logStatus: "parsed" },
+        { name: "Tests 3", firstFailingTest: null, logStatus: "unrecognized" },
+      ]);
+    }
+  }
+});
 test("newer green and absent completed runs never fetch historical failures or logs", async () => {
   const report = await collectFleetReds(async (args, signal) =>
     args[1] === "list"
