@@ -9,6 +9,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { AjvJsonSchemaValidator, NoJsonSchemaValidator } from "../src/no-schema-validator.ts";
+// The release scripts' shared stdio JSON-RPC client (untyped .mjs — annotate below).
+import { mcpJsonRpc } from "../../../scripts/mcp-jsonrpc.mjs";
 
 const packageDir = join(import.meta.dir, "..");
 const bundlePath = join(packageDir, "dist", "server.js");
@@ -43,45 +45,30 @@ describe("dist/server.js", () => {
 
   test("answers initialize and tools/list under node", async () => {
     const child = spawn("node", [bundlePath], { stdio: ["pipe", "pipe", "pipe"] });
-    const replies: Array<{ id?: number; result?: Record<string, unknown> }> = [];
-    let buffered = "";
-    const gotBoth = new Promise<void>((resolve, reject) => {
-      child.once("error", reject);
-      child.stdout.setEncoding("utf8");
-      child.stdout.on("data", (chunk: string) => {
-        buffered += chunk;
-        let newline = buffered.indexOf("\n");
-        while (newline !== -1) {
-          replies.push(JSON.parse(buffered.slice(0, newline)));
-          buffered = buffered.slice(newline + 1);
-          newline = buffered.indexOf("\n");
-        }
-        if (replies.some((r) => r.id === 2)) resolve();
-      });
+    const spawnFailed = new Promise<never>((_, reject) => child.once("error", reject));
+    const rpc: {
+      request(method: string, params?: object): Promise<{ result?: Record<string, unknown> }>;
+      notify(method: string): void;
+    } = mcpJsonRpc(child);
+    const init = rpc.request("initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "bundle-test", version: "0" },
     });
-    const send = (message: object) => child.stdin.write(`${JSON.stringify(message)}\n`);
-    send({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: {
-        protocolVersion: "2025-06-18",
-        capabilities: {},
-        clientInfo: { name: "bundle-test", version: "0" },
-      },
-    });
-    send({ jsonrpc: "2.0", method: "notifications/initialized" });
-    send({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+    rpc.notify("notifications/initialized");
+    const list = rpc.request("tools/list");
+    let initRes: { result?: Record<string, unknown> };
+    let listRes: { result?: Record<string, unknown> };
     try {
-      await gotBoth;
+      [initRes, listRes] = await Promise.race([Promise.all([init, list]), spawnFailed]);
     } finally {
       child.stdin.end();
       child.kill();
     }
-    const init = replies.find((r) => r.id === 1)?.result as { serverInfo?: { name?: string } };
-    expect(init?.serverInfo?.name).toBe("ashlr-stack");
-    const list = replies.find((r) => r.id === 2)?.result as { tools?: unknown[] };
-    expect(list?.tools?.length).toBeGreaterThan(0);
+    const initResult = initRes!.result as { serverInfo?: { name?: string } } | undefined;
+    expect(initResult?.serverInfo?.name).toBe("ashlr-stack");
+    const listResult = listRes!.result as { tools?: unknown[] } | undefined;
+    expect(listResult?.tools?.length).toBeGreaterThan(0);
   }, 15_000);
 });
 

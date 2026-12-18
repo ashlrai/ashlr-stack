@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { fsError } from "./errors.ts";
 import { readJsonFile, writeJsonFile } from "./json-file.ts";
+import { stackConfigDir } from "./paths.ts";
 
 /**
  * Opt-in anonymous telemetry for Stack CLI.
@@ -70,7 +70,7 @@ export function __setConfigDirForTesting(dir: string | undefined): void {
 }
 
 function configDir(): string {
-  return _configDirOverride ?? join(homedir(), ".ashlr", "stack");
+  return _configDirOverride ?? stackConfigDir();
 }
 
 function configPath(): string {

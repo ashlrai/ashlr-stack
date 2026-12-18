@@ -20,6 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mcpJsonRpc } from "./mcp-jsonrpc.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -198,10 +199,8 @@ console.log("release preflight passed");
 function handshake(path, { env, cwd, protocolVersion, shell }) {
   return new Promise((resolve) => {
     const child = spawn(path, [], { env, cwd, shell, stdio: ["pipe", "pipe", "pipe"] });
-    let buf = "";
     let stderr = "";
-    let nextId = 0;
-    const waiting = new Map();
+    const rpc = mcpJsonRpc(child);
     const done = (value) => {
       clearTimeout(timer);
       child.kill();
@@ -212,36 +211,15 @@ function handshake(path, { env, cwd, protocolVersion, shell }) {
     child.stderr.on("data", (d) => {
       stderr += d;
     });
-    child.stdout.on("data", (d) => {
-      buf += d;
-      for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
-        const line = buf.slice(0, i).trim();
-        buf = buf.slice(i + 1);
-        if (!line) continue;
-        let msg;
-        try {
-          msg = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        waiting.get(msg.id)?.(msg);
-      }
-    });
-    const request = (method, params = {}) =>
-      new Promise((res) => {
-        const id = ++nextId;
-        waiting.set(id, res);
-        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-      });
     (async () => {
-      const init = await request("initialize", {
+      const init = await rpc.request("initialize", {
         protocolVersion,
         capabilities: {},
         clientInfo: { name: "stack-release-preflight", version: "1" },
       });
       if (init.error) return done({ error: JSON.stringify(init.error) });
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
-      const list = await request("tools/list");
+      rpc.notify("notifications/initialized");
+      const list = await rpc.request("tools/list");
       done({
         serverVersion: init.result?.serverInfo?.version,
         tools: (list.result?.tools ?? []).map((t) => t.name),

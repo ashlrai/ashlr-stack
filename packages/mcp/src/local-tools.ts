@@ -122,9 +122,9 @@ export async function runCatalogTool(
       } catch (err) {
         // The CLI's --json read failure: an ashlr.stack.error/v1 payload on
         // stdout and exit 1 (list.ts's exitWithJsonError).
-        const { errorMessage } = await import("@ashlr/stack-core/errors");
+        const { jsonError } = await import("@ashlr/stack-core/errors");
         return {
-          stdout: `${JSON.stringify({ schema: "ashlr.stack.error/v1", error: errorMessage(err) })}\n`,
+          stdout: `${JSON.stringify(jsonError(err))}\n`,
           stderr: "",
           code: 1,
         };

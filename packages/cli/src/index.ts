@@ -2,13 +2,14 @@
 // entry imports when the entry starts with `#!` (about 54 KB of dist/index.js,
 // parsed on every run). Run from source with `bun run src/index.ts`; the build
 // script gives dist/index.js its node shebang. See src/__tests__/bundle.test.ts.
-import { existsSync, writeSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { stackConfigDir } from "@ashlr/stack-core/paths";
 import type { CommandDef } from "citty";
 import { EXIT_CODES } from "./exit-codes.ts";
 import { type AnyCommand, lazyCommand, prefetchLazyCommand } from "./lib/lazy-command.ts";
 import { stackOptionArgs } from "./lib/option-args.ts";
+import { writeAllSync } from "./lib/sync-stdout.ts";
 
 // Single source of truth for the CLI version. citty wires this into `--help`
 // and we also use it for `stack --version` (citty ships a standalone flag when
@@ -24,18 +25,7 @@ const rawArgs = process.argv.slice(2);
  * construction under Bun on the first access).
  */
 function writeStdoutSync(text: string): void {
-  const bytes = Buffer.from(text);
-  let offset = 0;
-  while (offset < bytes.length) {
-    try {
-      offset += writeSync(1, bytes.subarray(offset));
-    } catch (err) {
-      // A non-blocking fd retries; EPIPE/a closed fd means the reader is
-      // gone — nothing more to do either way.
-      if ((err as NodeJS.ErrnoException).code === "EAGAIN") continue;
-      break;
-    }
-  }
+  writeAllSync(1, Buffer.from(text));
 }
 
 // `stack --version` is the most common bare invocation — scripts, MCP
@@ -487,10 +477,7 @@ void runCliModule
     // I/O) out of the startup path — it is only needed here at teardown.
     // Without a config file the user cannot have opted in, so emit() is a
     // guaranteed no-op and the import is skipped entirely.
-    if (
-      process.env.STACK_TELEMETRY !== "0" &&
-      existsSync(join(homedir(), ".ashlr", "stack", "config.json"))
-    ) {
+    if (process.env.STACK_TELEMETRY !== "0" && existsSync(join(stackConfigDir(), "config.json"))) {
       void import("@ashlr/stack-core/telemetry")
         .then((m) =>
           m.emit({

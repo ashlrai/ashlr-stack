@@ -3,6 +3,7 @@ import { lstat, mkdir, mkdtemp, realpath, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { readJsonFile } from "@ashlr/stack-core/json-file";
+import { isAbsolutePathLike } from "@ashlr/stack-core/paths";
 import { resolvePathCommand, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
 
 const exec = promisify(execFile);
@@ -30,12 +31,6 @@ const run: UpgradeRunner = async (command, args) => {
     );
   }
 };
-
-function absoluteInstallRoot(value: string): boolean {
-  if (process.platform === "win32")
-    return /^[A-Za-z]:[\\/]/.test(value) || value.startsWith("\\\\");
-  return value.startsWith("/");
-}
 
 export function isReleaseVersion(version: unknown): version is string {
   return typeof version === "string" && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version);
@@ -77,7 +72,7 @@ export async function installUpgrade(
     );
   }
   const root = await runner("npm", ["root", "--global"]);
-  if (!absoluteInstallRoot(root))
+  if (!isAbsolutePathLike(root))
     throw new Error(
       "npm did not return an absolute global root. Run `npm root --global` to see what npm reports, fix your npm config, then retry.",
     );
@@ -88,7 +83,7 @@ export async function installUpgrade(
   // A missing directory (stack came from bun, brew, or npx) is the same answer.
   if (!(await lstat(target).catch(() => undefined))?.isDirectory()) throw notGlobal;
   const prefix = await runner("npm", ["prefix", "--global"]);
-  if (!absoluteInstallRoot(prefix))
+  if (!isAbsolutePathLike(prefix))
     throw new Error(
       "npm did not return an absolute global prefix. Run `npm prefix --global` to see what npm reports, fix your npm config, then retry.",
     );

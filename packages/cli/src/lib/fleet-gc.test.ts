@@ -5,12 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type FleetGcReport,
-  collectFleetGc,
-  openEmptyGitConfig,
-  parseWorktreePorcelain,
-} from "./fleet-gc.ts";
+import { type FleetGcReport, collectFleetGc, openEmptyGitConfig } from "./fleet-gc.ts";
 
 // Every test builds a real git repo and worktrees. In the full suite (thousands
 // of tests, daily CI schedule) the default 5s budget is exceeded under load and
@@ -179,16 +174,6 @@ test("git global config is an empty file that is removed after use", () => {
   expect(readFileSync(opened.path, "utf8")).toBe("");
   opened.close();
   expect(existsSync(opened.path)).toBe(false);
-});
-
-test("parseWorktreePorcelain parses -z records", () => {
-  const text =
-    "worktree /a/b\0HEAD abc123\0branch refs/heads/x\0\0" +
-    "worktree /c/d\0HEAD def456\0detached\0locked reason\0prunable why\0\0";
-  const wts = parseWorktreePorcelain(text);
-  expect(wts).toHaveLength(2);
-  expect(wts[0]).toMatchObject({ path: "/a/b", head: "abc123", branch: "refs/heads/x" });
-  expect(wts[1]).toMatchObject({ path: "/c/d", detached: true, locked: true, prunable: true });
 });
 
 test("RESULT PR + merged gh state + clean idle worktree is a collect-candidate", async () => {

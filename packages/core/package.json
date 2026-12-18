@@ -36,6 +36,7 @@
     "./catalog": "./src/catalog.ts",
     "./errors": "./src/errors.ts",
     "./json-file": "./src/json-file.ts",
+    "./paths": "./src/paths.ts",
     "./telemetry": "./src/telemetry.ts",
     "./mcp-writer": "./src/mcp-writer.ts",
     "./reports": "./src/reports.ts"

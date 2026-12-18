@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { readJsonFile } from "@ashlr/stack-core/json-file";
+import { stackConfigDir } from "@ashlr/stack-core/paths";
 import pc from "picocolors";
 
 const REGISTRY_URL = "https://registry.npmjs.org/@ashlr/stack/latest";
@@ -98,7 +98,7 @@ export async function checkForUpdate(
 ): Promise<void> {
   if (!shouldCheck()) return;
 
-  const file = _cacheFile ?? join(homedir(), ".ashlr", "stack", "update-check.json");
+  const file = _cacheFile ?? join(stackConfigDir(), "update-check.json");
 
   try {
     let latest: string | null = null;

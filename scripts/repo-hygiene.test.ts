@@ -11,7 +11,6 @@ import {
   parseBunOutdated,
   parseCargoDryRun,
   parseNpmOutdated,
-  parseWorktreesPorcelain,
   resolveDocLink,
   stripMarkdownCode,
   TODO_MARKER_PATTERN,
@@ -45,26 +44,6 @@ function ghEnv(bin: string): NodeJS.ProcessEnv {
   return { ...process.env, PATH: path, Path: path };
 }
 
-
-test("parseWorktreesPorcelain counts worktrees, detached and prunable", () => {
-  const porcelain = [
-    "worktree /repo/main",
-    "HEAD abc123",
-    "branch refs/heads/main",
-    "",
-    "worktree /repo/wt1",
-    "HEAD def456",
-    "detached",
-    "",
-    "worktree /repo/wt2",
-    "HEAD 789abc",
-    "branch refs/heads/feature",
-    "prunable gitdir file points to non-existent location",
-    "",
-  ].join("\n");
-  expect(parseWorktreesPorcelain(porcelain)).toEqual({ total: 3, detached: 1, prunable: 1 });
-  expect(parseWorktreesPorcelain("")).toEqual({ total: 0, detached: 0, prunable: 0 });
-});
 
 test("parseBunOutdated reads the table including dev markers", () => {
   const text = [
