@@ -2,7 +2,6 @@ export * from "./config.ts";
 export { STACK_MANIFEST, type StackManifest, type StackComponent } from "./stack-manifest.ts";
 export {
   isEnabled as isTelemetryEnabled,
-  promptFirstRun as promptTelemetryFirstRun,
   emit as emitTelemetry,
   disable as disableTelemetry,
   enable as enableTelemetry,
@@ -94,8 +93,6 @@ export {
 } from "./ai/cost-tracker.ts";
 export * from "./agent-onboard.ts";
 export * from "./fleet/capability-matrix.ts";
-export * from "./fleet/job-run.ts";
 export * from "./fleet/is-record.ts";
 export * from "./fleet/non-neg-int.ts";
 export * from "./fleet/sheet-status.ts";
-export * from "./fleet/stage-retry.ts";
