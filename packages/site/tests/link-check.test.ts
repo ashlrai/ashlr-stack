@@ -199,6 +199,7 @@ test("relative file links in docs/phantom-wire-signature-status.md resolve insid
 
 test.each([
   "docs/apply-changelog-reader-guide.md",
+  "docs/site-apply-change-reference.md",
   "docs/README.md",
   "docs/phantom-wire-signature-note.md",
   "docs/phantom-wire-signature-review.md",
