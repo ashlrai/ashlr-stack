@@ -62,6 +62,11 @@ function documentedReminderBlock(doc: string): string {
   return block;
 }
 
+function expectQuotedReminderOccursOnceInExcerpt(excerpt: string, reminder: string): void {
+  const quotedReminder = `//   // ${reminder}`;
+  expect(occurrenceCount(excerpt, quotedReminder)).toBe(1);
+}
+
 describe("Phantom wire example reading note", () => {
   // The original reading note was consolidated into these two documents.
   for (const url of [REVIEW_URL, WIRING_GUIDE_URL]) {
@@ -112,6 +117,14 @@ describe("Phantom wire example reading note", () => {
     expect(questionPosition).toBeGreaterThan(reminderPosition);
   });
 
+  it("fails the excerpt check when the quoted reminder is missing or duplicated", () => {
+    const quotedReminder = `//   // ${QUOTED_SECURITY_REMINDER}`;
+    expect(() => expectQuotedReminderOccursOnceInExcerpt("//   // other line", QUOTED_SECURITY_REMINDER)).toThrow();
+    expect(() =>
+      expectQuotedReminderOccursOnceInExcerpt(`${quotedReminder}\n${quotedReminder}`, QUOTED_SECURITY_REMINDER),
+    ).toThrow();
+  });
+
   it("quotes the security reminder exactly once and matches the generated stub", async () => {
     const docUrl = WIRING_GUIDE_URL;
     const doc = readFileSync(docUrl, "utf8");
@@ -133,7 +146,7 @@ describe("Phantom wire example reading note", () => {
     expect(doc).toContain("it is a reminder, not a verifier");
 
     const documentedBlock = documentedReminderBlock(doc);
-    expect(documentedBlock).toContain(`//   // ${reminder}`);
+    expectQuotedReminderOccursOnceInExcerpt(documentedBlock, reminder);
     expect(documentedBlock.split("\n").every((line) => line.startsWith("//   // "))).toBe(true);
 
     const harness = setupFakePhantom();
