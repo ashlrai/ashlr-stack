@@ -203,6 +203,17 @@ describe("Phantom wire example source map", () => {
     );
   });
 
+  it("keeps the documented Stripe example's body read before the verification reminder", () => {
+    const lines = documentedStripeExample(wiringGuide).split("\n");
+    const bodyRead = lines.indexOf("//   const body = await req.text();");
+    const reminder = lines.findIndex((line) =>
+      line.startsWith(`//   // ${DOCUMENTED_SECURITY_TODO}`),
+    );
+
+    expect(bodyRead).toBeGreaterThanOrEqual(0);
+    expect(reminder).toBeGreaterThan(bodyRead);
+  });
+
   it("covers exactly the webhook examples referenced by the wiring guide", () => {
     expect(referencedWebhookProviders(wiringGuide).sort()).toEqual([...WEBHOOK_PROVIDERS].sort());
   });
