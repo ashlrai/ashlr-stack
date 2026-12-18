@@ -189,7 +189,7 @@ export const fleetStreamCommand = defineCommand({
       const port = Number(args.port);
       if (!Number.isInteger(port) || port < 0 || port > 65535)
         throw new Error(
-          `--port must be an integer from 0 to 65535 (0 picks a free port), for example \`--port 8788\`.`,
+          "--port must be an integer from 0 to 65535 (0 picks a free port), for example `--port 8788`.",
         );
       const server = serveFleet(paths, port);
       console.error(`Fleet SSE: http://127.0.0.1:${server.port}/events`);
