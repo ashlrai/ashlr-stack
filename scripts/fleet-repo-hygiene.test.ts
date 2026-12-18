@@ -22,7 +22,8 @@ test("fleet repo hygiene resolves every relative file link from the doc director
 test("fleet repo hygiene link check reports missing relative file targets", () => {
   const fixture = [
     "[Fleet commands](fleet-commands.md)",
-    "[Script](../scripts/repo-hygiene.ts#report-rendering)",
+    "[Markdown renderer](../scripts/repo-hygiene.ts)",
+    "[Guide section](fleet-repo-hygiene.md#read-the-output)",
     "[Package source](../packages/cli/src/lib/doctor-repos.ts)",
     "[Missing](./fleet-repo-hygiene-missing-fixture.md)",
     "[Same page](#what-the-report-checks)",
