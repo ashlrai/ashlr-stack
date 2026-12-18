@@ -5,6 +5,15 @@ import { WEBHOOK_PROVIDERS, verificationHintFor, webhookStubFor } from "../packa
 const VERIFICATION_REMINDER = "TODO(security): signature verification is NOT implemented here.";
 const BODY_READ_LINE = "const body = await req.text();";
 const SUCCESS_RESPONSE_LINE = 'return new Response("ok", { status: 200 });';
+const DOCUMENTED_REMINDER_LINE = `//   // ${VERIFICATION_REMINDER}`;
+
+function occurrenceCount(text: string, needle: string): number {
+  return text.split(needle).length - 1;
+}
+
+function expectDocumentedReminderOccursOnce(inventory: string): void {
+  expect(occurrenceCount(inventory, DOCUMENTED_REMINDER_LINE)).toBe(1);
+}
 
 function commentedReminderBlock(example: string): string[] {
   const activatedLines = example.replace(/^\/\/ ?/gm, "").split("\n");
@@ -22,12 +31,15 @@ function reminderRemainsCommented(example: string): boolean {
 }
 
 describe("Phantom wire generated example comment inventory", () => {
-  it("links to the generator and shows its verification reminder in the wiring guide", () => {
+  it("links to the generator and shows its verification reminder exactly once in the wiring guide inventory", () => {
     const guide = readFileSync(new URL("../docs/phantom-wiring-status.md", import.meta.url), "utf8");
     expect(guide).toContain("](../packages/core/src/ai/phantom-wire.ts)");
 
     const webhookExamples = guide.split("\n## Webhook examples\n")[1]?.split("\n## ")[0];
-    expect(webhookExamples).toContain(`//   // ${VERIFICATION_REMINDER}`);
+    expect(webhookExamples).toBeDefined();
+    if (!webhookExamples) throw new Error("Missing webhook examples inventory");
+
+    expectDocumentedReminderOccursOnce(webhookExamples);
     expect(webhookExamples).toContain("Even uncommented, the TODO stays a comment: it is a reminder, not a verifier.");
   });
 
@@ -53,6 +65,21 @@ describe("Phantom wire generated example comment inventory", () => {
       ]);
     },
   );
+
+  it("detects missing or duplicated documented reminders in the wiring guide inventory", () => {
+    const inventory = readFileSync(new URL("../docs/phantom-wiring-status.md", import.meta.url), "utf8")
+      .split("\n## Webhook examples\n")[1]?.split("\n## ")[0];
+    expect(inventory).toBeDefined();
+    if (!inventory) throw new Error("Missing webhook examples inventory");
+
+    expectDocumentedReminderOccursOnce(inventory);
+    expect(() => expectDocumentedReminderOccursOnce(inventory.replace(DOCUMENTED_REMINDER_LINE, ""))).toThrow();
+    expect(() =>
+      expectDocumentedReminderOccursOnce(
+        `${inventory}\n${DOCUMENTED_REMINDER_LINE}`,
+      ),
+    ).toThrow();
+  });
 
   it("detects when the documented verification reminder becomes executable after uncommenting", () => {
     const provider = "stripe";
