@@ -212,6 +212,8 @@ test.each([
   "docs/phantom-wiring-status.md",
   "docs/phantom-wire-data-flow.md",
   "docs/apply-placeholder-upgrade-questions.md",
+  // The former apply-migration-questions.md is now part of this guide.
+  "docs/apply-placeholder-migration.md",
   // docs/apply-placeholder-terminology.md absorbed the former
   // docs/apply-wiring-terminology.md guide; keep its offline repo-relative link
   // coverage here.
@@ -234,6 +236,31 @@ test("the reader guide link check reports a missing relative file in a fixture",
   expect(() =>
     expectRelativeFileLinksInsideRepo(guide, `${fixture}\n\n[Missing](${missing})`),
   ).toThrow(missing);
+});
+
+test("the migration guide link check handles reference links offline and rejects missing files and directories", () => {
+  const guide = join(ROOT, "docs/apply-placeholder-migration.md");
+  const fixture = [
+    "[Changelog][release]",
+    "[Questions](#migration-questions)",
+    "[External](https://example.com/guide.md)",
+    "",
+    "[release]: ../CHANGELOG.md#unreleased",
+  ].join("\n");
+  expectRelativeFileLinksInsideRepo(guide, fixture);
+
+  const brokenFixture = [
+    fixture,
+    "",
+    "[Missing][missing]",
+    "[Directory](../docs/)",
+    "",
+    "[missing]: ./missing-migration-guide.md#section",
+  ].join("\n");
+  expect(checkRelativeFileLinksInsideRepo(guide, brokenFixture)).toEqual({
+    fileLinks: 3,
+    broken: ["missing file: ./missing-migration-guide.md#section", "missing file: ../docs/"],
+  });
 });
 
 // The docs pages are .astro, which the markdown checks above do not read. A raw
