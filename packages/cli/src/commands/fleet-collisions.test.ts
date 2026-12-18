@@ -62,7 +62,9 @@ test("CLI reads stdin and files, fails safely, and appears in help and completio
   const home = await mkdtemp(join(tmpdir(), "fleet-collisions-"));
   const text = JSON.stringify(fixture);
   const file = join(home, "prs.json");
-  const cli = async (args: string[], input = "", code = 0) => {
+  const producer =
+    "`gh pr list --repo <owner/repo> --state all --json number,state,mergeable,files`";
+  const cli = async (args: string[], input = "", code = 0, message = "") => {
     const child = Bun.spawn([process.execPath, "run", "packages/cli/src/index.ts", ...args], {
       env: { HOME: home, PATH: "", STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0" },
       stdin: "pipe",
@@ -79,9 +81,8 @@ test("CLI reads stdin and files, fails safely, and appears in help and completio
     if (code === 0) expect(stderr).toBe("");
     else {
       expect(stdout).toBe("");
-      expect(stderr).toBe(
-        "fleet-collisions: cannot read PR JSON; require number,state,mergeable,files.\n",
-      );
+      expect(stderr).toBe(`fleet-collisions: ${message}\n`);
+      // Stdin content must never be echoed back.
       expect(stderr).not.toContain("private-input");
     }
     return stdout;
@@ -93,9 +94,25 @@ test("CLI reads stdin and files, fails safely, and appears in help and completio
         expect(JSON.parse(await cli([...command, ...args], text))).toEqual(
           collectFleetCollisions(fixture),
         );
-      await cli(command, "private-input", 1);
-      await cli(command, "{}", 1);
-      await cli([...command, "--file", join(home, "private-input")], "", 1);
+      await cli(
+        command,
+        "private-input",
+        1,
+        `stdin is not valid JSON. Expected the output of ${producer}.`,
+      );
+      await cli(
+        command,
+        "{}",
+        1,
+        `stdin is not the shape this report needs (Expected a gh PR JSON array). Expected the output of ${producer}.`,
+      );
+      const missing = join(home, "missing.json");
+      await cli(
+        [...command, "--file", missing],
+        "",
+        1,
+        `cannot read ${missing}: it does not exist. Generate the input with ${producer.slice(0, -1)} > prs.json\`, then pass --file prs.json.`,
+      );
       expect(await cli([...command, "--help"])).toContain("--file");
     }
     expect(await readFile(file, "utf8")).toBe(text);
