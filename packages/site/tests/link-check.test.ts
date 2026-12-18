@@ -208,6 +208,10 @@ test.each([
   "docs/phantom-wiring-status.md",
   "docs/phantom-wire-data-flow.md",
   "docs/apply-placeholder-upgrade-questions.md",
+  // docs/apply-placeholder-terminology.md absorbed the former
+  // docs/apply-wiring-terminology.md guide; keep its offline repo-relative link
+  // coverage here.
+  "docs/apply-placeholder-terminology.md",
   "docs/phantom-wire-assumptions.md",
   "docs/phantom-wire-review-questions.md",
 ])(
