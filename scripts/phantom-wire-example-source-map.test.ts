@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
+import { marked } from "marked";
 import { WEBHOOK_PROVIDERS, webhookStubFor } from "../packages/core/src/ai/phantom-wire.ts";
 
 const sourceMapUrl = new URL("../docs/phantom-wire-example-source-map.md", import.meta.url);
@@ -10,9 +11,24 @@ const wiringGuide = readFileSync(
 const COMMENTED_HANDLER_PATTERN = /^\/\/ export async function [\s\S]*?^\/\/ \}$/m;
 
 function localMarkdownLinks(markdown: string): string[] {
-  return [...markdown.matchAll(/(?<!!)(?<!`)\[[^\]\n]+\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)]
-    .map((match) => match[1])
-    .filter((href) => !/^(?:[a-z][a-z\d+.-]*:|[/#?])/i.test(href));
+  const links: string[] = [];
+  marked.walkTokens(marked.lexer(markdown), (token) => {
+    if (token.type === "link" && !/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(token.href)) {
+      links.push(token.href);
+    }
+  });
+  return links;
+}
+
+function lineFragmentResolves(source: string, fragment: string): boolean {
+  const match = /^L(\d+)(?:-L?(\d+))?$/.exec(fragment);
+  if (!match) return false;
+  const start = Number(match[1]);
+  const end = Number(match[2] ?? match[1]);
+  const lines = source.split(/\r\n?|\n/);
+  // A terminating newline does not create another source line.
+  if (lines.at(-1) === "") lines.pop();
+  return start >= 1 && start <= end && end <= lines.length;
 }
 
 function requireLocalSourceFiles(markdown: string): void {
@@ -33,6 +49,10 @@ function requireEveryLocalMarkdownTargetResolves(markdown: string): void {
     const target = new URL(destination, sourceMapUrl);
     if (target.protocol !== "file:" || !statSync(target, { throwIfNoEntry: false })?.isFile()) {
       throw new Error(`The source map references a missing local Markdown file target: ${destination}`);
+    }
+    const fragment = decodeURIComponent(target.hash.slice(1));
+    if (fragment.startsWith("L") && !lineFragmentResolves(readFileSync(target, "utf8"), fragment)) {
+      throw new Error(`The source map references an invalid source line fragment: ${destination}`);
     }
   }
 }
@@ -87,7 +107,7 @@ function documentedStripeExample(markdown: string): string {
 }
 
 describe("Phantom wire example source map", () => {
-  it("resolves every local Markdown file target from the document directory", () => {
+  it("resolves every local Markdown file target and source line fragment from the document directory", () => {
     requireEveryLocalMarkdownTargetResolves(readFileSync(sourceMapUrl, "utf8"));
   });
 
@@ -117,6 +137,50 @@ describe("Phantom wire example source map", () => {
     expect(() => requireLocalSourceFiles(markdown)).toThrow(
       `The source map references a missing local source file: ${missing}`,
     );
+  });
+
+  it("checks line fragments on prose and reference links while ignoring code examples and external URLs", () => {
+    const source = "../packages/core/src/ai/phantom-wire.ts";
+    const markdown = [
+      `[Source lines](${source}#L1-L2)`,
+      "[Wiring guide](phantom-wiring-status.md#webhook-examples)",
+      "[External](https://example.invalid/source.ts#L999999)",
+      "`[Code example](missing.ts#L999999)`",
+      "```md\n[Code example](missing.ts#L999999)\n```",
+      "[Referenced source][source]",
+      "",
+      `[source]: ${source}#L1`,
+    ].join("\n");
+    expect(localMarkdownLinks(markdown)).toEqual([
+      `${source}#L1-L2`,
+      "phantom-wiring-status.md#webhook-examples",
+      `${source}#L1`,
+    ]);
+    expect(() => requireEveryLocalMarkdownTargetResolves(markdown)).not.toThrow();
+
+    for (const fragment of ["L0", "L999999", "L1-L999999", "L2-L1"]) {
+      const destination = `${source}#${fragment}`;
+      const broken = markdown.replace(`[source]: ${source}#L1`, `[source]: ${destination}`);
+      expect(() => requireEveryLocalMarkdownTargetResolves(broken)).toThrow(
+        `The source map references an invalid source line fragment: ${destination}`,
+      );
+    }
+  });
+
+  it.each(["first\nsecond", "first\nsecond\n", "first\r\nsecond\r\n"])(
+    "counts source lines without a phantom line after a terminating newline (%j)",
+    (source) => {
+      expect(lineFragmentResolves(source, "L1")).toBe(true);
+      expect(lineFragmentResolves(source, "L2")).toBe(true);
+      expect(lineFragmentResolves(source, "L1-L2")).toBe(true);
+      expect(lineFragmentResolves(source, "L3")).toBe(false);
+      expect(lineFragmentResolves(source, "L1-L3")).toBe(false);
+      expect(lineFragmentResolves(source, "L-1")).toBe(false);
+    },
+  );
+
+  it("rejects a line fragment into an empty file", () => {
+    expect(lineFragmentResolves("", "L1")).toBe(false);
   });
 
   it("uses the security TODO documented in the wiring guide", () => {
