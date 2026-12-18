@@ -328,9 +328,15 @@ for (const [reporter, output] of [
 }
 
 test("a lone TAP not ok line ending in # TODO reports no failures", () => {
-  const log = "not ok 1 - deferred assertion # TODO";
-  expect(failingTests(log)).toEqual([]);
-  expect(firstFailingTest(log)).toBeNull();
+  for (const log of [
+    "not ok 1 - deferred assertion # TODO",
+    "not ok 1 deferred assertion # TODO",
+    "not ok 1 # TODO",
+  ]) {
+    expect(failingTests(log)).toEqual([]);
+    expect(firstFailingTest(log)).toBeNull();
+    expect(failingTests(`${log}\nnot ok 2 - real failure`)).toEqual(["real failure"]);
+  }
 });
 
 test("a TAP not ok line marked SKIP is not a failure", () => {
