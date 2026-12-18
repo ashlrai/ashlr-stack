@@ -51,7 +51,7 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 
 See [Phantom wire data flow](phantom-wire-data-flow.md) for the typed API.
 
-[Check signature verification status](phantom-wire-signature-status.md) or [review a Phantom wire webhook example](phantom-wire-example-review.md).
+[Check signature verification status](phantom-wire-signature-status.md), [review a Phantom wire webhook example](phantom-wire-example-review.md), or [find the annotated example](phantom-wire-example-annotation.md).
 
 [Phantom wire example source map](phantom-wire-example-source-map.md) points to the code that generates the webhook examples.
 
