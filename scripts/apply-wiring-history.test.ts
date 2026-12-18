@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { marked } from "marked";
 
 const root = join(import.meta.dir, "..");
 const docPath = join(root, "docs/apply-wiring-history.md");
+const docUrl = pathToFileURL(docPath);
 const doc = readFileSync(docPath, "utf8");
 const changelog = readFileSync(join(root, "CHANGELOG.md"), "utf8");
 
@@ -115,16 +118,90 @@ test("history identifies the marker and records the zero-success count", () => {
   expect(doc).toMatch(/Both attempts failed, so the old `envelopes`\s+count was always zero/);
 });
 
-test("relative references and changelog headings exist", () => {
-  const headings = [...changelog.matchAll(/^#+ (.+)$/gm)].map((match) =>
-    match[1].toLowerCase().replace(/[^\w\s-]/g, "").replace(/ /g, "-"),
-  );
-  for (const match of doc.matchAll(/\]\(([^)\s]+)\)/g)) {
-    const [target, fragment] = match[1].split("#");
-    const path = resolve(dirname(docPath), target);
-    expect(existsSync(path), `broken link: ${match[1]}`).toBe(true);
-    if (fragment && path === join(root, "CHANGELOG.md")) {
-      expect(headings).toContain(fragment);
+function localLinks(markdown: string): string[] {
+  const links: string[] = [];
+  marked.walkTokens(marked.lexer(markdown), (token) => {
+    if (token.type === "link" && !/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(token.href)) {
+      links.push(token.href);
     }
+  });
+  return links;
+}
+
+function headingAnchors(markdown: string): Set<string> {
+  const anchors = new Set<string>();
+  const parser = new marked.Parser();
+  marked.walkTokens(marked.lexer(markdown), (token) => {
+    if (token.type !== "heading") return;
+    const heading = token.tokens ? parser.parseInline(token.tokens, parser.textRenderer) : token.text;
+    // GitHub-style IDs preserve hyphens and underscores and number repeated headings.
+    const base = heading.toLowerCase().replace(/[^\p{L}\p{M}\p{N}_ -]/gu, "").replace(/ /g, "-");
+    let slug = base;
+    for (let suffix = 1; anchors.has(slug); suffix++) slug = `${base}-${suffix}`;
+    anchors.add(slug);
+  });
+  return anchors;
+}
+
+const anchorsByFile = new Map<string, Set<string>>();
+
+function resolves(target: string): boolean {
+  const url = new URL(target, docUrl);
+  if (!statSync(url, { throwIfNoEntry: false })?.isFile()) return false;
+  if (!url.hash) return true;
+  let anchors = anchorsByFile.get(url.pathname);
+  if (!anchors) {
+    anchors = headingAnchors(readFileSync(url, "utf8"));
+    anchorsByFile.set(url.pathname, anchors);
   }
+  return anchors.has(decodeURIComponent(url.hash.slice(1)));
+}
+
+test("every relative reference resolves to a file and any fragment names a heading", () => {
+  const links = localLinks(doc);
+  expect(links.length).toBeGreaterThan(0);
+  for (const link of links) {
+    expect(resolves(link), `broken link: ${link}`).toBe(true);
+  }
+});
+
+test("the offline check finds broken files and fragments in any relative link", () => {
+  const fixture = [
+    "[Release][release]",
+    "[Sibling heading](apply-troubleshooting.md#missing-secrets-skipped-wiring-or-webhook-stubs)",
+    "[Same page](#previous-behavior)",
+    "[Missing file](missing-wiring-history-fixture.md)",
+    "[Directory](../docs/)",
+    "[Missing release](../CHANGELOG.md#missing-heading)",
+    "[Missing sibling heading](apply-troubleshooting.md#missing-heading)",
+    "[Missing same-page heading](#missing-heading)",
+    "[External](https://example.invalid/missing.md)",
+    "`[Code example](missing.md)`",
+    "",
+    "[release]: ../CHANGELOG.md?view=source#021-2026-10-16",
+  ].join("\n");
+
+  const links = localLinks(fixture);
+  expect(links).toEqual([
+    "../CHANGELOG.md?view=source#021-2026-10-16",
+    "apply-troubleshooting.md#missing-secrets-skipped-wiring-or-webhook-stubs",
+    "#previous-behavior",
+    "missing-wiring-history-fixture.md",
+    "../docs/",
+    "../CHANGELOG.md#missing-heading",
+    "apply-troubleshooting.md#missing-heading",
+    "#missing-heading",
+  ]);
+  expect(links.filter((link) => !resolves(link))).toEqual([
+    "missing-wiring-history-fixture.md",
+    "../docs/",
+    "../CHANGELOG.md#missing-heading",
+    "apply-troubleshooting.md#missing-heading",
+    "#missing-heading",
+  ]);
+});
+
+test("heading anchors handle formatted and duplicate headings and ignore code blocks", () => {
+  const markdown = "# `stack apply` wiring history\n\n## Fixed\n\n## Fixed\n\n```md\n# Fake\n```";
+  expect(headingAnchors(markdown)).toEqual(new Set(["stack-apply-wiring-history", "fixed", "fixed-1"]));
 });
