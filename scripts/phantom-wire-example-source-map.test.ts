@@ -9,6 +9,12 @@ const wiringGuide = readFileSync(
 );
 const COMMENTED_HANDLER_PATTERN = /^\/\/ export async function [\s\S]*?^\/\/ \}$/m;
 
+function localMarkdownLinks(markdown: string): string[] {
+  return [...markdown.matchAll(/(?<!!)(?<!`)\[[^\]\n]+\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)]
+    .map((match) => match[1])
+    .filter((href) => !/^(?:[a-z][a-z\d+.-]*:|[/#?])/i.test(href));
+}
+
 function requireLocalSourceFiles(markdown: string): void {
   const links = [...markdown.matchAll(/\[`[^`\n]+`\]\(([^)\n]+)\)/g)];
   if (links.length === 0) throw new Error("The source map references no source files");
@@ -16,6 +22,17 @@ function requireLocalSourceFiles(markdown: string): void {
     const target = new URL(destination, sourceMapUrl);
     if (target.protocol !== "file:" || !statSync(target, { throwIfNoEntry: false })?.isFile()) {
       throw new Error(`The source map references a missing local source file: ${destination}`);
+    }
+  }
+}
+
+function requireEveryLocalMarkdownTargetResolves(markdown: string): void {
+  const links = localMarkdownLinks(markdown);
+  if (links.length === 0) throw new Error("The source map contains no local Markdown file targets");
+  for (const destination of links) {
+    const target = new URL(destination, sourceMapUrl);
+    if (target.protocol !== "file:" || !statSync(target, { throwIfNoEntry: false })?.isFile()) {
+      throw new Error(`The source map references a missing local Markdown file target: ${destination}`);
     }
   }
 }
@@ -70,8 +87,25 @@ function documentedStripeExample(markdown: string): string {
 }
 
 describe("Phantom wire example source map", () => {
+  it("resolves every local Markdown file target from the document directory", () => {
+    requireEveryLocalMarkdownTargetResolves(readFileSync(sourceMapUrl, "utf8"));
+  });
+
   it("links to existing local source files", () => {
     requireLocalSourceFiles(readFileSync(sourceMapUrl, "utf8"));
+  });
+
+  it("rejects a missing local Markdown file target even when the source map has valid links", () => {
+    const missing = "./missing-phantom-wire-source-map-fixture.md#webhook-examples";
+    const markdown = [
+      "[Wiring guide](phantom-wiring-status.md#webhook-examples)",
+      `[Missing guide](${missing})`,
+      "[External](https://example.invalid/help)",
+      "[Same page](#phantom-wire-example-source-map)",
+    ].join("\n");
+    expect(() => requireEveryLocalMarkdownTargetResolves(markdown)).toThrow(
+      `The source map references a missing local Markdown file target: ${missing}`,
+    );
   });
 
   it("rejects a missing source path even when other source links exist", () => {
