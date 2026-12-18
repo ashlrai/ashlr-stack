@@ -1,12 +1,24 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { WEBHOOK_PROVIDERS, webhookStubFor } from "../packages/core/src/ai/phantom-wire.ts";
 
+const sourceMapUrl = new URL("../docs/phantom-wire-example-source-map.md", import.meta.url);
 const wiringGuide = readFileSync(
   new URL("../docs/phantom-wiring-status.md", import.meta.url),
   "utf8",
 );
 const COMMENTED_HANDLER_PATTERN = /^\/\/ export async function [\s\S]*?^\/\/ \}$/m;
+
+function requireLocalSourceFiles(markdown: string): void {
+  const links = [...markdown.matchAll(/\[`[^`\n]+`\]\(([^)\n]+)\)/g)];
+  if (links.length === 0) throw new Error("The source map references no source files");
+  for (const [, destination] of links) {
+    const target = new URL(destination, sourceMapUrl);
+    if (target.protocol !== "file:" || !statSync(target, { throwIfNoEntry: false })?.isFile()) {
+      throw new Error(`The source map references a missing local source file: ${destination}`);
+    }
+  }
+}
 
 function documentedSecurityTodo(markdown: string): string {
   const todo = markdown.match(/TODO\(security\): [^\n.]+\./)?.[0];
@@ -58,6 +70,21 @@ function documentedStripeExample(markdown: string): string {
 }
 
 describe("Phantom wire example source map", () => {
+  it("links to existing local source files", () => {
+    requireLocalSourceFiles(readFileSync(sourceMapUrl, "utf8"));
+  });
+
+  it("rejects a missing source path even when other source links exist", () => {
+    const missing = "../packages/core/src/ai/nonexistent-phantom-wire-example.ts#L111";
+    const markdown = [
+      "- [`writeWebhookStub`](../packages/core/src/ai/phantom-wire.ts#L111)",
+      `- [\`missing\`](${missing})`,
+    ].join("\n");
+    expect(() => requireLocalSourceFiles(markdown)).toThrow(
+      `The source map references a missing local source file: ${missing}`,
+    );
+  });
+
   it("uses the security TODO documented in the wiring guide", () => {
     expect(DOCUMENTED_SECURITY_TODO).toBe(
       "TODO(security): signature verification is NOT implemented here.",
