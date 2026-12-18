@@ -72,6 +72,21 @@ test("the historical placeholder command appears in the history section", () => 
   }
 });
 
+test("the documented historical command is explicitly labeled historical rather than current", () => {
+  const { history, current } = splitSections(doc);
+  const historyRow = history
+    .split(" | ")
+    .find((segment) => segment.includes(historicalCommand));
+
+  expect(historyRow, "0.2.1 history row must record the retired command").toBeDefined();
+  expect(historyRow).toContain("These commands are historical; do not run them.");
+  expect(historyRow).toContain("Previously, wiring ran");
+  expect(historyRow).not.toContain("run `phantom add <NAME>` in a trusted terminal");
+  expect(current).not.toContain("historical; do not run them");
+  expect(current).not.toContain(historicalCommand);
+  expect(current).toContain("run `phantom add <NAME>` in a trusted terminal");
+});
+
 test("the current behavior section never presents the historical placeholder command", () => {
   const { current } = splitSections(doc);
   expect(current, "current behavior must not mention the retired placeholder value").not.toContain(
