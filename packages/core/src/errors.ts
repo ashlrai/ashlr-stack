@@ -351,9 +351,48 @@ const NETWORK_CODES = new Set([
   "EAI_AGAIN",
   "ENETUNREACH",
   "EHOSTUNREACH",
+  "ENETDOWN",
+  "EHOSTDOWN",
+  "ECONNABORTED",
+  "EAI_NONAME",
+  "EAI_NODATA",
+  "EAI_FAIL",
+  "EPROTO",
   "ConnectionRefused",
   "ConnectionClosed",
   "FailedToOpenSocket",
+]);
+
+/**
+ * Certificate-verification failures usually mean something on the path (a
+ * corporate proxy, VPN, or antivirus) is intercepting HTTPS. Distinct from a
+ * plain network failure: the fix is trusting the interceptor's CA or leaving
+ * that network, not "check your connection".
+ */
+const TLS_CERT_CODES = new Set([
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_DECRYPT_CERT_SIGNATURE",
+  "UNABLE_TO_VERIFY_CERT_SIGNATURE",
+  "CERT_HAS_EXPIRED",
+  "CERT_CHAIN_TOO_LONG",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+]);
+
+/** undici (Node fetch) failure codes, carried on the error's `cause`. */
+const FETCH_TIMEOUT_CODES = new Set([
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+]);
+const FETCH_LOST_CODES = new Set([
+  "UND_ERR_SOCKET",
+  "UND_ERR_ABORTED",
+  "UND_ERR_DESTROYED",
+  "UND_ERR_CLOSED",
 ]);
 
 /**
@@ -365,11 +404,30 @@ const NETWORK_CODES = new Set([
 export function explainUnexpected(err: unknown): string {
   const message = errorMessage(err);
   if (err instanceof StackError || typeof err !== "object" || err === null) return message;
-  const e = err as NodeJS.ErrnoException & { cause?: { code?: unknown } };
-  const causeCode = typeof e.cause?.code === "string" ? e.cause.code : undefined;
+  // Node's fetch can reject with an AggregateError (one failure per tried
+  // address); the actionable errno is on the first inner error.
+  if (err instanceof AggregateError && err.errors.length > 0)
+    return explainUnexpected(err.errors[0]);
+  const e = err as NodeJS.ErrnoException & { cause?: unknown };
+  // `fetch failed` wraps its real cause the same way.
+  const inner = e.cause instanceof AggregateError ? e.cause.errors[0] : e.cause;
+  const causeCode =
+    typeof (inner as { code?: unknown } | undefined)?.code === "string"
+      ? (inner as { code: string }).code
+      : undefined;
   const code = e.code ?? causeCode;
-  if (typeof code === "string" && NETWORK_CODES.has(code))
-    return `A network request failed (${code}). Check your internet connection, proxy or VPN, then retry.`;
+  if (typeof code === "string") {
+    if (TLS_CERT_CODES.has(code))
+      return `A secure connection failed certificate verification (${code}). A proxy, VPN or antivirus is likely intercepting HTTPS; trust its CA certificate (for example NODE_EXTRA_CA_CERTS=/path/to/ca.pem), or retry on a different network.`;
+    if (FETCH_TIMEOUT_CODES.has(code))
+      return `A request timed out waiting for the server (${code}). Check the endpoint and your connection, then retry.`;
+    if (FETCH_LOST_CODES.has(code))
+      return `The connection was lost mid-request (${code}). Check your network, proxy or VPN, then retry.`;
+    if (NETWORK_CODES.has(code))
+      return `A network request failed (${code}). Check your internet connection, proxy or VPN, then retry.`;
+    if (code === "MODULE_NOT_FOUND" || code === "ERR_MODULE_NOT_FOUND")
+      return `Stack's installation is incomplete — a required module is missing (${code}). Reinstall with \`npm install --global @ashlr/stack@latest\`, then retry.`;
+  }
   if (e.code === "EADDRINUSE")
     return "That port is already in use. Stop the process using it or pass a different --port, then retry.";
   // A failed child process reports `syscall: "spawn <cmd>"` (or "spawnSync

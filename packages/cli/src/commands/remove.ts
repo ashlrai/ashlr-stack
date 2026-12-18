@@ -1,4 +1,10 @@
-import { getService, readConfig, scanSource, writeConfig } from "@ashlr/stack-core";
+import {
+  ConfigNotFoundError,
+  getService,
+  readConfig,
+  scanSource,
+  writeConfig,
+} from "@ashlr/stack-core";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
@@ -65,7 +71,13 @@ export const removeCommand = defineCommand({
 
 async function runRemoveAllOrphans(keepRemote: boolean): Promise<void> {
   intro("stack remove --all-orphans");
-  const config = await readConfig().catch(() => undefined);
+  // Only a genuinely missing .stack.toml reads as "no project"; a config
+  // that exists but cannot be parsed surfaces its own error instead of the
+  // misleading `stack init` suggestion below.
+  const config = await readConfig().catch((err) => {
+    if (err instanceof ConfigNotFoundError) return undefined;
+    throw err;
+  });
   if (!config) {
     outroError(
       "No .stack.toml in the current directory, so there are no orphans to remove. Run this from your project root, or `stack init` to start one.",

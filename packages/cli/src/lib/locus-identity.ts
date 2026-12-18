@@ -158,7 +158,11 @@ export function parseExecArgv(
   }
   if (seen) {
     if (sep < 0 || as === undefined || as === "") {
-      return { ok: false, message: "Usage: stack exec --as <alias> -- <command>" };
+      return {
+        ok: false,
+        message:
+          "Usage: stack exec --as <alias> -- <command>, for example `stack exec --as work -- npm run dev`. The `--` separates the alias from the command so one is never mistaken for the other.",
+      };
     }
     return { ok: true, as, forwarded: rawArgs.slice(sep + 1) };
   }

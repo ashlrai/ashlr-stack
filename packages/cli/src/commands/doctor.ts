@@ -336,8 +336,26 @@ function failureSummary(reports: DoctorReport[], preflightRefused: boolean): str
 }
 
 async function runReconcile(cwd: string, json: boolean): Promise<void> {
-  const config = await readConfig(cwd).catch(() => undefined);
-  const configured = config ? Object.keys(config.services) : [];
+  let configured: string[];
+  try {
+    configured = Object.keys((await readConfig(cwd)).services);
+  } catch (err) {
+    // A missing config legitimately means nothing is configured; a config
+    // that exists but cannot be read is an error — reporting "No drift" on
+    // it would be a lie.
+    if (err instanceof ConfigNotFoundError) {
+      configured = [];
+    } else {
+      const message = explainUnexpected(err);
+      if (json) {
+        process.stdout.write(formatJson(errorEnvelope(message)));
+      } else {
+        console.log(`  ${colors.red("✗")} ${message}`);
+      }
+      process.exitCode = EXIT_CODES.ERROR;
+      return;
+    }
+  }
 
   const detections = await scanSource(cwd);
   const detected = detections.map((d) => d.provider);
@@ -404,8 +422,19 @@ async function runDoctor(
   json: boolean,
 ): Promise<DoctorReport> {
   const report: DoctorReport = { project: projectName, path: cwd, services: [] };
-  const config = await readConfig(cwd).catch(() => undefined);
-  if (!config) {
+  let config: Awaited<ReturnType<typeof readConfig>>;
+  try {
+    config = await readConfig(cwd);
+  } catch (err) {
+    // A config that exists but cannot be read is a failing check, not an
+    // empty stack — "(no .stack.toml)" would send the user hunting for a
+    // file that is already there.
+    if (!(err instanceof ConfigNotFoundError)) {
+      const detail = explainUnexpected(err);
+      report.services.push({ name: ".stack.toml", status: "error", detail });
+      if (!json) console.log(`  ${colors.red("●")} .stack.toml: ${detail}`);
+      return report;
+    }
     if (!json) console.log(colors.dim("  (no .stack.toml)"));
     return report;
   }
