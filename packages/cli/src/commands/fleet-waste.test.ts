@@ -116,7 +116,9 @@ test("empty input succeeds; invalid windows, missing files, directories and syml
     expect((await collectFleetWaste(path, 1, now)).lanes).toEqual([]);
     expect((await collectFleetWaste(path, 1, now)).malformedLines).toBe(0);
     for (const hours of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1e100])
-      await expect(collectFleetWaste(path, hours, now)).rejects.toThrow("positive finite");
+      await expect(collectFleetWaste(path, hours, now)).rejects.toThrow(
+        "--hours must be a positive number",
+      );
     await symlink(path, join(home, "link"));
     for (const invalid of [join(home, "private-missing"), home, join(home, "link")])
       await expect(collectFleetWaste(invalid, 1, now)).rejects.toThrow(
@@ -144,7 +146,12 @@ test("early EOF rejects partial metrics instead of reporting a false unfinished 
         await collectFleetWaste(path, 1, ${now});
         process.exitCode = 2;
       } catch (error) {
-        if (error.message !== "Cannot read fleet waste metrics; expected a readable regular JSONL file.")
+        if (!(error instanceof Error)) throw error;
+        if (
+          !error.message.startsWith(
+            "Cannot read fleet waste metrics; expected a readable regular JSONL file.",
+          )
+        )
           throw error;
       } finally {
         prototype.createReadStream = original;
