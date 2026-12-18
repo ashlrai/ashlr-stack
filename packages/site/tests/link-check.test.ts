@@ -181,6 +181,10 @@ test("relative file links in docs/phantom-wire-example-review.md resolve inside 
   expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-example-review.md"));
 });
 
+test("relative file links in docs/phantom-wire-example-caveats.md resolve inside the repository", () => {
+  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-example-caveats.md"));
+});
+
 test("relative file link check reports a missing Markdown fixture target", () => {
   const fixture = join(ROOT, "packages/site/tests/__fixtures__/relative-file-links.md");
   expect(checkRelativeFileLinksInsideRepo(fixture)).toEqual({
