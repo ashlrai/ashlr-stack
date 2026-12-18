@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { marked } from "marked";
 
@@ -204,12 +204,12 @@ test("blockquotes in the doc are verbatim changelog text", () => {
   }
 });
 
-test("every relative link resolves to a file and every changelog fragment names a heading", () => {
+function expectRelativeLinksResolve(markdown: string, repoRoot = realpathSync(root)): void {
   const headings = [...changelogs[0].matchAll(/^#+ (.+)$/gm)].map((heading) =>
     heading[1].toLowerCase().replace(/[^\w\s-]/g, "").replace(/ /g, "-"),
   );
   const destinations: string[] = [];
-  marked.walkTokens(marked.lexer(doc), (token) => {
+  marked.walkTokens(marked.lexer(markdown), (token) => {
     if (token.type === "link" && token.href && !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(token.href)) {
       destinations.push(token.href);
     }
@@ -223,10 +223,27 @@ test("every relative link resolves to a file and every changelog fragment names 
     expect(statSync(path, { throwIfNoEntry: false })?.isFile(), `broken link: ${destination}`).toBe(
       true,
     );
+    const location = relative(repoRoot, realpathSync(path));
+    const outsideRepo = isAbsolute(location) || location === ".." || location.startsWith(`..${sep}`);
+    expect(outsideRepo, `link outside repository: ${destination}`).toBe(false);
     if (url.hash && path === join(root, "CHANGELOG.md")) {
       expect(headings, `broken changelog anchor: ${destination}`).toContain(
         decodeURIComponent(url.hash.slice(1)),
       );
     }
   }
+}
+
+test("every relative link resolves to a repository file and every changelog fragment names a heading", () => {
+  expectRelativeLinksResolve(doc);
+});
+
+test("the offline link check rejects missing files, directories, and files outside the root", () => {
+  expect(() => expectRelativeLinksResolve("[Missing](./missing-command-history-fixture.md)")).toThrow(
+    "broken link: ./missing-command-history-fixture.md",
+  );
+  expect(() => expectRelativeLinksResolve("[Directory](../docs/)")).toThrow("broken link: ../docs/");
+  expect(() =>
+    expectRelativeLinksResolve("[Outside](../CHANGELOG.md)", realpathSync(join(root, "docs"))),
+  ).toThrow("link outside repository: ../CHANGELOG.md");
 });
