@@ -72,3 +72,5 @@ In 0.2.1, `stack apply` stopped trying to write placeholder secrets into Phantom
 - The same entries seen from the changelog side: [why the old wording stays](apply-changelog-reader-guide.md#why-the-old-wording-stays-in-the-changelogs), [reading the report](apply-changelog-reader-guide.md#reading-the-report), [comparison](apply-changelog-reader-guide.md#the-021-fix-entry), [placeholder timeline](changelog-placeholder-timeline.md) and [site change reference](site-apply-change-reference.md).
 
 Previous location of the changelog reader guide: [Reader questions about `stack apply`](changelog-apply-reader-questions.md).
+
+Previous location of the placeholder history: [Change summary](apply-placeholder-change-summary.md).

@@ -212,6 +212,8 @@ test.each([
   "docs/changelog-apply-reader-questions.md",
   "docs/apply-changelog-reader-glossary.md",
   "docs/changelog-placeholder-timeline.md",
+  "docs/apply-placeholder-change-summary.md",
+  "docs/apply-placeholder-history.md",
   // The former site-changelog-placeholder-timeline.md is now part of this guide.
   "docs/site-changelog-review.md",
   "docs/phantom-wiring-status.md",
