@@ -83,7 +83,9 @@ export async function* fleetEvents(
         file = await open(paths[type], "r");
       } catch (error) {
         if (isEnoent(error)) continue;
-        throw new Error("Cannot read fleet stream source");
+        throw new Error(
+          `Cannot read the ${type} fleet stream source; expected a readable regular file. Pass --dispatch <path> and --jobs <path> pointing at the fleet logs (defaults under ~/.ashlr-runs/).`,
+        );
       }
       try {
         const stat = await file.stat();
@@ -185,7 +187,10 @@ export const fleetStreamCommand = defineCommand({
     };
     if (args.sse) {
       const port = Number(args.port);
-      if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid SSE port");
+      if (!Number.isInteger(port) || port < 0 || port > 65535)
+        throw new Error(
+          `--port must be an integer from 0 to 65535 (0 picks a free port), for example \`--port 8788\`.`,
+        );
       const server = serveFleet(paths, port);
       console.error(`Fleet SSE: http://127.0.0.1:${server.port}/events`);
     } else

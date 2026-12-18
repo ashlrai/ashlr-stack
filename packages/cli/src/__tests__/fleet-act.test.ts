@@ -71,6 +71,18 @@ for (const input of [
     expect(() => validateFleetAction(input)).toThrow();
   });
 
+test("validation errors say what to type, not just what was wrong", () => {
+  expect(() => validateFleetAction({ verb: "bogus" })).toThrow(
+    "`stack fleet-act slots --lane devin --slots 2`",
+  );
+  expect(() => validateFleetAction({ verb: "pause", lane: "devin", extra: 1 })).toThrow(
+    "pause takes: lane",
+  );
+  expect(() => validateFleetAction({ verb: "slots", lane: "devin", slots: -1 })).toThrow(
+    "--slots 2",
+  );
+});
+
 test("audit refuses symlinks without altering the target", async () => {
   const queue = await mkdtemp(join(tmpdir(), "fleet-act-link-"));
   try {

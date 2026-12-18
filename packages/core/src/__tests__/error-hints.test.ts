@@ -37,6 +37,7 @@ describe("actionable StackError messages", () => {
     ["INVALID_RECIPE", "TOML"],
     ["UNKNOWN_PROVIDER_IN_RECIPE", "`stack providers`"],
     ["PHANTOM_EXEC_FAILED", "`stack doctor`"],
+    ["PHANTOM_TIMEOUT", "brew upgrade ashlrai/phantom/phantom"],
     ["PHANTOM_METADATA_UNAVAILABLE", "brew upgrade ashlrai/phantom/phantom"],
     ["PHANTOM_OUTPUT_UNRECOGNIZED", "brew upgrade ashlrai/phantom/phantom"],
     ["PHANTOM_PROJECT_NOT_INITIALIZED", "`phantom init --empty`"],

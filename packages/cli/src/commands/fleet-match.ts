@@ -344,12 +344,17 @@ export const fleetMatchCommand = defineCommand({
       .map((c) => c.trim())
       .filter(Boolean);
     if (capabilities?.some((c) => !isFleetCapability(c)))
-      throw new Error("Invalid capability tag; expected lowercase tags like local-inference.");
+      throw new Error(
+        "Invalid --capability tag; expected comma-separated lowercase tags like local-inference.",
+      );
     if (args.role !== undefined && !isFleetRole(args.role))
-      throw new Error(`Invalid role; expected one of: ${FLEET_ROLES_HINT}.`);
+      throw new Error(`Invalid --role; expected one of: ${FLEET_ROLES_HINT}.`);
     if (args.tier !== undefined && !isFleetTier(args.tier))
-      throw new Error("Invalid tier; expected a lowercase tier name.");
-    if (args.job !== undefined && !isResourceId(args.job)) throw new Error("Invalid job id.");
+      throw new Error("Invalid --tier; expected a lowercase tier name (e.g. mid, fast, frontier).");
+    if (args.job !== undefined && !isResourceId(args.job))
+      throw new Error(
+        "Invalid --job id; expected letters, digits, '.', '_' or '-' (e.g. RQ-123), the ids listed in ready.tsv.",
+      );
 
     const report = await collectFleetMatch(args.queue ?? fleetRunsPath("queue"), {
       role: args.role,

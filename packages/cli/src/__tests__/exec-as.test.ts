@@ -119,6 +119,14 @@ describe("expectRefusal", () => {
       "pin_frozen:",
     );
   });
+  test("missing or unreadable locus names the install path, then the pin command", () => {
+    for (const k of ["not_installed", "unreadable"] as const) {
+      const msg = expectRefusal("acme", { kind: k }) as string;
+      expect(msg).toContain("stack doctor --ecosystem --install locus");
+      expect(msg).toContain("locus enter acme");
+      expect(msg).toContain("nothing was run");
+    }
+  });
   test("junk input is never echoed", () => {
     const junk = "$(touch pwned)\u001b[31m";
     const msg = expectRefusal(junk, { kind: "pinned", alias: "acme" }) as string;

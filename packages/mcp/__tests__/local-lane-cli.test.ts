@@ -38,4 +38,8 @@ test("smoke fails when an upstream is dead, and reports why", async () => {
   expect(report.ok).toBe(false);
   expect(report.upstreams.lexicon?.ok).toBe(false);
   expect(report.upstreams.lexicon?.error).toBeTruthy();
+  expect(report.upstreams.lexicon?.error).toContain(
+    "could not start `ashlr-no-such-binary-for-lane-test`",
+  );
+  expect(report.upstreams.lexicon?.error).toContain("installed and on PATH");
 }, 60_000);

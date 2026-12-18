@@ -24,10 +24,22 @@ export interface PhantomExecResult {
   timedOut?: boolean;
 }
 
-/** A phantom call was killed after its `timeoutMs`. Distinct from a failed or unparseable call. */
-export class PhantomTimeoutError extends Error {
+/**
+ * A phantom call was killed after its `timeoutMs`. Distinct from a failed or
+ * unparseable call. The fix names the verb that hung so it can be run by hand.
+ */
+export class PhantomTimeoutError extends StackError {
   constructor(args: string[], timeoutMs: number | undefined) {
-    super(`phantom ${args[0] ?? ""} timed out after ${timeoutMs ?? "?"}ms`);
+    const verb = args[0] ?? "";
+    const elapsed =
+      typeof timeoutMs === "number" && Number.isFinite(timeoutMs)
+        ? ` after ${timeoutMs}ms`
+        : "";
+    super(
+      "PHANTOM_TIMEOUT",
+      `phantom ${verb} timed out${elapsed}. Run \`phantom ${verb}\` yourself to see where it hangs; if it hangs there too, upgrade Phantom Secrets with \`brew upgrade ashlrai/phantom/phantom\`, then retry.`,
+      { hint: false },
+    );
     this.name = "PhantomTimeoutError";
   }
 }

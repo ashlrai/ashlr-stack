@@ -452,6 +452,62 @@ describe("actionable errors", () => {
     expect(r.out).toContain('Unknown provider "notaprovider"');
     expect(r.out).toContain("`stack add supabase`");
   });
+
+  test("fleet-act: a bad verb shows the verbs and a working command", () => {
+    const r = stack(["fleet-act", "bogus"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("pause, resume, kill, reassign, slots or steer");
+    expect(r.out).toContain("`stack fleet-act slots --lane devin --slots 2`");
+  });
+
+  test("fleet-act: a missing --lane names the flag to pass", () => {
+    const r = stack(["fleet-act", "slots", "--slots", "2"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("lane must be a 1–128 character identifier");
+    expect(r.out).toContain("`--lane <value>`");
+  });
+
+  test("fleet-act: an unexpected flag names the fields the verb takes", () => {
+    const r = stack(["fleet-act", "pause", "--lane", "devin", "--job", "RQ-1"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Unexpected field for pause: job");
+    expect(r.out).toContain("pause takes: lane");
+  });
+
+  test("fleet-act: a bad --slots shows the accepted form", () => {
+    const r = stack(["fleet-act", "slots", "--lane", "devin", "--slots", "-1"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("slots must be a nonnegative integer");
+    expect(r.out).toContain("`--slots 2`");
+  });
+
+  test("fleet-stream: a bad --port shows the accepted range", () => {
+    const r = stack(["fleet-stream", "--sse", "--port", "nope"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("--port must be an integer from 0 to 65535");
+    expect(r.out).toContain("`--port 8788`");
+  });
+
+  test("fleet-waste: a bad --hours shows the accepted form", () => {
+    const r = stack(["fleet-waste", "--hours", "nope"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("--hours must be a positive number");
+    expect(r.out).toContain("`stack fleet-waste --hours 24`");
+  });
+
+  test("fleet-match: a bad --role lists the roles", () => {
+    const r = stack(["fleet-match", "--role", "bogus"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Invalid --role; expected one of:");
+    expect(r.out).toContain("planner, implementer, reviewer, release-verifier");
+  });
+
+  test("fleet-match: a bad --job id shows the accepted shape", () => {
+    const r = stack(["fleet-match", "--job", "a b"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Invalid --job id");
+    expect(r.out).toContain("RQ-123");
+  });
 });
 
 describe("--debug", () => {

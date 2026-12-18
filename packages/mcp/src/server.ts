@@ -22,7 +22,7 @@ import {
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { isEnoent } from "../../core/src/errors.ts";
+import { describeFsFailure, isEnoent } from "../../core/src/errors.ts";
 import { windowsGitBash } from "../../core/src/phantom-process.ts";
 import { planToolCall, unknownToolMessage } from "./cwd.ts";
 import { runCatalogTool } from "./local-tools.ts";
@@ -65,9 +65,10 @@ function runStack(
       // Surface PATH/spawn failures as a structured text result rather than
       // rejecting — the MCP caller gets a clear "is `stack` on your PATH?"
       // hint instead of an opaque tool-execution error.
+      const reason = describeFsFailure(err);
       const hint = isEnoent(err)
         ? `Could not run the 'stack' CLI (${STACK.command}). Reinstall ashlr-stack-mcp (it depends on @ashlr/stack), install @ashlr/stack globally, or set STACK_BIN to an absolute path.`
-        : (err as Error).message;
+        : `Could not run the 'stack' CLI at ${STACK.command} (${(err as NodeJS.ErrnoException).code ?? "unknown error"}${reason ? `: ${reason}` : ""}). Check that it is executable, or set STACK_BIN to a working stack binary.`;
       resolve({ stdout: "", stderr: hint, code: 127 });
     });
     child.on("close", (code, signal) =>

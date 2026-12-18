@@ -128,9 +128,9 @@ export function expectRefusal(expected: string, pinned: PinnedAlias): string | n
     case "no_pin":
       return `pin_missing: expected Locus binding '${want}' but no binding is pinned; nothing was run. ${hint}`;
     case "not_installed":
-      return `locus_missing: --as needs Locus on PATH to check the pinned binding; nothing was run. Install Locus, then ${hint.toLowerCase()}`;
+      return `locus_missing: --as needs Locus on PATH to check the pinned binding; nothing was run. Install Locus (\`stack doctor --ecosystem --install locus\` prints the steps), then run: locus enter ${want}`;
     case "unreadable":
-      return `pin_unknown: could not confirm the pinned Locus binding from \`locus whoami --json\`; nothing was run. Update Locus, then ${hint.toLowerCase()}`;
+      return `pin_unknown: could not confirm the pinned Locus binding from \`locus whoami --json\`; nothing was run. Update Locus (\`stack doctor --ecosystem --install locus\` prints the steps), then run: locus enter ${want}`;
   }
 }
 

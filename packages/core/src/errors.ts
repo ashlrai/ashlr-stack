@@ -38,6 +38,8 @@ export function fixHintFor(code: string): string | undefined {
   switch (code) {
     case "PHANTOM_EXEC_FAILED":
       return "Run `stack doctor` to check Phantom Secrets, fix what it reports, then retry.";
+    case "PHANTOM_TIMEOUT":
+      return "Run the same `phantom` command in a terminal to see where it hangs; upgrade Phantom Secrets (`brew upgrade ashlrai/phantom/phantom`) if it hangs there too, then retry.";
     case "PHANTOM_METADATA_UNAVAILABLE":
     case "PHANTOM_OUTPUT_UNRECOGNIZED":
       return "Upgrade Phantom Secrets with `brew upgrade ashlrai/phantom/phantom` (0.7.9 or newer), then retry.";
