@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
-import { marked } from "marked";
 import { WEBHOOK_PROVIDERS, webhookStubFor } from "../packages/core/src/ai/phantom-wire.ts";
+import { extractMarkdownLinks, stripMarkdownCode } from "./repo-hygiene.ts";
 
 const sourceMapUrl = new URL("../docs/phantom-wire-example-source-map.md", import.meta.url);
 const wiringGuide = readFileSync(
@@ -11,13 +11,20 @@ const wiringGuide = readFileSync(
 const COMMENTED_HANDLER_PATTERN = /^\/\/ export async function [\s\S]*?^\/\/ \}$/m;
 
 function localMarkdownLinks(markdown: string): string[] {
-  const links: string[] = [];
-  marked.walkTokens(marked.lexer(markdown), (token) => {
-    if (token.type === "link" && !/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(token.href)) {
-      links.push(token.href);
-    }
-  });
-  return links;
+  const stripped = stripMarkdownCode(markdown);
+  const links = extractMarkdownLinks(stripped);
+  const referenceDefinitions = new Map<string, string>();
+
+  for (const match of stripped.matchAll(/^\[([^\]]+)\]:\s*(\S+)$/gm)) {
+    referenceDefinitions.set(match[1]!.trim().toLowerCase(), match[2]!);
+  }
+
+  for (const match of stripped.matchAll(/\[[^\]]+\]\[([^\]]+)\]/g)) {
+    const target = referenceDefinitions.get(match[1]!.trim().toLowerCase());
+    if (target) links.push(target);
+  }
+
+  return links.filter((target) => !/^(?:[/\\?])/i.test(target));
 }
 
 function lineFragmentResolves(source: string, fragment: string): boolean {

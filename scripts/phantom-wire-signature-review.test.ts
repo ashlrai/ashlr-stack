@@ -1,31 +1,39 @@
 import { expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
-import { marked } from "marked";
+import { extractMarkdownLinks, stripMarkdownCode } from "./repo-hygiene.ts";
 
 const docUrl = new URL("../docs/phantom-wire-signature-review.md", import.meta.url);
 
 function relativeLinks(markdown: string): string[] {
-  const links: string[] = [];
-  marked.walkTokens(marked.lexer(markdown), (token) => {
-    if (token.type === "link" && !/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(token.href)) {
-      links.push(token.href);
-    }
-  });
-  return links;
+  const stripped = stripMarkdownCode(markdown);
+  const links = extractMarkdownLinks(stripped);
+  const referenceDefinitions = new Map<string, string>();
+
+  for (const match of stripped.matchAll(/^\[([^\]]+)\]:\s*(\S+)$/gm)) {
+    referenceDefinitions.set(match[1]!.trim().toLowerCase(), match[2]!);
+  }
+
+  for (const match of stripped.matchAll(/\[[^\]]+\]\[([^\]]+)\]/g)) {
+    const target = referenceDefinitions.get(match[1]!.trim().toLowerCase());
+    if (target) links.push(target);
+  }
+
+  return links.filter((target) => !/^(?:[/\\?])/i.test(target));
+}
+
+function markdownHeadingSlugs(markdown: string): Set<string> {
+  const headings = new Set<string>();
+  for (const match of stripMarkdownCode(markdown).matchAll(/^#{1,6}\s+(.+)$/gm)) {
+    headings.add(match[1]!.toLowerCase().replace(/[^\w\s-]/g, "").trim().replace(/ /g, "-"));
+  }
+  return headings;
 }
 
 function resolves(destination: string): boolean {
   const target = new URL(destination, docUrl);
   if (!statSync(target, { throwIfNoEntry: false })?.isFile()) return false;
   if (!target.hash) return true;
-
-  const headings = new Set<string>();
-  marked.walkTokens(marked.lexer(readFileSync(target, "utf8")), (token) => {
-    if (token.type === "heading") {
-      headings.add(token.text.toLowerCase().replace(/[^\w\s-]/g, "").trim().replace(/ /g, "-"));
-    }
-  });
-  return headings.has(decodeURIComponent(target.hash.slice(1)));
+  return markdownHeadingSlugs(readFileSync(target, "utf8")).has(decodeURIComponent(target.hash.slice(1)));
 }
 
 test("Phantom signature review links resolve to local files and headings offline", () => {
@@ -63,6 +71,6 @@ test("signature review link check detects missing files, directories and heading
   ].join("\n");
 
   const links = relativeLinks(fixture);
-  expect(links).toEqual([...valid, ...broken]);
+  expect(links).toEqual([valid[0], valid[2], ...broken, valid[1]]);
   expect(links.filter((destination) => !resolves(destination))).toEqual(broken);
 });
