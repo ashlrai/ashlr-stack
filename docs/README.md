@@ -41,7 +41,7 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 - [Fleet machinery: source map](fleet-architecture.md).
 - [Fleet job prompts](fleet-job-prompts.md).
 - [Worktree disk report](worktree-disk.md) and the [safe fleet worktree GC proposal](worktree-gc-proposal.md).
-- Fleet repo hygiene: `bun scripts/repo-hygiene.ts --md <file>` writes a current, read-only report on demand. No snapshot is committed.
+- [Fleet repo hygiene](fleet-repo-hygiene.md): how to generate and read the read-only audit report.
 - [Autonomous fleet recovery](AUTONOMOUS-RECOVERY.md): operator runbook and proposal.
 - [Leader fleet context](leader-fleet-context-proposal.md): audit and integration proposal.
 
@@ -51,7 +51,7 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 
 See [Phantom wire data flow](phantom-wire-data-flow.md) for the typed API.
 
-[Check signature verification status](phantom-wire-signature-status.md), [review a Phantom wire webhook example](phantom-wire-example-review.md), or [find the annotated example](phantom-wire-example-annotation.md).
+[Check signature verification status](phantom-wire-signature-status.md), [review a Phantom wire webhook example](phantom-wire-example-review.md), [see the example outputs](phantom-wire-example-outputs.md), or [find the annotated example](phantom-wire-example-annotation.md).
 
 [Phantom wire example source map](phantom-wire-example-source-map.md) points to the code that generates the webhook examples.
 
