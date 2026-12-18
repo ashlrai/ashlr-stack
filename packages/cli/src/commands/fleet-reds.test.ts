@@ -698,6 +698,27 @@ test("reports real TAP failures without reporting SKIP failures", async () => {
     }
   }
 });
+
+test("a failing TAP line marked # SKIP is excluded from the reported failures list", async () => {
+  const tap = [
+    "TAP version 13",
+    "not ok 1 - needs a tty # SKIP no tty",
+    "not ok 2 - actual failure",
+    "not ok 3 - later failure",
+  ].join("\n");
+  const report = await collectFleetReds(async (args, signal) =>
+    args.includes("--job") ? tap : client(args, signal),
+  );
+  for (const repo of report.repos) {
+    expect(repo.runs).toHaveLength(2);
+    for (const run of repo.runs ?? []) {
+      expect(run.jobs).toEqual([
+        { name: "Tests 1", firstFailingTest: "actual failure", logStatus: "parsed" },
+        { name: "Tests 3", firstFailingTest: "actual failure", logStatus: "parsed" },
+      ]);
+    }
+  }
+});
 test("a complete TAP log containing only TODO and SKIP failures identifies no failing test", async () => {
   const lines = [
     "TAP version 13",
