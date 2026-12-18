@@ -1,7 +1,9 @@
 import type { LogEvent, PromptRequest } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import type * as Clack from "@clack/prompts";
 import pc from "picocolors";
 import { EXIT_CODES } from "./exit-codes.ts";
+import { takeDebugFlag } from "./lib/option-args.ts";
 
 export const colors = pc;
 
@@ -31,6 +33,33 @@ export function outroError(message: string): void {
   // Use exit(1) (not just exitCode) so the shell gets a real non-zero exit
   // even if something downstream (citty cleanup, a dangling handle) would
   // otherwise finish cleanly and swallow the exitCode. CI depends on this.
+  process.exit(EXIT_CODES.ERROR);
+}
+
+/**
+ * True when the user asked for stack traces: `--debug` before `--`, or
+ * STACK_DEBUG set (any non-empty value, like runCli's boundary).
+ */
+export function debugRequested(
+  env: NodeJS.ProcessEnv = process.env,
+  argv: string[] = process.argv.slice(2),
+): boolean {
+  return Boolean(env.STACK_DEBUG) || takeDebugFlag(argv).debug;
+}
+
+/**
+ * `outroError` for a caught error: the same one-line treatment the top-level
+ * boundary gives (`explainUnexpected` turns raw fs/spawn/network errors into
+ * what/why/fix), plus the stack trace under --debug/STACK_DEBUG before the
+ * exit — a command's own catch used to drop both. `prefix` labels the step
+ * that failed (e.g. "Auto-init failed").
+ */
+export function outroErrorFrom(err: unknown, prefix?: string): void {
+  const explained = explainUnexpected(err);
+  p.outro(pc.red(prefix ? `${prefix}: ${explained}` : explained));
+  if (debugRequested() && err instanceof Error && err.stack) {
+    process.stderr.write(`${err.stack}\n`);
+  }
   process.exit(EXIT_CODES.ERROR);
 }
 

@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
 import { buildScanReport } from "@ashlr/stack-core/detect-source";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
@@ -171,7 +172,7 @@ export const scanCommand = defineCommand({
           });
           spinner.stop(`${colors.green("●")} ${h.provider} → ${result.displayName}`);
         } catch (err) {
-          spinner.stop(colors.red(`✗ ${h.provider}: ${(err as Error).message}`));
+          spinner.stop(colors.red(`✗ ${h.provider}: ${explainUnexpected(err)}`));
           process.exitCode = EXIT_CODES.ERROR;
         }
         continue;
@@ -195,7 +196,7 @@ export const scanCommand = defineCommand({
         });
         spinner.stop(`${colors.green("●")} ${h.provider} → ${result.displayName}`);
       } catch (err) {
-        spinner.stop(colors.red(`✗ ${h.provider}: ${(err as Error).message}`));
+        spinner.stop(colors.red(`✗ ${h.provider}: ${explainUnexpected(err)}`));
       }
     }
 

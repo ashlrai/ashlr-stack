@@ -16,10 +16,11 @@ import {
   toServiceEntry,
   writeConfig,
 } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
-import { colors, intro, outro, outroError, prompts } from "../ui.ts";
+import { colors, intro, outro, outroError, outroErrorFrom, prompts } from "../ui.ts";
 
 /** Validate the whole file before importing, without including values in errors. */
 function parseImportEnv(raw: string): ReturnType<typeof parseEnv> {
@@ -115,7 +116,7 @@ export const importCommand = defineCommand({
       await assertPhantomInstalled();
     } catch (err) {
       if (!args.dryRun) {
-        outroError((err as Error).message);
+        outroErrorFrom(err);
         return;
       }
       prompts.log.warn(colors.yellow("Phantom not installed — dry-run mode will still preview."));
@@ -125,7 +126,7 @@ export const importCommand = defineCommand({
     try {
       entries = parseImportEnv(await readImportFile(envPath));
     } catch (err) {
-      outroError((err as Error).message);
+      outroErrorFrom(err);
       return;
     }
     if (entries.length === 0) {
@@ -227,7 +228,7 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
       await assertPhantomInstalled();
     } catch (err) {
       if (!dryRun) {
-        fail((err as Error).message);
+        fail(explainUnexpected(err));
         return;
       }
       phantomInstalled = false;
@@ -286,6 +287,6 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
     };
     process.stdout.write(formatJson(report));
   } catch (err) {
-    fail((err as Error).message);
+    fail(explainUnexpected(err));
   }
 }

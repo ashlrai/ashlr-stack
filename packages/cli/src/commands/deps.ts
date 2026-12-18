@@ -1,5 +1,5 @@
 import { type StackConfig, readConfig } from "@ashlr/stack-core/config";
-import { errorMessage } from "@ashlr/stack-core/errors";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { buildDepsReport } from "@ashlr/stack-core/reports";
 import { defineCommand } from "citty";
@@ -29,7 +29,7 @@ export const depsCommand = defineCommand({
       try {
         config = await readConfig();
       } catch (err) {
-        process.stdout.write(`${JSON.stringify({ error: errorMessage(err) })}\n`);
+        process.stdout.write(`${JSON.stringify({ error: explainUnexpected(err) })}\n`);
         process.exit(EXIT_CODES.ERROR);
       }
       process.stdout.write(formatJson(await buildDepsReport(config)));

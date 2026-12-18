@@ -13,6 +13,7 @@ import {
   scanSource,
   takeRevealRefusals,
 } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -494,7 +495,7 @@ async function runDoctor(
         });
         spinner.stop(`  ${colors.green("●")} ${name} re-wired.`);
       } catch (err) {
-        spinner.stop(`  ${colors.red("●")} ${name}: ${(err as Error).message}`);
+        spinner.stop(`  ${colors.red("●")} ${name}: ${explainUnexpected(err)}`);
       }
     }
   }
@@ -528,6 +529,6 @@ async function checkService(
     }
     return { name, status: "error", detail: status.detail };
   } catch (err) {
-    return { name, status: "error", detail: (err as Error).message };
+    return { name, status: "error", detail: explainUnexpected(err) };
   }
 }

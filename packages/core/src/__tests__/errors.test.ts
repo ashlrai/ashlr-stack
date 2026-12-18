@@ -227,6 +227,66 @@ describe("explainUnexpected", () => {
     expect(explainUnexpected(errno("EADDRINUSE"))).toContain("--port");
   });
 
+  test("a missing spawned binary says to install it, not that a file is unreadable", () => {
+    // child_process reports `{code:"ENOENT", syscall:"spawn <cmd>", path:"<cmd>"}`;
+    // the fs branch used to call that "Cannot read <cmd>".
+    const msg = explainUnexpected(errno("ENOENT", { syscall: "spawn phantom", path: "phantom" }));
+    expect(msg).toContain("Could not run `phantom`");
+    expect(msg).toContain("not installed or not on PATH");
+    expect(msg).not.toContain("Cannot read");
+  });
+
+  test("a non-ENOENT spawn failure names the program and the check", () => {
+    const msg = explainUnexpected(errno("EACCES", { syscall: "spawn phm", path: "phm" }));
+    expect(msg).toContain("Could not run `phm` (EACCES: permission denied)");
+    expect(msg).toContain("installed and executable");
+  });
+
+  test("aborted and timed-out requests get a retry line, not the DOMException text", () => {
+    for (const name of ["AbortError", "TimeoutError"]) {
+      const err = Object.assign(new Error("The operation timed out"), { name });
+      expect(explainUnexpected(err)).toBe(
+        "A request timed out or was aborted. Check the connection, then retry.",
+      );
+    }
+  });
+
+  test("a language-level error keeps its message and gets the bug hint", () => {
+    for (const err of [
+      new TypeError("undefined is not a function"),
+      new RangeError("Maximum call stack size exceeded"),
+      new ReferenceError("x is not defined"),
+      new SyntaxError("Unexpected token }"),
+    ]) {
+      const msg = explainUnexpected(err);
+      expect(msg).toContain(err.message);
+      expect(msg).toContain("Stack bug");
+      expect(msg).toContain("--debug");
+    }
+  });
+
+  test("a TypeError that is really a network failure keeps the network answer", () => {
+    const withCause = Object.assign(new TypeError("fetch failed"), {
+      cause: { code: "ECONNREFUSED" },
+    });
+    for (const err of [withCause, new TypeError("fetch failed")]) {
+      expect(explainUnexpected(err)).toMatch(/network request failed.*internet connection/);
+      expect(explainUnexpected(err)).not.toContain("bug");
+    }
+  });
+
+  test("EMFILE, ENOTEMPTY and EBUSY get plain-English reasons and fixes", () => {
+    const emfile = explainUnexpected(errno("EMFILE", { path: "/p/f", syscall: "open" }));
+    expect(emfile).toContain("Cannot write /p/f: too many files are open.");
+    expect(emfile).toContain("ulimit -n");
+    const notempty = explainUnexpected(errno("ENOTEMPTY", { path: "/p/d", syscall: "rmdir" }));
+    expect(notempty).toContain("the directory is not empty");
+    expect(notempty).toContain("Empty the directory or rename it, then retry.");
+    const busy = explainUnexpected(errno("EBUSY", { path: "/p/f", syscall: "unlink" }));
+    expect(busy).toContain("in use by another program");
+    expect(busy).toContain("Close the program using it, then retry.");
+  });
+
   test("bad JSON says it is a file problem and the fix", () => {
     const msg = explainUnexpected(new SyntaxError("JSON Parse error: Unexpected EOF"));
     expect(msg).toContain("not valid JSON");

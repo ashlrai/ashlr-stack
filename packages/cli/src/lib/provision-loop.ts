@@ -1,4 +1,5 @@
 import { readConfig, writeConfig } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
 import { runAdd } from "../commands/add.ts";
 import { colors, prompts } from "../ui.ts";
@@ -58,7 +59,7 @@ export async function provisionProviders(
       await runAdd({ service: name, dryRun: false });
       succeeded.push(name);
     } catch (err) {
-      const message = (err as Error).message;
+      const message = explainUnexpected(err);
       console.log(`  ${colors.red("✗")} ${name}: ${message}`);
       failures.push({ name, message });
     }
@@ -130,6 +131,6 @@ export async function rollbackProviders(names: string[]): Promise<void> {
       ),
     );
   } catch (err) {
-    console.log(colors.yellow(`  ⚠ rollback failed: ${(err as Error).message}`));
+    console.log(colors.yellow(`  ⚠ rollback failed: ${explainUnexpected(err)}`));
   }
 }

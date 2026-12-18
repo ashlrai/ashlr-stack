@@ -11,6 +11,7 @@ import {
   suggestSwaps,
   writeConfig,
 } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
 import { defineCommand } from "citty";
 import { noConfigMessage } from "../lib/not-in-stack.ts";
@@ -193,7 +194,7 @@ export const swapCommand = defineCommand({
     } catch (err) {
       spinner.stop(colors.red("Provisioning failed."));
       outroError(
-        `Failed to provision ${to}: ${(err as Error).message.replace(/\.$/, "")}. ${from} is unchanged; fix the cause, then run \`stack swap ${from} ${to}\` again.`,
+        `Failed to provision ${to}: ${explainUnexpected(err).replace(/\.$/, "")}. ${from} is unchanged; fix the cause, then run \`stack swap ${from} ${to}\` again.`,
       );
       return;
     }
@@ -218,7 +219,7 @@ export const swapCommand = defineCommand({
             colors.yellow(
               unreadable
                 ? `  ⚠ Phantom does not hand stored values to Stack, so alias ${oldKey} was not written. Add it yourself: \`phantom add ${oldKey}\` and paste the ${newKey} value.`
-                : `  ⚠ Could not mirror ${newKey} → ${oldKey}: ${(err as Error).message}`,
+                : `  ⚠ Could not mirror ${newKey} → ${oldKey}: ${explainUnexpected(err)}`,
             ),
           );
         }
@@ -250,7 +251,7 @@ export const swapCommand = defineCommand({
         console.log();
         console.log(
           colors.yellow(
-            `  ⚠ Failed to remove ${from}: ${(err as Error).message}\n` +
+            `  ⚠ Failed to remove ${from}: ${explainUnexpected(err)}\n` +
               `  ${to} is live. Run \`stack remove ${from}\` manually to finish the swap.`,
           ),
         );

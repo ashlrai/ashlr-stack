@@ -237,6 +237,34 @@ describe("unexpected raw errors", () => {
     expect(text).not.toMatch(/^\s+at /m);
   });
 
+  test("a missing spawned binary says to install it, not 'Cannot read'", async () => {
+    const err = Object.assign(new Error("spawn phantom ENOENT"), {
+      code: "ENOENT",
+      syscall: "spawn phantom",
+      path: "phantom",
+    });
+    const { code, text } = await run(err);
+    expect(code).toBe(1);
+    expect(text).toContain("Could not run `phantom`");
+    expect(text).toContain("not installed or not on PATH");
+    expect(text).not.toMatch(/^\s+at /m);
+  });
+
+  test("an aborted request gets a retry line, not a DOMException dump", async () => {
+    const err = Object.assign(new Error("The operation timed out"), { name: "TimeoutError" });
+    const { text } = await run(err);
+    expect(text).toContain("timed out or was aborted");
+    expect(text).not.toMatch(/^\s+at /m);
+  });
+
+  test("an internal TypeError keeps its message and is called a Stack bug", async () => {
+    const { text } = await run(new TypeError("cannot read properties of undefined"));
+    expect(text).toContain("cannot read properties of undefined");
+    expect(text).toContain("Stack bug");
+    expect(text).toContain("--debug");
+    expect(text).not.toMatch(/^\s+at /m);
+  });
+
   test("--debug keeps the stack trace", async () => {
     const { text } = await run(new Error("kaboom"), ["boom", "--debug"]);
     expect(text).toContain("kaboom");

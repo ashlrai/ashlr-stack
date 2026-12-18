@@ -8,11 +8,12 @@ import {
   readConfig,
   writeConfig,
 } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { buildTemplatesReport } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { unknownTemplateMessage } from "../lib/not-in-stack.ts";
-import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
+import { colors, intro, outro, outroError, outroErrorFrom, prompts, spinnerBridge } from "../ui.ts";
 
 const templatesListCommand = defineCommand({
   meta: { name: "list", description: "List available templates." },
@@ -73,7 +74,7 @@ export const templatesCommand = defineCommand({
         try {
           await assertPhantomInstalled();
         } catch (err) {
-          outroError((err as Error).message);
+          outroErrorFrom(err);
           return;
         }
 
@@ -124,8 +125,9 @@ export const templatesCommand = defineCommand({
             );
             results.push({ name, status: "ok" });
           } catch (err) {
-            spinner.stop(colors.red(`✗ ${name} failed: ${(err as Error).message}`));
-            results.push({ name, status: "fail", detail: (err as Error).message });
+            const detail = explainUnexpected(err);
+            spinner.stop(colors.red(`✗ ${name} failed: ${detail}`));
+            results.push({ name, status: "fail", detail });
             if (!args.continueOnError) break;
           }
         }

@@ -1,4 +1,4 @@
-import { errorMessage } from "@ashlr/stack-core/errors";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { EXIT_CODES } from "../exit-codes.ts";
 
 /**
@@ -13,7 +13,7 @@ interface JsonError {
 export function jsonError(err: unknown): JsonError {
   return {
     schema: "ashlr.stack.error/v1",
-    error: errorMessage(err),
+    error: explainUnexpected(err),
   };
 }
 

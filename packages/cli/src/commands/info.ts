@@ -8,6 +8,7 @@ import {
   listSecrets,
   readConfig,
 } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -100,7 +101,7 @@ export const infoCommand = defineCommand({
           spinner.stop(`${colors.red("●")} error: ${status.detail}`);
         }
       } catch (err) {
-        spinner.stop(`${colors.red("●")} healthcheck threw: ${(err as Error).message}`);
+        spinner.stop(`${colors.red("●")} healthcheck threw: ${explainUnexpected(err)}`);
       }
     }
     outro("");
@@ -134,7 +135,7 @@ async function runInfoJson(service: string): Promise<void> {
     configured = Object.keys(config.services);
     entry = getService(config, service);
   } catch (err) {
-    fail((err as Error).message);
+    fail(explainUnexpected(err));
     return;
   }
   if (!entry) {
@@ -147,7 +148,7 @@ async function runInfoJson(service: string): Promise<void> {
   } catch (err) {
     // A hand-edited or newer .stack.toml can name a provider this CLI lacks;
     // keep the one-JSON-object contract instead of a human error line.
-    fail((err as Error).message);
+    fail(explainUnexpected(err));
     return;
   }
   const vaultKeys = await readVaultNames();
@@ -157,7 +158,7 @@ async function runInfoJson(service: string): Promise<void> {
     try {
       health = await provider.healthcheck(ctx, entry);
     } catch (err) {
-      health = { kind: "error", detail: `healthcheck threw: ${(err as Error).message}` };
+      health = { kind: "error", detail: `healthcheck threw: ${explainUnexpected(err)}` };
     }
   }
   const report = {

@@ -1,4 +1,5 @@
 import { getService, readConfig, scanSource, writeConfig } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
 import { defineCommand } from "citty";
@@ -106,7 +107,7 @@ async function runRemoveAllOrphans(keepRemote: boolean): Promise<void> {
     : true;
 
   if (!confirmed || prompts.isCancel(confirmed)) {
-    outroError("Cancelled.");
+    outroError("Cancelled; nothing was removed. Run `stack remove --all-orphans` to try again.");
     return;
   }
 
@@ -148,7 +149,7 @@ async function runRemoveOne(serviceName: string, keepRemote: boolean): Promise<v
       })
     : true;
   if (!confirmed || prompts.isCancel(confirmed)) {
-    outroError("Cancelled.");
+    outroError(`Cancelled; nothing was removed. Run \`stack remove ${serviceName}\` to try again.`);
     return;
   }
 
@@ -189,7 +190,7 @@ async function runRemoveAll(keepRemote: boolean): Promise<void> {
       initialValue: false,
     });
     if (!confirmed || prompts.isCancel(confirmed)) {
-      outroError("Cancelled.");
+      outroError("Cancelled; nothing was removed. Run `stack remove --all` to try again.");
       return;
     }
     const typed = await prompts.text({
@@ -199,7 +200,7 @@ async function runRemoveAll(keepRemote: boolean): Promise<void> {
       },
     });
     if (prompts.isCancel(typed)) {
-      outroError("Cancelled.");
+      outroError("Cancelled; nothing was removed. Run `stack remove --all` to try again.");
       return;
     }
   }
@@ -240,7 +241,7 @@ async function runRemoveJson(
   try {
     config = await readConfig();
   } catch (err) {
-    fail((err as Error).message);
+    fail(explainUnexpected(err));
     return;
   }
 

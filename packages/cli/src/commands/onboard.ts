@@ -6,6 +6,7 @@ import {
   planOnboarding,
   undoOnboarding,
 } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors } from "../ui.ts";
@@ -61,7 +62,7 @@ export const onboardCommand = defineCommand({
         }
         if (r.refused.length > 0) process.exitCode = EXIT_CODES.ERROR;
       } catch (err) {
-        const message = (err as Error).message;
+        const message = explainUnexpected(err);
         if (args.json) console.log(JSON.stringify({ error: message }));
         console.error(colors.red(message));
         process.exitCode = EXIT_CODES.ERROR;
