@@ -17,6 +17,7 @@ import {
   patLogin,
   stringFields,
   tryRevealSecret,
+  verifyJson,
 } from "./_helpers.ts";
 
 /**
@@ -152,18 +153,8 @@ const turso: Provider = {
 
 export default turso;
 
-async function fetchIdentity(token: string): Promise<Record<string, string> | undefined> {
-  try {
-    // Idempotent GET — retry transient failures during token validation.
-    const res = await fetchWithRetry(`${API}/auth/validate`, {
-      headers: bearerHeaders(token),
-    });
-    if (!res.ok) return undefined;
-    const body = (await res.json()) as Record<string, unknown>;
-    return stringFields(body);
-  } catch {
-    return undefined;
-  }
+function fetchIdentity(token: string): Promise<Record<string, string> | undefined> {
+  return verifyJson(`${API}/auth/validate`, { headers: bearerHeaders(token) }, stringFields);
 }
 
 async function fetchOrganizations(token: string): Promise<Array<{ slug: string; name: string }>> {

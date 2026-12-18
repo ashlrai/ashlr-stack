@@ -1,5 +1,5 @@
 import { makeApiKeyProvider } from "./_api-key.ts";
-import { verifyFetch } from "./_helpers.ts";
+import { bearerHeaders, verifyJson } from "./_helpers.ts";
 
 export default makeApiKeyProvider({
   name: "railway",
@@ -9,27 +9,20 @@ export default makeApiKeyProvider({
   secretName: "RAILWAY_TOKEN",
   howTo: "Create a team or personal token at https://railway.app/account/tokens",
   dashboard: "https://railway.app/dashboard",
-  async verify(key) {
-    try {
-      // GraphQL POST, but it's a read-only `{ me }` query — safe to retry,
-      // so we explicitly opt the helper into idempotent semantics.
-      const res = await verifyFetch("https://backboard.railway.app/graphql/v2", {
+  // GraphQL POST, but it's a read-only `{ me }` query — safe to retry, and
+  // verifyJson opts every verify call into idempotent semantics.
+  verify: (key) =>
+    verifyJson(
+      "https://backboard.railway.app/graphql/v2",
+      {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          Authorization: `Bearer ${key}`,
-        },
+        headers: bearerHeaders(key, { "content-type": "application/json" }),
         body: JSON.stringify({ query: "{ me { id email } }" }),
-      });
-      if (!res.ok) return undefined;
-      const body = (await res.json()) as { data?: { me?: { id?: string; email?: string } } };
-      if (!body.data?.me?.id) return undefined;
-      return {
-        id: body.data.me.id,
-        ...(body.data.me.email ? { email: body.data.me.email } : {}),
-      };
-    } catch {
-      return undefined;
-    }
-  },
+      },
+      (body: { data?: { me?: { id?: string; email?: string } } }) => {
+        const me = body.data?.me;
+        if (!me?.id) return undefined;
+        return { id: me.id, ...(me.email ? { email: me.email } : {}) };
+      },
+    ),
 });

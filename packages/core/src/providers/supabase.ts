@@ -24,6 +24,7 @@ import {
   promptSecret,
   stringFields,
   tryRevealSecret,
+  verifyJson,
 } from "./_helpers.ts";
 
 /**
@@ -203,7 +204,7 @@ const supabase: Provider = {
     try {
       // GET against the REST root. Safe to retry on transient 5xx / 429.
       const res = await fetchWithRetry(`https://${entry.resource_id}.supabase.co/rest/v1/`, {
-        headers: { apikey: anon, Authorization: `Bearer ${anon}` },
+        headers: bearerHeaders(anon, { apikey: anon }),
       });
       const latencyMs = Date.now() - start;
       if (res.ok) return { kind: "ok", latencyMs };
@@ -259,17 +260,8 @@ function authHeaders(token: string): NonNullable<RequestInit["headers"]> {
   return bearerHeaders(token, { "content-type": "application/json" });
 }
 
-async function fetchIdentity(token: string): Promise<SupabaseIdentity | undefined> {
-  try {
-    // Idempotent GET — retry transient 429/5xx so a flapping Supabase gateway
-    // doesn't force the user to re-paste their PAT.
-    const res = await fetchWithRetry(`${API}/v1/profile`, { headers: authHeaders(token) });
-    if (!res.ok) return undefined;
-    const body = (await res.json()) as Record<string, unknown>;
-    return stringFields(body);
-  } catch {
-    return undefined;
-  }
+function fetchIdentity(token: string): Promise<SupabaseIdentity | undefined> {
+  return verifyJson(`${API}/v1/profile`, { headers: authHeaders(token) }, stringFields);
 }
 
 async function fetchOrganizations(token: string): Promise<SupabaseOrg[]> {

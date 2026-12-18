@@ -1,4 +1,5 @@
 import { makeApiKeyProvider, verifyListCount } from "./_api-key.ts";
+import { bearerHeaders } from "./_helpers.ts";
 
 export default makeApiKeyProvider({
   name: "deepseek",
@@ -9,9 +10,5 @@ export default makeApiKeyProvider({
   howTo: "Create a key at https://platform.deepseek.com/api_keys",
   dashboard: "https://platform.deepseek.com",
   verify: (key) =>
-    verifyListCount(
-      "https://api.deepseek.com/v1/models",
-      { Authorization: `Bearer ${key}` },
-      "models",
-    ),
+    verifyListCount("https://api.deepseek.com/v1/models", bearerHeaders(key), "models"),
 });

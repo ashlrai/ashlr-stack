@@ -1,6 +1,7 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { readJsonFile } from "@ashlr/stack-core/json-file";
 import pc from "picocolors";
 
 const REGISTRY_URL = "https://registry.npmjs.org/@ashlr/stack/latest";
@@ -53,8 +54,7 @@ export function isNewer(current: string, remote: string): boolean {
 
 async function readCache(file: string): Promise<CacheEntry | null> {
   try {
-    const raw = await readFile(file, "utf8");
-    return JSON.parse(raw) as CacheEntry;
+    return await readJsonFile<CacheEntry>(file);
   } catch {
     return null;
   }
@@ -62,7 +62,7 @@ async function readCache(file: string): Promise<CacheEntry | null> {
 
 async function writeCache(file: string, entry: CacheEntry): Promise<void> {
   try {
-    await mkdir(join(file, ".."), { recursive: true });
+    await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(entry), "utf8");
   } catch {
     // non-fatal

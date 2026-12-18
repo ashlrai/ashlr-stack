@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
-import { statSync } from "node:fs";
-import { delimiter, resolve } from "node:path";
-import { phantomSpawnTarget, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
+import {
+  phantomSpawnTarget,
+  resolvePathCommand,
+  windowsScriptLaunch,
+} from "../../../core/src/phantom-process.ts";
 import { envelope, worst } from "./doctor-envelope.ts";
 
 export const DOCTOR_REPOS = [
@@ -15,22 +17,6 @@ export const DOCTOR_REPOS = [
 ].map((name) => `ashlrai/${name}`);
 const REPO_TIMEOUT_MS = 5000;
 export type GhRunner = (args: string[], signal: AbortSignal) => Promise<string>;
-
-function findGh(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const names = process.platform === "win32" ? ["gh", "gh.exe", "gh.cmd", "gh.bat"] : ["gh"];
-  for (const dir of (env.PATH ?? env.Path ?? "").split(delimiter)) {
-    if (!dir) continue;
-    for (const name of names) {
-      const candidate = resolve(dir, name);
-      try {
-        if (statSync(candidate).isFile()) return candidate;
-      } catch {
-        // Keep looking.
-      }
-    }
-  }
-  return undefined;
-}
 
 /**
  * `gh` routed through `locus exec` — the fleet collectors' runner, which
@@ -52,7 +38,7 @@ export function locusGh(options: { timeoutMs?: number; maxBuffer?: number } = {}
 
 export const runGh: GhRunner = (args, signal) =>
   new Promise((resolvePromise, reject) => {
-    const binary = findGh();
+    const binary = resolvePathCommand("gh");
     if (!binary) {
       reject(Object.assign(new Error("gh not found"), { code: "ENOENT" }));
       return;

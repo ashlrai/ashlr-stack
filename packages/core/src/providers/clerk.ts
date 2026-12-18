@@ -1,5 +1,5 @@
 import { makeApiKeyProvider } from "./_api-key.ts";
-import { verifyFetch } from "./_helpers.ts";
+import { bearerHeaders, verifyFetch } from "./_helpers.ts";
 
 export default makeApiKeyProvider({
   name: "clerk",
@@ -12,7 +12,7 @@ export default makeApiKeyProvider({
   async verify(key) {
     try {
       const res = await verifyFetch("https://api.clerk.com/v1/jwks", {
-        headers: { Authorization: `Bearer ${key}` },
+        headers: bearerHeaders(key),
       });
       if (!res.ok) return undefined;
       return { verified: "true" };

@@ -103,6 +103,26 @@ export function verifyFetch(
 }
 
 /**
+ * The one credential check every provider `verify` and identity probe runs:
+ * a retried read-only call (`verifyFetch`), then `pick` maps the JSON body to
+ * the identity record. A non-2xx answer, a network error, a bad body or a
+ * throwing `pick` all return `undefined`, so a verify never throws.
+ */
+export async function verifyJson<T>(
+  input: string,
+  init: RequestInit | undefined,
+  pick: (body: T) => Record<string, string> | undefined,
+): Promise<Record<string, string> | undefined> {
+  try {
+    const res = await verifyFetch(input, init);
+    if (!res.ok) return undefined;
+    return pick((await res.json()) as T);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Redact all but the last `keepLast` characters of a secret for safe display.
  * Always show at least a few asterisks so log lines that include the redacted
  * value still read clearly. Short strings get fully hidden — the suffix alone
@@ -125,7 +145,7 @@ export function scrub(value: string, keepLast = 4): string {
 export function bearerHeaders(
   token: string,
   extra?: Record<string, string>,
-): NonNullable<RequestInit["headers"]> {
+): Record<string, string> {
   return { Authorization: `Bearer ${token}`, ...extra };
 }
 

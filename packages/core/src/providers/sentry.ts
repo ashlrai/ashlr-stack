@@ -10,7 +10,7 @@ import type {
   ProvisionOpts,
   Resource,
 } from "./_base.ts";
-import { bearerHeaders, patLogin, stringFields, tryRevealSecret } from "./_helpers.ts";
+import { bearerHeaders, patLogin, stringFields, tryRevealSecret, verifyJson } from "./_helpers.ts";
 
 /**
  * Sentry — error tracking. v1 uses an Auth Token (users create one at
@@ -144,19 +144,8 @@ function parseResourceId(id: string): { orgSlug: string; projectSlug: string } |
   return { orgSlug, projectSlug };
 }
 
-async function fetchIdentity(token: string): Promise<Record<string, string> | undefined> {
-  try {
-    // Idempotent GET — retry so a flaky Sentry gateway doesn't force re-paste.
-    const res = await fetchWithRetry(`${API}/users/me/`, {
-      headers: bearerHeaders(token),
-    });
-    if (!res.ok) return undefined;
-    const body = (await res.json()) as Record<string, unknown>;
-    return stringFields(body);
-  } catch {
-    // Network errors surface in healthchecks; don't let them throw uncaught.
-    return undefined;
-  }
+function fetchIdentity(token: string): Promise<Record<string, string> | undefined> {
+  return verifyJson(`${API}/users/me/`, { headers: bearerHeaders(token) }, stringFields);
 }
 
 async function fetchOrgs(token: string): Promise<Array<{ slug: string; name: string }>> {

@@ -46,7 +46,7 @@ export async function runCatalogTool(
       // The CLI's --json error path: the message on stderr, exit 1.
       if (!result.ok) return { stdout: "", stderr: `${result.problem}\n`, code: 1 };
       return {
-        stdout: `${JSON.stringify({ hits: result.hits }, null, 2)}\n`,
+        stdout: formatJson({ hits: result.hits }),
         stderr: "",
         code: 0,
       };
@@ -115,7 +115,7 @@ export async function runCatalogTool(
       try {
         const config = await readConfig(cwd);
         return {
-          stdout: `${JSON.stringify(buildListReport(config), null, 2)}\n`,
+          stdout: formatJson(buildListReport(config)),
           stderr: "",
           code: 0,
         };
@@ -137,7 +137,7 @@ export async function runCatalogTool(
       try {
         const config = await readConfig(cwd);
         return {
-          stdout: `${JSON.stringify(await buildDepsReport(config), null, 2)}\n`,
+          stdout: formatJson(await buildDepsReport(config)),
           stderr: "",
           code: 0,
         };
@@ -155,7 +155,7 @@ export async function runCatalogTool(
       if (input.json !== true) return undefined;
       const { buildProjectsReport } = await import("@ashlr/stack-core/reports");
       return {
-        stdout: `${JSON.stringify(await buildProjectsReport(), null, 2)}\n`,
+        stdout: formatJson(await buildProjectsReport()),
         stderr: "",
         code: 0,
       };

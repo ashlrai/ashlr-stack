@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
-import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, realpath, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { readJsonFile } from "@ashlr/stack-core/json-file";
 import { resolvePathCommand, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
 
 const exec = promisify(execFile);
@@ -41,7 +42,9 @@ export function isReleaseVersion(version: unknown): version is string {
 }
 
 async function health(directory: string, version: string, runner: UpgradeRunner): Promise<void> {
-  const manifest = JSON.parse(await readFile(join(directory, "package.json"), "utf8"));
+  const manifest = await readJsonFile<{ name?: unknown; version?: unknown }>(
+    join(directory, "package.json"),
+  );
   if (manifest.name !== PACKAGE || manifest.version !== version) {
     throw new Error(
       "Installed package identity does not match the requested release. Run `npm install --global @ashlr/stack@latest` yourself, then check `stack --version`.",
