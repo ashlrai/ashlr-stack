@@ -55,6 +55,8 @@ See [Phantom wire data flow](phantom-wire-data-flow.md) for the typed API.
 
 [Phantom wire example source map](phantom-wire-example-source-map.md) points to the code that generates the webhook examples.
 
+See [Phantom wire example caveats](phantom-wire-example-caveats.md) for the short, plain-language limits of the generated example.
+
 See [Phantom wire assumptions](phantom-wire-assumptions.md) for the trust limits and typed API.
 
 Use the [Phantom wire review questions](phantom-wire-review-questions.md) to review a recipe and its wiring.
