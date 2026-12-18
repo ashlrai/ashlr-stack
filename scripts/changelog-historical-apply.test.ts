@@ -25,7 +25,7 @@ function hasScopedHistoricalDescription(changelog: string): boolean {
   const entries = release.split("\n").filter((line) => line.startsWith(entryStart));
   if (entries.length !== 1) return false;
   const entry = entries[0];
-  if (!entry.includes(historicalDescription)) return false;
+  if (entry.split(historicalDescription).length - 1 !== 1) return false;
   return release.split("\n").filter((line) => line.includes(historicalDescription)).length === 1;
 }
 
@@ -49,7 +49,7 @@ test.each(paths)("%s scopes the historical placeholder description to the origin
   const release = originalApplyRelease(changelog);
   const entry = originalApplyEntry(release);
 
-  expect(entry).toContain(historicalDescription);
+  expect(entry.split(historicalDescription).length - 1).toBe(1);
   expect(release.split("\n").filter((line) => line.includes(historicalDescription))).toEqual([entry]);
   expect(hasScopedHistoricalDescription(changelog)).toBe(true);
 
@@ -65,4 +65,7 @@ test.each(paths)("%s scopes the historical placeholder description to the origin
 
   const duplicatedElsewhere = changelog.replace(entry, `${entry}\n${nearbyEntry} ${historicalDescription}`);
   expect(hasScopedHistoricalDescription(duplicatedElsewhere)).toBe(false);
+
+  const duplicatedWithinEntry = changelog.replace(entry, `${entry} ${historicalDescription}`);
+  expect(hasScopedHistoricalDescription(duplicatedWithinEntry)).toBe(false);
 });
