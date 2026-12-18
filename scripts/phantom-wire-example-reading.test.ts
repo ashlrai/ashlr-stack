@@ -11,6 +11,8 @@ const QUOTED_SECURITY_REMINDER = "TODO(security): signature verification is NOT 
 const REVIEW_URL = new URL("../docs/phantom-wire-example-review.md", import.meta.url);
 const WIRING_GUIDE_URL = new URL("../docs/phantom-wiring-status.md", import.meta.url);
 const REPO_ROOT = realpathSync(new URL("../", import.meta.url));
+const BODY_READ_LINE = "//   const body = await req.text();";
+const SUCCESS_LINE = '//   return new Response("ok", { status: 200 });';
 
 function relativeFileLinks(markdown: string): string[] {
   const stripped = stripMarkdownCode(markdown);
@@ -38,6 +40,26 @@ function resolvesInsideRepository(link: string, document: URL, root = REPO_ROOT)
 
 function occurrenceCount(text: string, needle: string): number {
   return text.split(needle).length - 1;
+}
+
+function generatedReminderBlock(text: string): string {
+  const lines = text.split("\n");
+  const bodyLine = lines.indexOf(BODY_READ_LINE);
+  const successLine = lines.indexOf(SUCCESS_LINE);
+  expect(bodyLine).toBeGreaterThanOrEqual(0);
+  expect(successLine).toBeGreaterThan(bodyLine + 1);
+  const reminderLines = lines.slice(bodyLine + 1, successLine);
+  expect(reminderLines.length).toBeGreaterThan(0);
+  return reminderLines.join("\n");
+}
+
+function documentedReminderBlock(doc: string): string {
+  const block = doc.match(
+    /```ts\n(?:[^\n]*\n)*?\/\/   const body = await req\.text\(\);\n([\s\S]*?)\n\/\/   return new Response\("ok", \{ status: 200 \}\);\n\/\/ }\n```/,
+  )?.[1];
+  expect(block).toBeDefined();
+  if (!block) throw new Error("Missing documented reminder block");
+  return block;
 }
 
 describe("Phantom wire example reading note", () => {
@@ -110,6 +132,10 @@ describe("Phantom wire example reading note", () => {
     expect(doc).toContain("unauthenticated, attacker-controlled input");
     expect(doc).toContain("it is a reminder, not a verifier");
 
+    const documentedBlock = documentedReminderBlock(doc);
+    expect(documentedBlock).toContain(`//   // ${reminder}`);
+    expect(documentedBlock.split("\n").every((line) => line.startsWith("//   // "))).toBe(true);
+
     const harness = setupFakePhantom();
     try {
       const result = await wirePhantomForRecipe(
@@ -122,6 +148,7 @@ describe("Phantom wire example reading note", () => {
       expect(stub).toContain(`//   // ${reminder}`);
       expect(stub).toContain("//   const body = await req.text();\n//   // TODO(security):");
       expect(stub.split("\n").every((line) => !line || line.startsWith("//"))).toBe(true);
+      expect(generatedReminderBlock(stub)).toBe(documentedBlock);
     } finally {
       harness.cleanup();
     }
