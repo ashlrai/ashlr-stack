@@ -72,7 +72,11 @@ export async function startLaneBridge(opts: { upstreams?: UpstreamSpec[]; port?:
         }
         status[spec.id] = { ok: true, tools: tools.length };
       } catch (err) {
-        status[spec.id] = { ok: false, tools: 0, error: (err as Error).message };
+        status[spec.id] = {
+          ok: false,
+          tools: 0,
+          error: `could not start \`${[spec.command, ...spec.args].join(" ")}\`: ${(err as Error).message} — check that it is installed and on PATH`,
+        };
         await client.close().catch(() => {});
       }
     }),

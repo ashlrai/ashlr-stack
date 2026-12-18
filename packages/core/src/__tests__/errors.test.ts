@@ -125,6 +125,30 @@ describe("SourceDirectoryNotFoundError", () => {
   });
 });
 
+describe("PhantomTimeoutError", () => {
+  test("names the verb, the budget and the fix, as a StackError", async () => {
+    const { PhantomTimeoutError } = await import("../phantom.ts");
+    const err = new PhantomTimeoutError(["list"], 2000);
+    expect(err).toBeInstanceOf(StackError);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.name).toBe("PhantomTimeoutError");
+    expect(err.code).toBe("PHANTOM_TIMEOUT");
+    expect(err.message).toContain("phantom list timed out after 2000ms");
+    expect(err.message).toContain("`phantom list`");
+    expect(err.message).toContain("brew upgrade ashlrai/phantom/phantom");
+    // A StackError's message already carries the fix, so it passes through.
+    expect(explainUnexpected(err)).toBe(err.message);
+  });
+
+  test("an unknown budget says 'timed out' without a literal '?ms'", async () => {
+    const { PhantomTimeoutError } = await import("../phantom.ts");
+    const err = new PhantomTimeoutError(["status"], undefined);
+    expect(err.message).toContain("phantom status timed out");
+    expect(err.message).not.toContain("?ms");
+    expect(err.message).toContain("`phantom status`");
+  });
+});
+
 describe("closestName", () => {
   test("matches within two edits, case-insensitively", () => {
     expect(closestName("Supabse", ["neon", "supabase"])).toBe("supabase");

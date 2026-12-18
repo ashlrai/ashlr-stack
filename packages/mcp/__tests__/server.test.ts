@@ -312,3 +312,41 @@ describe("MCP CLI completion", () => {
     }
   });
 });
+
+describe("MCP spawn failure hints", () => {
+  // A non-executable STACK_BIN (a file exists but cannot be launched) reports
+  // a spawn error other than ENOENT; the tool result must say what to fix.
+  test.skipIf(process.platform === "win32")(
+    "a non-executable STACK_BIN names it and the fix",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), "stack-mcp-eacces-"));
+      const fake = join(root, "stack");
+      writeFileSync(fake, "not an executable\n", { mode: 0o644 });
+      const fixtureClient = new Client({ name: "bad-bin-test", version: "0.0.1" });
+      const fixtureTransport = new StdioClientTransport({
+        command: "node",
+        args: [SERVER_PATH],
+        env: {
+          STACK_BIN: fake, HOME: root, TMPDIR: root,
+          PATH: process.env.PATH ?? "",
+        },
+      });
+      try {
+        await fixtureClient.connect(fixtureTransport);
+        const result = (await fixtureClient.callTool({
+          name: "stack_providers",
+          arguments: {},
+        })) as { isError?: boolean; content: Array<{ text: string }> };
+        expect(result.isError).toBe(true);
+        const text = result.content[0]?.text ?? "";
+        expect(text).toContain("Could not run the 'stack' CLI");
+        expect(text).toContain("permission denied");
+        expect(text).toContain("STACK_BIN");
+        expect(text).not.toContain("raw node text");
+      } finally {
+        await fixtureClient.close();
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+});

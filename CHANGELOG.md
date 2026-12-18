@@ -33,6 +33,7 @@
 - `stack <command>` starts the command module's fetch while the dispatcher modules are still loading instead of after them, so a dispatched run overlaps ~10-25 ms of serial module loading on the Bun paths (release binaries and `bun run`); the npm Node path is unchanged.
 - The interactive update check no longer holds a finished command open: it is abandoned 300 ms after the command ends (it could delay exit up to 1.5 s on a slow or blocked network), and a failed check is retried after an hour instead of on every command.
 - Removed the deprecated `ensureInitialized` alias of `assertProjectInitialized` from `@ashlr/stack-core`; no shipped caller used it. Unused `materialize` context parameters now carry the `_ctx` convention, and stale imports and test-helper surface are trimmed.
+- More errors say the fix. A `phantom` call that times out (`PHANTOM_TIMEOUT`) names the verb that hung and says to run it in a terminal and upgrade Phantom Secrets. `stack exec --as` refused for a missing or unreadable Locus names `stack doctor --ecosystem --install locus`. `stack fleet-act`, `fleet-stream`, `fleet-waste` and `fleet-match` argument errors show the accepted form and a working example. The MCP server names the binary and the fix when `stack` is on disk but cannot start (permissions, not just PATH), and a dead `local-lane` upstream names the command and says to check it is installed.
 
 **Documentation**
 

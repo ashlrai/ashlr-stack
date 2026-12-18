@@ -21,7 +21,9 @@ export async function collectFleetWaste(metrics: string, hours = 1, now = Date.n
     !Number.isFinite(new Date(start).getTime()) ||
     !Number.isFinite(new Date(now).getTime())
   )
-    throw new Error("Hours must be a positive finite window.");
+    throw new Error(
+      "--hours must be a positive number (fractional is fine), for example `stack fleet-waste --hours 24`.",
+    );
   const lanes = new Map<string, Lane>();
   let malformedLines = 0;
   try {
@@ -93,7 +95,9 @@ export async function collectFleetWaste(metrics: string, hours = 1, now = Date.n
     }
   } catch {
     // Never echo input rows, paths or OS error bodies, which may contain secrets.
-    throw new Error("Cannot read fleet waste metrics; expected a readable regular JSONL file.");
+    throw new Error(
+      "Cannot read fleet waste metrics; expected a readable regular JSONL file. Pass --metrics <path> pointing at the jobs log (default ~/.ashlr-runs/metrics/jobs.jsonl).",
+    );
   }
   return {
     schemaVersion: 1,

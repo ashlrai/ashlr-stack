@@ -26,14 +26,20 @@ export function validateFleetAction(input: Record<string, unknown>): Action {
   const verb = input.verb;
   const allowed =
     typeof verb === "string" && Object.hasOwn(fields, verb) ? fields[verb] : undefined;
-  if (!allowed) throw new Error("Expected pause, resume, kill, reassign, slots or steer.");
-  if (Object.keys(input).some((key) => key !== "verb" && !allowed.includes(key)))
-    throw new Error("Unexpected field for fleet action.");
+  if (!allowed)
+    throw new Error(
+      `Expected a fleet action verb — pause, resume, kill, reassign, slots or steer — for example \`stack fleet-act slots --lane devin --slots 2\`.`,
+    );
+  const extra = Object.keys(input).filter((key) => key !== "verb" && !allowed.includes(key));
+  if (extra.length > 0)
+    throw new Error(
+      `Unexpected field${extra.length === 1 ? "" : "s"} for ${verb}: ${extra.join(", ")}. ${verb} takes: ${allowed.join(", ")}.`,
+    );
   for (const key of allowed) {
     const value = input[key];
     if (key === "slots") {
       if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-        throw new Error("slots must be a nonnegative safe integer.");
+        throw new Error("slots must be a nonnegative integer, for example `--slots 2`.");
     } else if (key === "message") {
       if (
         typeof value !== "string" ||
@@ -41,10 +47,12 @@ export function validateFleetAction(input: Record<string, unknown>): Action {
         value.length > 4096 ||
         [...value].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
       )
-        throw new Error("message must contain 1–4096 characters without control characters.");
+        throw new Error(
+          "message must contain 1–4096 characters without control characters. Pass it with `--message \"...\"`.",
+        );
     } else if (typeof value !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(value)) {
       throw new Error(
-        `${key} must be a 1–128 character identifier (letters, digits, underscore, hyphen).`,
+        `${key} must be a 1–128 character identifier (letters, digits, underscore, hyphen). Pass it with \`--${key} <value>\`.`,
       );
     }
   }
@@ -57,7 +65,8 @@ export async function requestFleetAction(
   options: { queue?: string; apply?: boolean; dryRun?: boolean } = {},
 ) {
   const action = validateFleetAction(input);
-  if (options.apply && options.dryRun) throw new Error("Use either --apply or --dry-run.");
+  if (options.apply && options.dryRun)
+    throw new Error("Use either --apply or --dry-run, not both (dry-run previews; --apply writes the request).");
   const record = {
     schemaVersion: 1,
     requestId: randomUUID(),
@@ -74,7 +83,9 @@ export async function requestFleetAction(
     try {
       const existing = await lstat(auditPath);
       if (existing.isSymbolicLink() || !existing.isFile())
-        throw new Error("Fleet audit destination must be a regular file.");
+        throw new Error(
+          `Fleet audit destination ${auditPath} is not a regular file; remove or replace it, then retry.`,
+        );
     } catch (error) {
       if (!isEnoent(error)) throw error;
     }
@@ -86,7 +97,9 @@ export async function requestFleetAction(
     try {
       const opened = await lstat(auditPath);
       if (opened.isSymbolicLink() || !opened.isFile())
-        throw new Error("Fleet audit destination must be a regular file.");
+        throw new Error(
+          `Fleet audit destination ${auditPath} is not a regular file; remove or replace it, then retry.`,
+        );
       await file.writeFile(`${JSON.stringify(record)}\n`);
       await file.sync();
     } finally {
@@ -121,7 +134,10 @@ export const fleetActCommand = defineCommand({
     json: { type: "boolean", description: "Emit schemaVersion 1 JSON." },
   },
   async run({ args }) {
-    if (args._.length !== 1) throw new Error("Expected exactly one fleet action verb.");
+    if (args._.length !== 1)
+      throw new Error(
+        "Expected exactly one fleet action verb. Usage: `stack fleet-act <pause|resume|kill|reassign|slots|steer> [--lane|--job|--slots|--message <value>]` (see `stack fleet-act --help`).",
+      );
     const input: Record<string, unknown> = { verb: args.verb };
     for (const key of ["lane", "job", "slots", "message"] as const) {
       if (args[key] !== undefined)
