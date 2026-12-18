@@ -23,8 +23,9 @@ checklists, tickets, logs or command arguments.
   unchecked. Unknown providers are also skipped. Resolve access or provider
   issues using [troubleshooting](apply-troubleshooting.md); zero checked
   counts do not prove the vault is complete or empty.
-- [ ] **Classify each required name.** Compare the name inventory with the
-  recipe and trusted provisioning records. Mark each as missing, present but
+- [ ] **Classify each required name.** Run `phantom list --json`.
+  Compare the name inventory with the recipe and trusted provisioning records.
+  Mark each as missing, present but
   unverified, confirmed placeholder, or verified usable. A present name is
   not evidence of a valid credential, and `not in Phantom` means missing, not
   a stored placeholder. If provenance or validity cannot be established,
@@ -34,7 +35,8 @@ checklists, tickets, logs or command arguments.
 - [ ] **Supply missing credentials.** Obtain each required real credential
   through the provider's normal flow. In a trusted terminal run
   `phantom add <NAME>`, substituting the missing name, and enter the real value
-  when prompted. Do not put the value in the command arguments.
+  when prompted. Automation can use `phantom add <NAME> --stdin` with a trusted
+  secret source. Do not put the value in the command arguments.
 - [ ] **Remediate confirmed placeholders deliberately.** Determine which
   services depend on the entry and arrange a safe replacement with the owner.
   Phantom does not overwrite existing names: after the real credential is
@@ -43,7 +45,8 @@ checklists, tickets, logs or command arguments.
   Removal leaves the name unavailable until it is re-added; do not remove an
   unverified or working credential merely because it is present. Follow the
   installed Phantom's instructions if its behavior differs.
-- [ ] **Verify and close.** Confirm the name is present, then independently
+- [ ] **Verify and close.** Confirm the name is present with `phantom list --json`.
+  Review `stack doctor --json`, then independently
   verify provider access and application behavior without exposing the value.
   Record unresolved names and owners for follow-up. Review webhook stubs if
   applicable: wiring can create them even after provider failures or with an
