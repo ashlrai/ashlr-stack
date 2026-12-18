@@ -62,7 +62,9 @@ test("CLI reads stdin and files, fails safely, and appears in help and completio
   const home = await mkdtemp(join(tmpdir(), "fleet-collisions-"));
   const text = JSON.stringify(fixture);
   const file = join(home, "prs.json");
-  const cli = async (args: string[], input = "", code = 0) => {
+  const missingFile = join(home, "missing.json");
+  const producer = "gh pr list --repo <owner/repo> --state all --json number,state,mergeable,files";
+  const cli = async (args: string[], input = "", code = 0, expectedStderr = "") => {
     const child = Bun.spawn([process.execPath, "run", "packages/cli/src/index.ts", ...args], {
       env: { HOME: home, PATH: "", STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0" },
       stdin: "pipe",
@@ -79,9 +81,7 @@ test("CLI reads stdin and files, fails safely, and appears in help and completio
     if (code === 0) expect(stderr).toBe("");
     else {
       expect(stdout).toBe("");
-      expect(stderr).toBe(
-        "fleet-collisions: cannot read PR JSON; require number,state,mergeable,files.\n",
-      );
+      expect(stderr).toBe(expectedStderr);
       expect(stderr).not.toContain("private-input");
     }
     return stdout;
@@ -93,9 +93,24 @@ test("CLI reads stdin and files, fails safely, and appears in help and completio
         expect(JSON.parse(await cli([...command, ...args], text))).toEqual(
           collectFleetCollisions(fixture),
         );
-      await cli(command, "private-input", 1);
-      await cli(command, "{}", 1);
-      await cli([...command, "--file", join(home, "private-input")], "", 1);
+      await cli(
+        command,
+        "private-input",
+        1,
+        `fleet-collisions: stdin is not valid JSON. Expected the output of \`${producer}\`.\n`,
+      );
+      await cli(
+        command,
+        "{}",
+        1,
+        `fleet-collisions: stdin is not the shape this report needs (Expected a gh PR JSON array). Expected the output of \`${producer}\`.\n`,
+      );
+      await cli(
+        [...command, "--file", missingFile],
+        "",
+        1,
+        `fleet-collisions: cannot read ${missingFile}: it does not exist. Generate the input with \`${producer} > prs.json\`, then pass --file prs.json.\n`,
+      );
       expect(await cli([...command, "--help"])).toContain("--file");
     }
     expect(await readFile(file, "utf8")).toBe(text);
