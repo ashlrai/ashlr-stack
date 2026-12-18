@@ -4,6 +4,9 @@ import { join } from "node:path";
 
 const releaseHeading = "## 0.1.0 — 2026-04-19 (superseded by 0.1.1)\n";
 const entryStart = "- **`stack apply [recipe-id]`**";
+const historicalDescription =
+  "Historically, wiring attempted to write a `TODO_STACK_APPLY` placeholder for each declared secret, " +
+  "but those calls failed; the 0.2.1 fix above removed the attempts.";
 
 function originalApplyRelease(changelog: string): string {
   const release = changelog.split(releaseHeading)[1]?.split("\n## ")[0];
@@ -32,13 +35,39 @@ test("the original stack apply entry describes the end of placeholder writes", (
   expect(entry).toContain("run `phantom add <NAME>` from a trusted terminal and enter the real value");
 });
 
-test("the historical placeholder description is scoped to the original apply entry", () => {
-  const changelog = readFileSync(join(import.meta.dir, "..", "CHANGELOG.md"), "utf8");
+function expectHistoricalDescriptionScope(changelog: string): void {
   const release = originalApplyRelease(changelog);
   const entry = originalApplyEntry(release);
-  const historicalDescription = "Historically, wiring attempted to write a `TODO_STACK_APPLY` placeholder";
 
   expect(entry).toContain(historicalDescription);
-  expect(release.split("\n").filter((line) => line.includes(historicalDescription))).toEqual([entry]);
+  expect(changelog.split("\n").filter((line) => line.includes(historicalDescription))).toEqual([entry]);
   expect(release.split("\n").filter((line) => line.includes("TODO_STACK_APPLY"))).toEqual([entry]);
+}
+
+test.each(["CHANGELOG.md", "packages/site/src/data/CHANGELOG.md"])(
+  "the historical placeholder description is scoped to the original apply entry in %s",
+  (path) => {
+    const changelog = readFileSync(join(import.meta.dir, "..", path), "utf8");
+    expectHistoricalDescriptionScope(changelog);
+  },
+);
+
+test.each([
+  "- **`stack recommend [query]`**",
+  "- **`stack apply` stops attempting to write placeholder secrets.**",
+])("the scope check rejects moving the historical description to %s", (destinationStart) => {
+  const changelog = readFileSync(join(import.meta.dir, "..", "CHANGELOG.md"), "utf8");
+  expectHistoricalDescriptionScope(changelog);
+
+  const entry = originalApplyEntry(originalApplyRelease(changelog));
+  const destinations = changelog.split("\n").filter((line) => line.startsWith(destinationStart));
+  expect(destinations).toHaveLength(1);
+  const destination = `${destinations[0]} ${historicalDescription}`;
+  const moved = changelog
+    .replace(entry, entry.replace(` ${historicalDescription}`, ""))
+    .replace(destinations[0], destination);
+
+  // The complete description is still present, but under a different entry.
+  expect(moved.split("\n").filter((line) => line.includes(historicalDescription))).toEqual([destination]);
+  expect(() => expectHistoricalDescriptionScope(moved)).toThrow();
 });
