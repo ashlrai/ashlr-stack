@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# scripts/sync-phantom-brand.sh — copy Phantom Secrets' logo + favicon from
-# the sister repo into Stack's site public assets.
+# scripts/sync-phantom-brand.sh — copy Phantom Secrets' logo from the sister
+# repo into Stack's site public assets.
 #
 # Run from anywhere (pathing is resolved from the script file). Used by
 # `packages/site/package.json`'s sync-phantom-brand script (which runs
@@ -25,7 +25,7 @@ if [[ ! -d "$SRC" ]]; then
   exit 0
 fi
 
-for asset in logo.svg favicon.svg; do
+for asset in logo.svg; do
   if [[ -f "$SRC/$asset" ]]; then
     cp -f "$SRC/$asset" "$DEST/$asset"
     echo "  sync-phantom-brand: copied $asset"
