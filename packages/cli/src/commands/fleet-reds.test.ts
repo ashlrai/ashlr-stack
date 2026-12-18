@@ -398,6 +398,26 @@ test("TAP TODO failure followed by a real failure reports the real failure", () 
   expect(firstFailingTest(ghLog)).toBe("real failure");
 });
 
+test("a real TAP failure followed by a TODO failure still reports the real failure", () => {
+  const tap = [
+    "TAP version 13",
+    "ok 1 - passing",
+    "not ok 2 - real failure",
+    "not ok 3 - expected follow-up # TODO pending fix",
+    "1..3",
+  ].join("\n");
+  for (const log of [
+    tap,
+    tap
+      .split("\n")
+      .map((line) => `Test job\tRun tests\t2026-11-09T05:00:00.0000000Z \x1b[31m${line}\x1b[0m`)
+      .join("\r\n"),
+  ]) {
+    expect(failingTests(log)).toEqual(["real failure"]);
+    expect(firstFailingTest(log)).toBe("real failure");
+  }
+});
+
 test("a ✖ failure marked TODO is excluded from reported failures", () => {
   const ts = "Tests\tRun\t2026-11-09T05:00:00.0000000Z ";
   // Only TODO-marked failures: nothing to report.
