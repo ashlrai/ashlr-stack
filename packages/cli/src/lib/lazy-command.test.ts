@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ArgsDef, CommandDef } from "citty";
-import { type AnyCommand, lazyCommand } from "./lazy-command.ts";
+import { type AnyCommand, lazyCommand, prefetchLazyCommand } from "./lazy-command.ts";
 
 const resolveValue = async <T>(value: unknown): Promise<T | undefined> =>
   typeof value === "function" ? await (value as () => Promise<T>)() : await (value as T);
@@ -98,6 +98,22 @@ test("run is absent on a loaded command that has none, so citty's own checks app
 test("default delegates through resolveValue", async () => {
   const { stub } = countingLoader({ subCommands: { child: {} }, default: "child" });
   expect(await resolveValue(stub.default)).toBe("child");
+});
+
+test("prefetchLazyCommand starts the module fetch once, through the shared loader", async () => {
+  const cmd: AnyCommand = { meta: { name: "x", description: "desc" }, args: {} };
+  const { stub, loads } = countingLoader(cmd);
+  prefetchLazyCommand(stub);
+  // The fetch is in flight before any getter is read.
+  expect(loads()).toBe(1);
+  expect(await resolveValue(stub.args)).toEqual({});
+  // The dispatch read resolves the same cached promise — no second import.
+  expect(loads()).toBe(1);
+});
+
+test("prefetchLazyCommand is a no-op on a plain command", () => {
+  expect(() => prefetchLazyCommand({ meta: { name: "x", description: "d" } })).not.toThrow();
+  expect(() => prefetchLazyCommand(undefined)).not.toThrow();
 });
 
 test("setup, cleanup and plugins read the real fields after load", async () => {
