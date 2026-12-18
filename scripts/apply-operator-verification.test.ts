@@ -6,6 +6,13 @@ const path = resolve(import.meta.dir, "../docs/apply-operator-verification.md");
 const doc = readFileSync(path, "utf8");
 const changelog = readFileSync(resolve(import.meta.dir, "../CHANGELOG.md"), "utf8");
 
+function fillMissingValueContexts(source: string): string[] {
+  return source
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => /fill(?:s)? missing values/.test(sentence));
+}
+
 describe("post-apply operator verification", () => {
   it("links the changelog and local recovery guidance", () => {
     expect(doc).toContain("../CHANGELOG.md#030-2026-10-31");
@@ -25,6 +32,18 @@ describe("post-apply operator verification", () => {
     expect(doc).toContain("A name in Phantom only proves");
     expect(doc).toContain("actual\n  application or deployment identity");
     expect(doc).not.toMatch(/phantom add[^`\n]*TODO_STACK_APPLY/);
+  });
+
+  it("limits fill-missing-value language to current guidance rather than apply itself", () => {
+    const contexts = fillMissingValueContexts(doc);
+    expect(contexts).toEqual([
+      "Wiring does not fill missing values; provider setup may separately have stored real credentials.",
+    ]);
+
+    const normalized = doc.replace(/\s+/g, " ");
+    expect(normalized).not.toContain("stack apply fills missing values");
+    expect(normalized).not.toContain("apply fills missing values");
+    expect(normalized).not.toContain("wiring fills missing values");
   });
 
   it("states the no-success, noWire, partial-failure and unreadable-vault wiring conditions", () => {
