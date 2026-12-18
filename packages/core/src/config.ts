@@ -133,18 +133,47 @@ export async function readConfig(cwd: string = process.cwd()): Promise<StackConf
   const localPath = resolveLocalConfigPath(cwd);
   if (!existsSync(shapePath)) throw new ConfigNotFoundError(shapePath);
 
-  const rawShape = parseToml(await readFile(shapePath, "utf-8"));
+  const rawShape = await readConfigToml(shapePath, CONFIG_FILENAME, SHAPE_RECOVERY);
 
   // Detect legacy single-file config — if the top file carries instance fields
   // (project_id at root, or created_at / resource_id inside services), treat it as merged.
   if (isLegacyConfig(rawShape)) return normalizeLegacy(rawShape);
 
   const rawInstance: TomlTable = existsSync(localPath)
-    ? parseToml(await readFile(localPath, "utf-8"))
+    ? await readConfigToml(localPath, LOCAL_FILENAME, LOCAL_RECOVERY)
     : {};
 
   return merge(parseShapeFile(rawShape), parseInstanceFile(rawInstance));
 }
+
+/**
+ * Read and parse one of the two config files. smol-toml's bare error names
+ * neither the file nor a fix, and a bare ENOENT/EACCES does not say the
+ * command can simply be re-run once the file is restored — so wrap both
+ * failures with the path, the original detail, and the recovery step.
+ */
+async function readConfigToml(path: string, name: string, recovery: string): Promise<TomlTable> {
+  let text: string;
+  try {
+    text = await readFile(path, "utf-8");
+  } catch (err) {
+    throw new Error(
+      `Cannot read ${name} at ${path} (${(err as Error).message}). Check the file's permissions with \`ls -l ${path}\`, then re-run the command.`,
+    );
+  }
+  try {
+    return parseToml(text);
+  } catch (err) {
+    throw new Error(`${name} at ${path} is not valid TOML: ${(err as Error).message}\n\n${recovery}`);
+  }
+}
+
+// The committed shape is safe to restore from git; the local instance file is
+// not (it is gitignored), so its recovery names how to rebuild the ids it holds.
+const SHAPE_RECOVERY =
+  "Restore it with `git checkout -- .stack.toml`, or fix the syntax above, then re-run the command.";
+const LOCAL_RECOVERY =
+  "Fix the syntax above, or delete the file and re-attach each service with `stack add <provider> --use <resource-id>`, then re-run the command.";
 
 // ---------------------------------------------------------------------------
 // Write: split and route to the two files, auto-gitignore the local one

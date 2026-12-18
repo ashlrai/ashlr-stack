@@ -20,7 +20,7 @@ import { EXIT_CODES } from "../exit-codes.ts";
 import { colors, intro, outro, outroError, prompts } from "../ui.ts";
 
 /** Validate the whole file before importing, without including values in errors. */
-function parseImportEnv(raw: string): ReturnType<typeof parseEnv> {
+function parseImportEnv(raw: string, from: string): ReturnType<typeof parseEnv> {
   const seen = new Set<string>();
   for (const [index, rawLine] of raw.split(/\r?\n/).entries()) {
     const line = rawLine.trim();
@@ -39,7 +39,10 @@ function parseImportEnv(raw: string): ReturnType<typeof parseEnv> {
     } else if (seen.has(key)) {
       reason = `duplicate key ${key}`;
     }
-    if (reason) throw new Error(`Invalid .env input on line ${index + 1}: ${reason}.`);
+    if (reason)
+      throw new Error(
+        `Invalid .env input on line ${index + 1} of ${from}: ${reason}. Fix that line (each entry must look like KEY=value), then run \`stack import --from ${from}\` again.`,
+      );
     seen.add(key);
   }
   return parseEnv(raw);
@@ -99,7 +102,7 @@ export const importCommand = defineCommand({
 
     let entries: ReturnType<typeof parseEnv>;
     try {
-      entries = parseImportEnv(await readFile(envPath, "utf-8"));
+      entries = parseImportEnv(await readFile(envPath, "utf-8"), String(args.from));
     } catch (err) {
       outroError((err as Error).message);
       return;
@@ -208,7 +211,7 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
       phantomInstalled = false;
     }
 
-    const entries = parseImportEnv(await readFile(envPath, "utf-8"));
+    const entries = parseImportEnv(await readFile(envPath, "utf-8"), from);
     const grouped = groupByProvider(entries.map((e) => e.key));
     const registered = new Set(listProviderNames());
     const detected = Object.keys(grouped).filter((p) => registered.has(p));
