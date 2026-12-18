@@ -6,6 +6,7 @@ import {
   formatOptionalStackMcp,
   planStackAddCommands,
 } from "~/lib/stack-builder-output";
+import ProviderMark from "./ProviderMark";
 
 /**
  * TemplateExplorer shows a catalog-derived plan, not observed setup output.
@@ -19,14 +20,7 @@ export interface Template {
   blurb: string;
   /** Lower-case provider ref names (must match PROVIDERS_REF[].name). */
   refNames: string[];
-  /** Brand-color hex (no #) for accent. */
-  accent?: string;
-  /** Array of per-provider icon SVG paths, pre-resolved Astro-side. */
-  iconPaths: (string | null)[];
-  /** Display names matching iconPaths order. */
-  iconNames: string[];
-  /** Brand colors matching iconPaths order (no #). */
-  iconColors: string[];
+  providers: { name: string; slug: string }[];
 }
 
 interface Props {
@@ -96,33 +90,9 @@ export default function TemplateExplorer({ templates }: Props) {
                     : "2px solid transparent",
                 }}
               >
-                <div className="flex items-center gap-2 mb-2">
-                  {t.iconPaths.map((path, i) => (
-                    <span
-                      key={t.iconNames[i]}
-                      className="w-6 h-6 rounded-md bg-white/5 flex items-center justify-center"
-                      title={t.iconNames[i]}
-                      style={{ ["--brand" as string]: `#${t.iconColors[i]}` }}
-                    >
-                      {path ? (
-                        <svg
-                          viewBox="0 0 24 24"
-                          width="13"
-                          height="13"
-                          fill="currentColor"
-                          className="text-[color:var(--color-ink-200)]"
-                          role="img"
-                          aria-label={t.iconNames[i]}
-                        >
-                          <title>{t.iconNames[i]}</title>
-                          <path d={path} />
-                        </svg>
-                      ) : (
-                        <span className="mono text-[8px] text-[color:var(--color-ink-400)]">
-                          {t.iconNames[i].slice(0, 2).toUpperCase()}
-                        </span>
-                      )}
-                    </span>
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  {t.providers.map((p) => (
+                    <ProviderMark key={p.slug} slug={p.slug} name={p.name} size="small" />
                   ))}
                 </div>
                 <h3

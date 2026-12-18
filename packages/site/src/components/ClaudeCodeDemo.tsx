@@ -86,10 +86,7 @@ export default function ClaudeCodeDemo() {
   }, [inView, reduced]);
 
   return (
-    <div
-      ref={ref}
-      className="panel rounded-2xl overflow-hidden shadow-[0_40px_120px_-40px_rgba(233,107,42,0.22)] relative"
-    >
+    <div ref={ref} className="panel rounded-2xl overflow-hidden relative">
       {/* Chrome */}
       <div className="flex items-center gap-3 px-4 h-10 hairline-bottom">
         <div className="flex items-center gap-1.5">
@@ -239,7 +236,7 @@ function MessageBubble({
                   />
                   <path
                     d="M7 2 A5 5 0 0 1 12 7"
-                    stroke="#f5883e"
+                    stroke="var(--color-blade-400)"
                     strokeWidth="1.75"
                     fill="none"
                     strokeLinecap="round"
@@ -320,8 +317,8 @@ function Avatar({ kind }: { kind: "user" | "assistant" | "tool" }) {
     <div
       className="flex-none w-7 h-7 rounded-full flex items-center justify-center"
       style={{
-        background: "linear-gradient(135deg, rgba(233,107,42,0.16), rgba(233,107,42,0.04))",
-        border: "1px solid rgba(233,107,42,0.35)",
+        background: "var(--color-ink-800)",
+        border: "1px solid var(--line-hover)",
       }}
     >
       <svg
@@ -333,7 +330,7 @@ function Avatar({ kind }: { kind: "user" | "assistant" | "tool" }) {
         aria-label="Tool"
       >
         <title>Tool</title>
-        <path d="M12 3 L21 20 L3 20 Z" fill="#e96b2a" />
+        <path d="M12 3 L21 20 L3 20 Z" fill="var(--color-blade-400)" />
       </svg>
     </div>
   );

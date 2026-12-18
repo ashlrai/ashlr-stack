@@ -39,33 +39,4 @@ export function installScrollChoreo(): void {
       },
     );
   }
-
-  // ─── 2. SVG line-draw on anything with .draw-on-view ──────────────
-  const lines = document.querySelectorAll<SVGPathElement | SVGLineElement>(".draw-on-view");
-  const lineLength = (el: SVGPathElement | SVGLineElement): number => {
-    if (el instanceof SVGLineElement) {
-      const dx = el.x2.baseVal.value - el.x1.baseVal.value;
-      const dy = el.y2.baseVal.value - el.y1.baseVal.value;
-      return Math.hypot(dx, dy) || 400;
-    }
-    return el.getTotalLength();
-  };
-  for (const l of lines) {
-    const len = lineLength(l);
-    l.style.strokeDasharray = `${len}`;
-    l.style.strokeDashoffset = `${len}`;
-    gsap.to(l, {
-      strokeDashoffset: 0,
-      ease: "power2.inOut",
-      duration: 1.2,
-      scrollTrigger: {
-        trigger: l,
-        start: "top 82%",
-        toggleActions: "play none none reverse",
-      },
-    });
-  }
-
-  // ─── 3. Refresh on resize (Lenis triggers this naturally too) ─────
-  window.addEventListener("resize", () => ScrollTrigger.refresh(), { passive: true });
 }

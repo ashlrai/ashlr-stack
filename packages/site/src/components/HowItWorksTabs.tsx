@@ -98,7 +98,7 @@ const AUTO_ADVANCE_MS = 6000;
 export default function HowItWorksTabs() {
   const reduced = usePrefersReducedMotion();
   const [active, setActive] = useState(0);
-  const [auto, setAuto] = useState(!reduced);
+  const [auto, setAuto] = useState(true);
 
   useEffect(() => {
     if (!auto || reduced) return;
@@ -162,7 +162,7 @@ export default function HowItWorksTabs() {
           );
         })}
         {auto && (
-          <div className="hidden lg:flex items-center gap-2 mt-2 mono text-[10px] tracking-[0.12em] uppercase text-[color:var(--color-ink-500)]">
+          <div className="hidden lg:motion-safe:flex items-center gap-2 mt-2 mono text-[10px] tracking-[0.12em] uppercase text-[color:var(--color-ink-500)]">
             <span
               className="w-1.5 h-1.5 bg-[color:var(--color-blade-500)]"
               style={{ animation: "pulse 1600ms ease-in-out infinite" }}
@@ -175,12 +175,9 @@ export default function HowItWorksTabs() {
       {/* Terminal pane */}
       <div
         key={current.id}
-        className="tick-corners panel-steel relative"
+        className="panel-steel relative"
         style={{ borderLeft: "2px solid var(--color-blade-500)", animation: "howFade 320ms ease" }}
       >
-        <span className="tick-tr" />
-        <span className="tick-bl" />
-
         <div
           className="flex items-center justify-between px-4 py-2 border-b border-[color:var(--color-ink-600)]"
           style={{ backgroundColor: "rgba(10, 12, 16, 0.6)" }}

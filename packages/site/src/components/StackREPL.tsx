@@ -406,12 +406,9 @@ export default function StackREPL() {
 
   return (
     <div
-      className="tick-corners panel-steel relative"
+      className="panel-steel relative"
       style={{ borderLeft: "2px solid var(--color-blade-500)" }}
     >
-      <span className="tick-tr" />
-      <span className="tick-bl" />
-
       {/* Titlebar */}
       <div
         className="flex items-center justify-between px-4 py-2 border-b border-[color:var(--color-ink-600)]"

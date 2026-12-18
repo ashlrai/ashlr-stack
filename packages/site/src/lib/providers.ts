@@ -209,7 +209,7 @@ export const PROVIDERS: Provider[] = [
   },
   {
     name: "xAI",
-    slug: "x",
+    slug: "xai",
     category: "AI",
     color: "FFFFFF",
     blurb: "Grok + tool use",
@@ -266,7 +266,7 @@ export const PROVIDERS: Provider[] = [
   },
   {
     name: "Plausible",
-    slug: "plausible",
+    slug: "plausibleanalytics",
     category: "Analytics",
     color: "5850EC",
     blurb: "Privacy-friendly web analytics",
@@ -351,7 +351,7 @@ export const PROVIDERS: Provider[] = [
   },
   {
     name: "SendGrid",
-    slug: "twilio",
+    slug: "sendgrid",
     category: "Email",
     color: "1A82E2",
     blurb: "High-volume transactional mail",
