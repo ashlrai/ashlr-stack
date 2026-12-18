@@ -24,10 +24,10 @@ This guide sets up the tools side by side. Phantom (`phm`), Locus (`locus`), Sta
 
 | Tool | Published | Reviewed source | Check |
 |---|---|---|---|
-| Stack `@ashlr/stack` | 0.3.16 | <!-- fresh:begin version-pin -->0.3.19<!-- fresh:end --> | `npm view @ashlr/stack version` |
-| Stack MCP `ashlr-stack-mcp` | 0.3.16 | <!-- fresh:begin version-pin -->0.3.19<!-- fresh:end --> | `npm view ashlr-stack-mcp version` |
+| Stack `@ashlr/stack` | 0.3.19 | <!-- fresh:begin version-pin -->0.3.19<!-- fresh:end --> | `npm view @ashlr/stack version` |
+| Stack MCP `ashlr-stack-mcp` | 0.3.19 | <!-- fresh:begin version-pin -->0.3.19<!-- fresh:end --> | `npm view ashlr-stack-mcp version` |
 
-The Stack rows were last checked against the npm registry on December 14, 2026 (0.3.16, each package declaring Node.js 20 or newer). The other tools release on their own schedules, so this guide records no version for them: run `npm view @ashlr/phantom version`, `npm view locus-cli version` and `npm view @ashlr/lexicon version`. The locus walkthrough below is from the October 25 run on source 0.5.1; check `locus --help` on your installed version.
+The Stack rows were last checked against the npm registry on December 18, 2026 (0.3.19, each package declaring Node.js 20 or newer). The other tools release on their own schedules, so this guide records no version for them: run `npm view @ashlr/phantom version`, `npm view locus-cli version` and `npm view @ashlr/lexicon version`. The locus walkthrough below is from the October 25 run on source 0.5.1; check `locus --help` on your installed version.
 
 ## 1. Phantom
 
@@ -69,7 +69,7 @@ Notes from the run:
 
 ## 3. Stack
 
-Registry check, December 14, 2026: npm serves 0.3.16 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`, each declaring Node.js 20 or newer. Release binaries and checksums are listed in the [README install section](../README.md#install). Source and published versions are separate artifacts; check `npm view @ashlr/stack version` and your installed `stack --help` before relying on a release-specific flag.
+Registry check, December 18, 2026: npm serves 0.3.19 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`, each declaring Node.js 20 or newer. Release binaries and checksums are listed in the [README install section](../README.md#install). Source and published versions are separate artifacts; check `npm view @ashlr/stack version` and your installed `stack --help` before relying on a release-specific flag.
 
 To run the source checkout (which uses Bun):
 
