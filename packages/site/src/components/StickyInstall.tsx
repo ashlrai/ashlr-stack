@@ -22,13 +22,13 @@ export default function StickyInstall() {
       setDismissed(true);
       return;
     }
-    const onScroll = () => {
-      const y = window.scrollY || window.pageYOffset;
-      setVisible(y > 520);
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    const hero = document.getElementById("hero");
+    if (!hero) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setVisible(entry.boundingClientRect.bottom <= 0);
+    });
+    observer.observe(hero);
+    return () => observer.disconnect();
   }, []);
 
   const copy = async () => {

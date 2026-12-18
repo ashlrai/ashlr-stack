@@ -1,10 +1,8 @@
 ---
 import Base from "~/layouts/Base.astro";
-import DocsHeader from "~/components/docs/DocsHeader.astro";
 import DocsSidebar from "~/components/docs/DocsSidebar.astro";
 import DocsToc from "~/components/docs/DocsToc.astro";
 import PageNav from "~/components/docs/PageNav.astro";
-import Footer from "~/components/Footer.astro";
 import { neighboursOf } from "~/lib/docs-nav";
 import { canonicalUrl } from "~/lib/og";
 import {
@@ -80,7 +78,6 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
   nextLink={next?.href}
   ogType="article"
 >
-  <DocsHeader />
 
   <div class="mx-auto max-w-[1400px] px-5 sm:px-8 pt-8 sm:pt-10 pb-24">
     <div class="flex flex-col items-stretch gap-10 lg:flex-row lg:items-start">
@@ -126,7 +123,6 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
     </div>
   </div>
 
-  <Footer />
 </Base>
 
 <style is:global>
@@ -228,14 +224,14 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
   .docs-prose a:not(.docs-card):not(.unstyled) {
     color: var(--color-magenta-300);
     text-decoration: underline;
-    text-decoration-color: rgba(217, 70, 239, 0.3);
+    text-decoration-color: rgba(129, 140, 248, 0.3);
     text-underline-offset: 3px;
     transition: color 150ms ease, text-decoration-color 150ms ease;
   }
 
   .docs-prose a:not(.docs-card):not(.unstyled):hover {
     color: var(--color-magenta-200);
-    text-decoration-color: rgba(217, 70, 239, 0.7);
+    text-decoration-color: rgba(129, 140, 248, 0.7);
   }
 
   .docs-prose ul,
@@ -277,8 +273,8 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
     font-size: 0.875em;
     padding: 0.1em 0.4em;
     border-radius: 4px;
-    background: rgba(217, 70, 239, 0.08);
-    border: 1px solid rgba(217, 70, 239, 0.15);
+    background: rgba(129, 140, 248, 0.08);
+    border: 1px solid rgba(129, 140, 248, 0.15);
     color: var(--color-magenta-200);
   }
 
@@ -287,7 +283,7 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
     margin: 1.5em 0;
     padding: 1rem 1.25rem;
     background: rgba(0, 0, 0, 0.45) !important;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line);
     border-radius: 10px;
     overflow-x: auto;
     font-size: 13px;
@@ -313,7 +309,7 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
     padding: 0.25rem 0 0.25rem 1.25rem;
     color: var(--color-ink-300);
     font-style: italic;
-    background: rgba(217, 70, 239, 0.03);
+    background: rgba(129, 140, 248, 0.03);
     border-radius: 0 6px 6px 0;
   }
 
@@ -337,7 +333,7 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
     border-collapse: separate;
     border-spacing: 0;
     font-size: 14px;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line);
     border-radius: 10px;
     overflow-x: auto;
   }
@@ -351,7 +347,7 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
     font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid var(--line);
   }
 
   .docs-prose tbody td {
@@ -374,7 +370,7 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
   .docs-card {
     display: block;
     padding: 1.25rem;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line);
     background: linear-gradient(
       180deg,
       rgba(255, 255, 255, 0.025),
@@ -390,11 +386,11 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
   }
 
   .docs-card:hover {
-    border-color: rgba(217, 70, 239, 0.35);
+    border-color: rgba(129, 140, 248, 0.35);
     background: linear-gradient(
       180deg,
-      rgba(217, 70, 239, 0.05),
-      rgba(217, 70, 239, 0.01)
+      rgba(129, 140, 248, 0.05),
+      rgba(129, 140, 248, 0.01)
     );
     transform: translateY(-2px);
   }
@@ -403,8 +399,8 @@ const allExtraSchemas: Record<string, unknown>[] = [techArticle, ...extraSchemas
     margin: 1.5rem 0;
     padding: 1rem 1.25rem;
     border-radius: 10px;
-    border: 1px solid rgba(217, 70, 239, 0.2);
-    background: rgba(217, 70, 239, 0.04);
+    border: 1px solid rgba(129, 140, 248, 0.2);
+    background: rgba(129, 140, 248, 0.04);
     font-size: 14px;
     color: var(--color-ink-200);
     line-height: 1.6;

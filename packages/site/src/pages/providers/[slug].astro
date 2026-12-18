@@ -26,7 +26,7 @@ import { Code } from "astro:components";
 import { PROVIDERS_REF, type ProviderRef } from "~/lib/providers-ref";
 import { PROVIDERS } from "~/lib/providers";
 import { TEMPLATES_REF } from "~/lib/templates-ref";
-import { getIconPath } from "~/lib/icons";
+import ProviderMark from "~/components/ProviderMark";
 import { breadcrumbSchema, faqPageSchema } from "~/lib/structured-data";
 import { SITE_URL } from "~/lib/og";
 
@@ -49,10 +49,6 @@ const { provider: p } = Astro.props as Props;
 const display = PROVIDERS.find((q) => q.name === p.displayName) ??
   PROVIDERS.find((q) => q.slug === p.name) ??
   null;
-const brandColor = display?.color ?? "e96b2a"; // fallback: Stack amber
-const iconSlug = display?.slug ?? p.name;
-const iconPath = getIconPath(iconSlug);
-
 const AUTH_EXPLAINERS: Record<string, string> = {
   oauth_pkce:
     "Where configured, the adapter can use OAuth (PKCE); otherwise a credential-paste branch may be required. Review its current setup prerequisites.",
@@ -150,19 +146,8 @@ const breadcrumbs = breadcrumbSchema([
   eyebrow={`Provider · ${p.category}`}
   extraSchemas={[faq, breadcrumbs]}
 >
-  <div class="not-prose mb-8 flex items-center gap-4 p-5 panel rounded-xl" style={`border-left: 2px solid #${brandColor};`}>
-    {iconPath && (
-      <svg
-        viewBox="0 0 24 24"
-        width="40"
-        height="40"
-        fill={`#${brandColor}`}
-        aria-hidden="true"
-        style="flex-shrink: 0"
-      >
-        <path d={iconPath} />
-      </svg>
-    )}
+  <div class="not-prose mb-8 flex items-center gap-4 p-5 panel rounded-xl">
+    {display && <ProviderMark slug={display.slug} name={display.name} size="large" decorative />}
     <div class="flex-1 min-w-0">
       <div class="flex items-center gap-2 flex-wrap mb-1">
         <span class="text-[11px] font-semibold uppercase tracking-[0.14em] text-magenta-400">

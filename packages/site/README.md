@@ -40,17 +40,17 @@ bun run typecheck  # astro check + tsc --noEmit
   local `agentIndex` integration (`scripts/agent-index.mjs`) that writes `llms.txt`
 - **React islands** only where interactivity matters, hydrated with
   `client:visible` or `client:idle`: the home page's `GenerateStackDemo`,
-  `StackOrbit`, `HeroIntroOverlay`, `LogoMarquee`, `OneCommand`, `StackREPL`,
+  `OneCommand`, `StackREPL`,
   `HowItWorksTabs`, `StackBuilder`, `TemplateExplorer`, `UseCases`,
   `McpClientsGrid`, `ClaudeCodeDemo` and `FAQ`, plus `SmoothScroll` and
   `StickyInstall`, which `src/layouts/Base.astro` mounts on the home page only
 - **Tailwind CSS 4** - via `@tailwindcss/vite`, theme tokens in `src/styles/global.css`
 - **Framer Motion** - reduced-motion-aware transitions in `OneCommand`,
-  `ClaudeCodeDemo`, `StackBuilder` and `StackOrbit`
+  `ClaudeCodeDemo` and `StackBuilder`
 - **GSAP ScrollTrigger and Lenis** - home-page smooth scrolling and scroll
   choreography (`SmoothScroll`, `src/lib/motion/scroll.ts`); Lenis is skipped
   under `prefers-reduced-motion`
-- **simple-icons v13** - brand marks inlined at build time from
+- **simple-icons v13** - provider marks emitted as static SVGs under `/marks/` at build time from
   `node_modules/simple-icons/icons/*.svg` (see `src/lib/icons.ts`)
 
 ## Layout

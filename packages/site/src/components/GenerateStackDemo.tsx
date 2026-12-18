@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import ProviderMark from "./ProviderMark";
 
 /**
  * GenerateStackDemo — the hero "click and see it" demo.
@@ -18,7 +19,6 @@ interface DemoProvider {
   slug: string;
   name: string;
   category: string;
-  color: string; // hex without #
   /** .env var Stack's catalog maps to this provider. One representative is enough for the demo. */
   secrets: number;
 }
@@ -27,25 +27,21 @@ interface DemoProvider {
 // at mobile widths without crowding; all are in `packages/core/src/catalog.ts`
 // but this selection is illustrative, not a `stack recommend` result.
 const DEMO_STACK: DemoProvider[] = [
-  { slug: "supabase", name: "Supabase", category: "Database", color: "3ECF8E", secrets: 3 },
-  { slug: "vercel", name: "Vercel", category: "Deploy", color: "FFFFFF", secrets: 1 },
-  { slug: "anthropic", name: "Anthropic", category: "AI", color: "D97757", secrets: 1 },
-  { slug: "posthog", name: "PostHog", category: "Analytics", color: "F54E00", secrets: 1 },
-  { slug: "sentry", name: "Sentry", category: "Errors", color: "362D59", secrets: 4 },
-  { slug: "github", name: "GitHub", category: "Code", color: "FFFFFF", secrets: 1 },
+  { slug: "supabase", name: "Supabase", category: "Database", secrets: 3 },
+  { slug: "vercel", name: "Vercel", category: "Deploy", secrets: 1 },
+  { slug: "anthropic", name: "Anthropic", category: "AI", secrets: 1 },
+  { slug: "posthog", name: "PostHog", category: "Analytics", secrets: 1 },
+  { slug: "sentry", name: "Sentry", category: "Errors", secrets: 4 },
+  { slug: "github", name: "GitHub", category: "Code", secrets: 1 },
 ];
 
 const DEMO_QUERY = "Build me a B2B SaaS with auth, AI, analytics, and error tracking.";
 
 const RECIPE_ID = "b2b-saas-with-auth-ai-analytics";
 
-interface Props {
-  iconPaths?: Record<string, string | null>;
-}
-
 type Phase = "idle" | "typing" | "recommending" | "picked" | "applying" | "done";
 
-export default function GenerateStackDemo({ iconPaths = {} }: Props) {
+export default function GenerateStackDemo() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [typed, setTyped] = useState("");
   const [visibleCount, setVisibleCount] = useState(0);
@@ -195,7 +191,6 @@ export default function GenerateStackDemo({ iconPaths = {} }: Props) {
                 const isVisible = i < visibleCount;
                 const isApplied = i < appliedCount;
                 if (!isVisible) return null;
-                const path = iconPaths[p.slug];
                 return (
                   <span
                     key={p.slug}
@@ -209,23 +204,7 @@ export default function GenerateStackDemo({ iconPaths = {} }: Props) {
                     }}
                     title={`${p.name} — ${p.category}`}
                   >
-                    {path ? (
-                      <svg
-                        viewBox="0 0 24 24"
-                        width="11"
-                        height="11"
-                        fill={isApplied ? "#4ade80" : `#${p.color}`}
-                        aria-hidden="true"
-                        style={{ flexShrink: 0, transition: "fill 180ms ease" }}
-                      >
-                        <path d={path} />
-                      </svg>
-                    ) : (
-                      <span
-                        className="w-[7px] h-[7px] rounded-full flex-shrink-0"
-                        style={{ backgroundColor: isApplied ? "#4ade80" : `#${p.color}` }}
-                      />
-                    )}
+                    <ProviderMark slug={p.slug} name={p.name} size="small" decorative />
                     <span>{p.name}</span>
                     {isApplied && <span aria-hidden="true">✓</span>}
                   </span>

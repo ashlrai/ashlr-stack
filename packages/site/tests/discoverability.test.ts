@@ -329,3 +329,34 @@ test("reading pages avoid global motion hydration and images reserve dimensions"
     expect(resources.some((link) => /fonts\.(?:googleapis|gstatic)\.com/.test(link.attrs.href)), page.path).toBe(false);
   }
 });
+
+test("every page links to the ecosystem through its primary navigation", async () => {
+  const destinations = [
+    "https://ashlr.ai", "https://phm.dev", "https://phm.dev/secrets",
+    "https://stack.ashlr.ai", "https://lexicon.ashlr.ai", "https://plugin.ashlr.ai",
+    "https://locus.ashlr.ai", "https://md.ashlr.ai", "https://github.com/ashlrai/phantom-world",
+  ];
+  for (const { html, path } of pages) {
+    expect((await elements(html, 'nav[aria-label="Primary"] a[href="#ecosystem"]')).length, path).toBeGreaterThan(0);
+    const ecosystem = await elements(html, 'footer nav#ecosystem a[href]');
+    const hrefs = ecosystem.map(({ attrs }) => attrs.href);
+    for (const url of destinations) expect(hrefs, path).toContain(url);
+  }
+});
+
+test("each rendered provider guide references a built logo in a sized tile", async () => {
+  const providerPages = pages.filter(({ path }) => path.startsWith("/providers/"));
+  const { PROVIDERS } = await import("../src/lib/providers");
+  expect(providerPages.length).toBe(PROVIDERS.length);
+  const sources = new Set<string>();
+  for (const page of providerPages) {
+    const marks = await elements(page.html, ".provider-mark img");
+    expect(marks, page.path).toHaveLength(1);
+    const { src, width, height } = marks[0].attrs;
+    expect(width).toBe(height);
+    expect(src).toMatch(/^\/marks\/[a-z0-9]+\.svg$/);
+    expect(read(src.slice(1))).toContain('viewBox="0 0 24 24"');
+    sources.add(src);
+  }
+  expect(sources.size).toBe(PROVIDERS.length);
+});

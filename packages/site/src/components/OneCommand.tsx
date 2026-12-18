@@ -44,23 +44,23 @@ const WITHOUT: { title: string; lines: StepLine[] }[] = [
     title: "5. Generate personal access token (browser)",
     lines: [
       { t: "note", text: "→ supabase.com/dashboard/account/tokens" },
-      { t: "note", text: "→ copy, paste into .mcp.json, swear a little" },
+      { t: "note", text: "→ configure the server in your MCP client" },
     ],
   },
   {
-    title: "6. Lint your .env out of git history (just in case)",
+    title: "6. Check which environment files Git tracks",
     lines: [
-      { t: "warn", text: "⚠ you've done this part wrong before" },
-      { t: "cmd", text: "$ git log -p | grep SERVICE_ROLE…  # please no" },
+      { t: "warn", text: "Review any tracked files for credentials" },
+      { t: "cmd", text: "$ git ls-files -- .env .env.local" },
     ],
   },
   {
-    title: "7. Restart Claude Code, pray MCP attaches",
-    lines: [{ t: "note", text: "→ quit. relaunch. squint at logs." }],
+    title: "7. Restart the client and verify its tools",
+    lines: [{ t: "note", text: "→ reopen the project and inspect the server status" }],
   },
   {
-    title: "8. Realize you forgot to add Sentry, Resend, PostHog…",
-    lines: [{ t: "warn", text: "repeat steps 1–7, seven more times" }],
+    title: "8. Configure the remaining services",
+    lines: [{ t: "warn", text: "Repeat the setup steps for each provider" }],
   },
 ];
 
@@ -192,14 +192,6 @@ export default function OneCommand() {
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             >
               <div className="panel rounded-2xl p-5 sm:p-7 relative overflow-hidden">
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute -inset-px rounded-2xl"
-                  style={{
-                    background:
-                      "radial-gradient(600px 200px at 50% -10%, rgba(233,107,42,0.12), transparent 60%)",
-                  }}
-                />
                 <div className="relative mono text-[13px] leading-[1.75] space-y-0">
                   {WITH_LINES.map((l) => (
                     <AnsiLine key={l.t === "blank" ? l.id : l.text} line={l} />
@@ -254,9 +246,7 @@ function TabButton({
         <motion.span
           layoutId="one-command-pill"
           className={`absolute inset-0 rounded-full ${
-            accent
-              ? "bg-[color:var(--color-blade-500)] shadow-[0_8px_24px_-8px_rgba(233,107,42,0.6)]"
-              : "bg-white/8 ring-1 ring-white/10"
+            accent ? "bg-[color:var(--color-blade-500)]" : "bg-white/8 ring-1 ring-white/10"
           }`}
           transition={{ type: "spring", bounce: 0.18, duration: 0.5 }}
         />

@@ -62,9 +62,7 @@ export function buildOgMeta(input: OgMetaInput = {}): OgMetaTag[] {
   const twitterImage = absolute(input.twitterImage ?? input.ogImage ?? DEFAULT_TWITTER_IMAGE);
   const ogType = input.ogType ?? "website";
   const canonical = input.canonical ?? `${SITE_URL}/`;
-  const imageAlt =
-    input.imageAlt ??
-    "Ashlr Stack orange Orbit and Spire mark with an illustrative Stack workflow. Credentials and client setup are still required.";
+  const imageAlt = input.imageAlt ?? "Ashlr Stack. Your services. One CLI.";
 
   return [
     { attr: "property", key: "og:site_name", value: SITE_NAME },

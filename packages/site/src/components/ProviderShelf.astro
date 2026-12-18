@@ -1,0 +1,41 @@
+---
+import { PROVIDERS } from "~/lib/providers";
+import { PROVIDERS_REF } from "~/lib/providers-ref";
+import ProviderMark from "./ProviderMark";
+
+// CLI identifiers also form the public provider guide URLs.
+const featured = ["supabase", "vercel", "openai", "stripe", "github", "cloudflare"].map((id) => {
+  const ref = PROVIDERS_REF.find((p) => p.name === id)!;
+  const display = PROVIDERS.find((p) => p.name === ref.displayName)!;
+  return { ...display, href: `/providers/${ref.name}` };
+});
+---
+<section class="shelf hairline-top hairline-bottom" aria-labelledby="shelf-title">
+  <div class="shell">
+    <div class="shelf-heading">
+      <h2 id="shelf-title">Provider catalog</h2>
+      <a href="/docs/providers">View all {PROVIDERS_REF.length} <span aria-hidden="true">→</span></a>
+    </div>
+    <ul>
+      {featured.map((p) => <li><a href={p.href}>
+        <ProviderMark slug={p.slug} name={p.name} decorative />
+        <span><strong>{p.name}</strong><small>{p.category}</small></span>
+      </a></li>)}
+    </ul>
+  </div>
+</section>
+<style>
+  .shelf { background: var(--color-ink-900); padding-block: 1.5rem 1.8rem; }
+  .shelf-heading, li a { display: flex; align-items: center; }
+  .shelf-heading { justify-content: space-between; margin-bottom: 1.15rem; }
+  h2 { font-size: 1.2rem; font-weight: 560; }
+  .shelf-heading a { font-size: .81rem; color: var(--color-blade-300); }
+  ul { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: .6rem; }
+  li a { gap: .7rem; padding: .75rem .6rem; border-radius: 8px; border: 1px solid var(--line); background: var(--color-ink-950); height: 100%; }
+  li a:hover { background: var(--color-ink-800); border-color: var(--line-hover); }
+  strong, small { display: block; }
+  strong { font: 550 .94rem var(--font-display); }
+  small { margin-top: .2rem; color: var(--color-ink-300); font: .64rem var(--font-mono); }
+  @media (max-width: 64rem) { ul { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+  @media (max-width: 35rem) { ul { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+</style>

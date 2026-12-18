@@ -16,3 +16,10 @@ test("custom marks resolve without simple-icons and win over upstream", () => {
     expect(getIconPath(slug)).toBe(path);
   }
 });
+
+test("every provider resolves to a drawable mark from the installed workspace", async () => {
+  const { PROVIDERS } = await import("../src/lib/providers");
+  for (const provider of PROVIDERS) {
+    expect(getIconPath(provider.slug), provider.name).toMatch(/^[Mm]/);
+  }
+});

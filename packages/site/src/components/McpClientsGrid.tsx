@@ -35,7 +35,7 @@ const CLIENTS: Client[] = [
   {
     name: "Cursor",
     url: "https://cursor.com",
-    color: "#e96b2a",
+    color: "#bfc6d3",
     meta: "IDE · MCP",
     configPath: "Canonical server-entry example · adapt to your client settings",
     configSnippet: formatOptionalStackMcp(true),
@@ -65,7 +65,7 @@ const CLIENTS: Client[] = [
   {
     name: "ashlrcode",
     url: "https://github.com/ashlrai/ashlrcode",
-    color: "#f5883e",
+    color: "#818CF8",
     meta: "Ashlr · multi-model",
     configPath: "Canonical server-entry example · adapt to your client settings",
     configSnippet: formatOptionalStackMcp(true),
@@ -75,7 +75,7 @@ const CLIENTS: Client[] = [
 ];
 
 function Mark({ name }: { name: string }) {
-  const common = { width: 32, height: 32, viewBox: "0 0 40 40", "aria-hidden": true } as const;
+  const common = { width: 32, height: 32, viewBox: "3 3 34 34", "aria-hidden": true } as const;
   if (name === "Claude Code") {
     return (
       <svg {...common} fill="currentColor" role="img" aria-label={name}>
@@ -153,24 +153,14 @@ export default function McpClientsGrid() {
               <button
                 type="button"
                 onClick={() => setActive(isActive ? null : c.name)}
-                className={`mcp-client group relative w-full text-left panel p-5 h-[160px] overflow-hidden transition-all ${
+                className={`group relative w-full text-left panel p-5 h-[160px] overflow-hidden transition-all ${
                   isActive ? "ring-1 ring-[color:var(--color-blade-500)]" : ""
                 }`}
-                style={{ ["--accent" as string]: c.color }}
                 aria-pressed={isActive}
                 aria-label={`${c.name} — ${c.meta}`}
               >
-                <span
-                  aria-hidden
-                  className="mcp-glow pointer-events-none absolute inset-0 opacity-0 transition-opacity"
-                  style={{
-                    background:
-                      "radial-gradient(200px 80px at 50% 130%, var(--accent), transparent 60%)",
-                    mixBlendMode: "screen",
-                  }}
-                />
                 <div className="relative flex flex-col h-full justify-between">
-                  <div className="mcp-mark w-10 h-10 flex items-center justify-center text-[color:var(--color-ink-100)] group-hover:text-[color:var(--accent)] transition-colors">
+                  <div className="provider-mark text-ink-100">
                     <Mark name={c.name} />
                   </div>
                   <div>
@@ -246,14 +236,6 @@ export default function McpClientsGrid() {
           </div>
         </div>
       )}
-
-      <style>{`
-        .mcp-client { transition: border-color 240ms ease, transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1); }
-        .mcp-client:hover { border-color: color-mix(in oklab, var(--accent) 35%, transparent); transform: translateY(-2px); }
-        .mcp-client:hover .mcp-glow { opacity: 0.55 !important; }
-        .mcp-client:hover .mcp-mark { transform: scale(1.08); }
-        .mcp-mark { transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), color 180ms ease; }
-      `}</style>
     </div>
   );
 }

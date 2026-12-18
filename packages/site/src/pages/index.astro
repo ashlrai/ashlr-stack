@@ -2,77 +2,27 @@
 import Base from "~/layouts/Base.astro";
 import Hero from "~/components/Hero.astro";
 import InstallForClaude from "~/components/InstallForClaude.astro";
-import LogoMarquee from "~/components/LogoMarquee";
+import ProviderShelf from "~/components/ProviderShelf.astro";
+import GenerateStackDemo from "~/components/GenerateStackDemo";
 import OneCommand from "~/components/OneCommand";
 import ProvidersGrid from "~/components/ProvidersGrid.astro";
 import HowItWorks from "~/components/HowItWorks.astro";
 import UseCasesSection from "~/components/UseCasesSection.astro";
 import Templates from "~/components/Templates.astro";
 import ClaudeCodeDemo from "~/components/ClaudeCodeDemo";
-import Constellation from "~/components/Constellation.astro";
 import StackREPL from "~/components/StackREPL";
 import McpClients from "~/components/McpClients.astro";
 import FAQSection from "~/components/FAQSection.astro";
-import Footer from "~/components/Footer.astro";
-import { PROVIDERS_REF } from "~/lib/providers-ref";
-import { PROVIDERS } from "~/lib/providers";
-import { getIconPath } from "~/lib/icons";
-import { TEMPLATES_REF } from "~/lib/templates-ref";
-
-// Build the marquee payload from the canonical catalog (39 providers). Pull
-// color + icon slug from the display catalog by name, so every logo renders
-// in its real brand color via the existing simple-icons pipeline.
-const marqueeProviders = PROVIDERS_REF.map((p) => {
-  const display = PROVIDERS.find((q) => q.name === p.displayName) ??
-    PROVIDERS.find((q) => q.slug === p.name);
-  return {
-    slug: display?.slug ?? p.name,
-    name: p.name,
-    displayName: p.displayName,
-    color: display?.color ?? "e96b2a",
-  };
-});
-const marqueeIconPaths: Record<string, string | null> = Object.fromEntries(
-  marqueeProviders.map((p) => [p.slug, getIconPath(p.slug)]),
-);
-
-const STATS = [
-  { n: String(PROVIDERS_REF.length), l: "catalog entries" },
-  { n: "19", l: "source MCP tools" },
-  { n: "13", l: "categories" },
-  // Counted from TEMPLATES_REF, which site-facts.test.ts pins to templates/.
-  { n: String(TEMPLATES_REF.length).padStart(2, "0"), l: "templates" },
-  { n: "MIT", l: "license" },
-];
 ---
 
 <Base>
   <Hero />
 
-  <!-- § 01a · Supported providers — full-width marquee of all 39 logos.
-       Sits directly under the hero so the "what does Stack integrate?"
-       question is answered before the install CTA. -->
-  <LogoMarquee providers={marqueeProviders} iconPaths={marqueeIconPaths} client:visible />
-
-  <!-- § 01b · Super-clear install CTA. Three paste-ready paths to get
-       Stack into any Claude Code / MCP client. -->
+  <ProviderShelf />
   <InstallForClaude />
 
-  <!-- Stat strip — relocated from inside the hero so the hero can breathe. -->
-  <section class="relative mx-auto max-w-[1240px] px-6 sm:px-10 pt-10 pb-2">
-    <div class="grid grid-cols-2 sm:grid-cols-5 gap-0 border-l border-t border-[color:var(--color-ink-600)]">
-      {STATS.map((stat) => (
-        <div class="border-r border-b border-[color:var(--color-ink-600)] px-4 py-3">
-          <div class="display text-[color:var(--color-ink-50)]" style="font-size: 22px; font-weight: 600;">{stat.n}</div>
-          <div class="eyebrow mt-1 text-[9px]">{stat.l}</div>
-        </div>
-      ))}
-    </div>
-  </section>
-
-  <!-- § 02 · Before / After — the "one command" moment -->
   <section id="one-command" class="relative mx-auto max-w-[1240px] px-6 sm:px-10 pt-20 sm:pt-24 pb-16 sm:pb-20">
-    <div class="section-rule mb-10"><span>§ 02 · Before / After</span></div>
+    <div class="section-rule mb-10"><span>Before / After</span></div>
 
     <header class="max-w-[720px] mb-10" data-reveal>
       <h2 class="display text-[color:var(--color-ink-50)]" style="font-size: clamp(34px, 4.4vw, 56px);">
@@ -87,9 +37,8 @@ const STATS = [
     <OneCommand client:visible />
   </section>
 
-  <!-- § 03 · Interactive — StackREPL -->
   <section id="try-it" class="relative mx-auto max-w-[1240px] px-6 sm:px-10 pt-16 sm:pt-20 pb-20 sm:pb-24">
-    <div class="section-rule mb-10"><span>§ 03 · Interactive</span></div>
+    <div class="section-rule mb-10"><span>Interactive</span></div>
 
     <header class="max-w-[720px] mb-10" data-reveal>
       <h2 class="display text-[color:var(--color-ink-50)]" style="font-size: clamp(34px, 4.4vw, 56px);">
@@ -106,6 +55,7 @@ const STATS = [
     </header>
 
     <StackREPL client:visible />
+    <GenerateStackDemo client:visible />
   </section>
 
   <ProvidersGrid />
@@ -116,17 +66,11 @@ const STATS = [
 
   <Templates />
 
-  <!-- § 07 · Claude Code — the agent runs Stack -->
   <section id="claude-code" class="relative mx-auto max-w-[1240px] px-6 sm:px-10 pt-20 sm:pt-24 pb-20 sm:pb-24">
-    <div class="section-rule mb-10"><span>§ 07 · Agent-native</span></div>
+    <div class="section-rule mb-10"><span>Agent-native</span></div>
 
     <div class="grid grid-cols-1 lg:grid-cols-[0.85fr_1fr] gap-10 lg:gap-14 items-start">
       <div class="lg:pt-2 lg:sticky lg:top-20" data-reveal>
-        <div class="chip mb-5">
-          <span class="chip-dot"></span>
-          MCP · Claude Code plugin
-        </div>
-
         <h2 class="display text-[color:var(--color-ink-50)]" style="font-size: clamp(32px, 4.2vw, 52px);">
           Your agent can <span class="display-accent">run Stack</span> directly.
         </h2>
@@ -167,7 +111,25 @@ const STATS = [
   </section>
 
   <McpClients />
-  <Constellation />
   <FAQSection />
-  <Footer />
 </Base>
+
+<script>
+  // Both the hero installer and the setup options use the displayed payload.
+  for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-copy]")) {
+    const label = button.querySelector<HTMLElement>(".copy-label");
+    const original = label?.textContent;
+    let reset: ReturnType<typeof setTimeout>;
+    button.addEventListener("click", async () => {
+      if (!label || !original || !button.dataset.copy) return;
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy);
+        label.textContent = "Copied";
+      } catch {
+        label.textContent = "Copy unavailable";
+      }
+      clearTimeout(reset);
+      reset = setTimeout(() => { label.textContent = original; }, 1800);
+    });
+  }
+</script>

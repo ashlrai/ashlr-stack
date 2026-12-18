@@ -1,118 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Ashlr Stack — illustrative CLI workflow for supported project services.">
-  <defs>
-    <!-- Ambient glows -->
-    <radialGradient id="glowTop" cx="78%" cy="0%" r="80%">
-      <stop offset="0%" stop-color="#e96b2a" stop-opacity="0.32"/>
-      <stop offset="60%" stop-color="#e96b2a" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glowBottom" cx="22%" cy="100%" r="60%">
-      <stop offset="0%" stop-color="#c2521c" stop-opacity="0.22"/>
-      <stop offset="70%" stop-color="#c2521c" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- Orbit & Spire mark gradients (scaled to OG card) -->
-    <linearGradient id="ogRing" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0%" stop-color="#39556f" stop-opacity="0.55"/>
-      <stop offset="55%" stop-color="#6b8097" stop-opacity="0.9"/>
-      <stop offset="100%" stop-color="#f5883e"/>
-    </linearGradient>
-    <linearGradient id="ogFacet" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f5883e"/>
-      <stop offset="100%" stop-color="#c2521c"/>
-    </linearGradient>
-    <linearGradient id="ogShadow" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1a1f26"/>
-      <stop offset="100%" stop-color="#2a1a10"/>
-    </linearGradient>
-    <radialGradient id="ogGlow" cx="50%" cy="85%" r="55%">
-      <stop offset="0%" stop-color="#e96b2a" stop-opacity="0.55"/>
-      <stop offset="70%" stop-color="#e96b2a" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="ogSat" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#fbe1cf"/>
-      <stop offset="35%" stop-color="#f5883e"/>
-      <stop offset="100%" stop-color="#e96b2a"/>
-    </radialGradient>
-
-    <pattern id="grid" width="96" height="96" patternUnits="userSpaceOnUse">
-      <path d="M96 0H0V96" fill="none" stroke="#ffffff" stroke-opacity="0.03" stroke-width="1"/>
-    </pattern>
-  </defs>
-
-  <!-- Base + glows -->
-  <rect width="1200" height="630" fill="#05070a"/>
-  <rect width="1200" height="630" fill="url(#grid)"/>
-  <rect width="1200" height="630" fill="url(#glowTop)"/>
-  <rect width="1200" height="630" fill="url(#glowBottom)"/>
-
-  <!-- Eyebrow -->
-  <text x="96" y="92" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="20" fill="#e96b2a" letter-spacing="3">STACK · WORKFLOWS</text>
-
-  <!-- Orbit & Spire mark, scaled 1:8 of the Logo.astro 32px viewBox into ~256x256 area centered at (226, 216) -->
-  <g transform="translate(226 216) scale(8)">
-    <!-- Base glow -->
-    <ellipse cx="0" cy="11" rx="10" ry="2.25" fill="url(#ogGlow)"/>
-    <!-- Orbital ring (two arc segments that together complete a near-full circle) -->
-    <path d="M 0 -12.5 A 12.5 12.5 0 0 1 10.25 6.75" stroke="url(#ogRing)" stroke-width="1.4" stroke-linecap="round" fill="none"/>
-    <path d="M -7.7 10.65 A 12.5 12.5 0 0 1 -11.92 -3.65" stroke="url(#ogRing)" stroke-width="1.4" stroke-linecap="round" fill="none"/>
-    <path d="M -11.92 -3.65 A 12.5 12.5 0 0 1 -7.7 10.65" stroke="#f5883e" stroke-opacity="0.45" stroke-width="0.7" stroke-dasharray="0.6 1.8" stroke-linecap="round" fill="none"/>
-    <!-- Spire: two facets -->
-    <path d="M 0 -8.5 L 0 6.5 L -6 6.5 Z" fill="url(#ogShadow)"/>
-    <path d="M 0 -8.5 L 6 6.5 L 0 6.5 Z" fill="url(#ogFacet)"/>
-    <path d="M 0 -8.5 L 6 6.5 L -6 6.5 Z" fill="none" stroke="#f5883e" stroke-width="1.05" stroke-linejoin="miter"/>
-    <line x1="0" y1="-8.5" x2="0" y2="6.5" stroke="#fbe1cf" stroke-opacity="0.18" stroke-width="0.4"/>
-    <!-- Satellite node -->
-    <circle cx="6.25" cy="-10.82" r="2" fill="url(#ogSat)"/>
-    <circle cx="6.25" cy="-10.82" r="0.7" fill="#fbe1cf"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Ashlr Stack. Your services. One CLI.">
+  <rect width="1200" height="630" fill="#07090F"/>
+  <g font-family="Inter Tight, Helvetica Neue, sans-serif" fill="#F4F6FB">
+    <text x="75" y="95" font-size="32" font-weight="600">Ashlr Stack</text>
+    <text x="70" y="295" font-size="94" font-weight="600" letter-spacing="-3">Your services.</text>
+    <text x="70" y="395" font-size="94" font-weight="600" letter-spacing="-3" fill="#818CF8">One CLI.</text>
   </g>
-
-  <!-- Title — matches hero -->
-  <text x="96" y="440" font-family="'PP Monument Grotesk', ui-sans-serif, system-ui, sans-serif" font-size="72" font-weight="600" fill="#f4f5f7" letter-spacing="-2.4">
-    <tspan fill="#e96b2a">“</tspan>Stack my
-  </text>
-  <text x="96" y="520" font-family="'PP Monument Grotesk', ui-sans-serif, system-ui, sans-serif" font-size="72" font-weight="600" fill="#f4f5f7" letter-spacing="-2.4">
-    backend.<tspan fill="#e96b2a">”</tspan>
-  </text>
-
-  <!-- Terminal snippet -->
-  <g transform="translate(440, 84)">
-    <rect x="0" y="0" width="670" height="172" fill="#0a0c10" stroke="#39556f" stroke-width="1"/>
-    <rect x="0" y="0" width="3" height="172" fill="#e96b2a"/>
-    <text x="24" y="42" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="18" fill="#6b8097" letter-spacing="2">ILLUSTRATIVE WORKFLOW</text>
-    <text x="24" y="92" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="20" fill="#f5883e">you</text>
-    <text x="62" y="92" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="20" fill="#6b8097">›</text>
-    <text x="82" y="92" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="20" fill="#f4f5f7">Use Stack for a SaaS with auth and AI.</text>
-    <text x="24" y="126" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="18" fill="#6fe8a7">Example: review provider-specific setup</text>
-    <text x="24" y="154" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="16" fill="#6b7480">Credentials and client setup still required.</text>
+  <g transform="translate(747 125) scale(10)" stroke-linejoin="round">
+    <path d="m2 13 16-9 16 9-16 9z" fill="#20283D" stroke="#64708C" stroke-width=".16"/>
+    <path d="m2 18 4-2 12 7 12-7 4 2-16 9z" fill="#818CF8"/>
+    <path d="m2 23 4-2 12 7 12-7 4 2-16 9z" fill="#303650" stroke="#64708C" stroke-width=".16"/>
   </g>
-
-  <!-- Stats strip — reflects current catalog -->
-  <g transform="translate(440, 300)">
-    <g font-family="'PP Monument Grotesk', ui-sans-serif, system-ui, sans-serif" font-size="40" font-weight="600" fill="#f4f5f7" letter-spacing="-1">
-      <text x="0" y="40">CLI</text>
-      <text x="160" y="40">MCP</text>
-      <text x="320" y="40">TOML</text>
-      <text x="480" y="40">MIT</text>
-    </g>
-    <g font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="14" fill="#6b8097" letter-spacing="2">
-      <text x="0"   y="72">WORKFLOWS</text>
-      <text x="160" y="72">BRIDGE</text>
-      <text x="320" y="72">CONFIG</text>
-      <text x="480" y="72">LICENSE</text>
-    </g>
-  </g>
-
-  <!-- Footer row -->
-  <g transform="translate(96, 568)">
-    <text x="0" y="0" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="18" fill="#6b8097" letter-spacing="1.6">curl -fsSL stack.ashlr.ai/install.sh | bash</text>
-  </g>
-  <text x="1104" y="582" font-family="'PP Monument Grotesk', ui-sans-serif, system-ui, sans-serif" font-size="20" font-weight="500" fill="#e96b2a" text-anchor="end" letter-spacing="2">stack.ashlr.ai</text>
-
-  <!-- Corner tick marks -->
-  <g stroke="#e96b2a" stroke-width="2" fill="none" opacity="0.7">
-    <path d="M40 40 L64 40 M40 40 L40 64"/>
-    <path d="M1160 40 L1136 40 M1160 40 L1160 64"/>
-    <path d="M40 590 L64 590 M40 590 L40 566"/>
-    <path d="M1160 590 L1136 590 M1160 590 L1160 566"/>
-  </g>
+  <path d="M74 534h1052" stroke="#252b39"/>
+  <text x="75" y="582" font-family="JetBrains Mono, monospace" font-size="21" fill="#9BA5BC">stack.ashlr.ai</text>
 </svg>

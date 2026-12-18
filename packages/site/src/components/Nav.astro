@@ -1,28 +1,64 @@
 ---
 import Logo from "./Logo.astro";
-import { PUBLISHED_VERSION } from "~/lib/site-facts.generated";
+
+const links = [
+  { label: "Providers", href: "/docs/providers" },
+  { label: "Docs", href: "/docs" },
+  { label: "CLI", href: "/docs/cli" },
+  { label: "MCP", href: "/docs/mcp" },
+  { label: "Changelog", href: "/docs/changelog" },
+  { label: "Ecosystem", href: "#ecosystem" },
+];
+const current = Astro.url.pathname.replace(/\/$/, "");
 ---
-
-<nav class="relative z-30" style="border-bottom: 1px solid var(--color-ink-600);">
-  <div class="mx-auto max-w-[1240px] px-6 sm:px-10 h-12 flex items-center justify-between">
-    <a href="/" class="flex items-center gap-3">
-      <Logo variant="chip" size={22} idSuffix="-nav" />
-      <span class="caption text-[color:var(--color-steel-300)] hidden sm:inline">
-        control plane · v{PUBLISHED_VERSION}
-      </span>
-    </a>
-
-    <div class="flex items-center gap-6 text-[11px] tracking-[0.16em] uppercase" style="font-family: var(--font-mono);">
-      <a href="/docs" class="text-[color:var(--color-ink-300)] hover:text-[color:var(--color-ink-50)] transition-colors">Docs</a>
-      <a href="/docs/providers" class="text-[color:var(--color-ink-300)] hover:text-[color:var(--color-ink-50)] transition-colors">Providers</a>
-      <a href="/docs/mcp" class="text-[color:var(--color-ink-300)] hover:text-[color:var(--color-ink-50)] transition-colors hidden md:inline">MCP</a>
-      <a href="/docs/changelog" class="text-[color:var(--color-ink-300)] hover:text-[color:var(--color-ink-50)] transition-colors hidden md:inline">Changelog</a>
-      <a
-        href="https://github.com/ashlrai/ashlr-stack"
-        class="text-[color:var(--color-ink-300)] hover:text-[color:var(--color-blade-400)] transition-colors"
-        target="_blank"
-        rel="noopener"
-      >GitHub</a>
+<header class:list={["site-header hairline-bottom", { "reading-nav": current }]}>
+  <nav class="shell nav-inner" aria-label="Primary">
+    <a href="/" aria-label="Ashlr Stack home"><Logo /></a>
+    <div class="desktop-links">
+      {links.map(({ label, href }) => <a href={href} aria-current={current === href ? "page" : undefined}>{label}</a>)}
     </div>
-  </div>
-</nav>
+    <a href="/docs/quickstart" class="nav-start">Quickstart <span aria-hidden="true">↗</span></a>
+    <details class="mobile-menu">
+      <summary>Menu <span aria-hidden="true">⌄</span></summary>
+      <div class="menu-items">
+        {links.map(({ label, href }) => <a href={href} aria-current={current === href ? "page" : undefined}>{label}</a>)}
+      </div>
+    </details>
+  </nav>
+</header>
+
+<style>
+  .site-header { position: relative; z-index: 30; background: var(--color-ink-950); }
+  .reading-nav { position: sticky; top: 0; }
+  .nav-inner, .desktop-links, .nav-start { display: flex; align-items: center; }
+  .nav-inner { height: 4.6rem; gap: 1.5rem; }
+  .desktop-links { margin: 0 auto; gap: clamp(1rem, 2.5vw, 2.5rem); }
+  .desktop-links a, .menu-items a, summary { color: var(--color-ink-300); font-size: .875rem; }
+  a:hover, a[aria-current], summary:hover { color: var(--color-ink-50); }
+  .nav-start { gap: .8rem; border: 1px solid var(--line-hover); border-radius: 6px; padding: .5rem .85rem; font-size: .85rem; background: var(--color-ink-900); }
+  .nav-start:hover { background: var(--color-ink-800); }
+  .mobile-menu { display: none; position: relative; }
+  summary { cursor: pointer; padding: .65rem .2rem; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .menu-items { position: absolute; right: 0; top: 100%; min-width: 11rem; display: grid; padding: .4rem; border: 1px solid var(--line-hover); background: var(--color-ink-900); border-radius: 8px; }
+  .menu-items a { padding: .7rem .8rem; }
+  @media (max-width: 48rem) {
+    .desktop-links { display: none; }
+    .nav-inner { gap: .75rem; height: 4rem; }
+    .mobile-menu { display: block; }
+    .nav-start { margin-left: auto; }
+  }
+</style>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>(".mobile-menu");
+  document.addEventListener("click", (event) => {
+    if (menu?.open && event.target instanceof Element && (!menu.contains(event.target) || event.target.closest("a"))) menu.open = false;
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && menu?.open) {
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    }
+  });
+</script>

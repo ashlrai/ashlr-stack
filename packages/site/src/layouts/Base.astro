@@ -1,5 +1,7 @@
 ---
 import "~/styles/global.css";
+import Nav from "~/components/Nav.astro";
+import Footer from "~/components/Footer.astro";
 import SmoothScroll from "~/components/SmoothScroll";
 import StickyInstall from "~/components/StickyInstall";
 import {
@@ -105,23 +107,14 @@ const absoluteNext = nextLink ? toAbsoluteLink(nextLink) : undefined;
     <meta name="referrer" content="no-referrer-when-downgrade" />
 
     <!-- Color scheme + theme -->
-    <meta name="color-scheme" content="dark light" />
-    <meta
-      name="theme-color"
-      content="#e96b2a"
-      media="(prefers-color-scheme: dark)"
-    />
-    <meta
-      name="theme-color"
-      content="#0b0b0d"
-      media="(prefers-color-scheme: light)"
-    />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#07090F" />
 
     <!-- Icons -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/svg+xml" sizes="32x32" href="/favicon-32.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.svg" />
-    <link rel="mask-icon" href="/favicon.svg" color="#e96b2a" />
+    <link rel="mask-icon" href="/favicon.svg" color="#6366F1" />
     <link rel="manifest" href="/manifest.webmanifest" />
 
     <!-- Canonical + robots -->
@@ -161,8 +154,6 @@ const absoluteNext = nextLink ? toAbsoluteLink(nextLink) : undefined;
     <!-- Sitemap (emitted by @astrojs/sitemap) -->
     <link rel="sitemap" type="application/xml" href="/sitemap-index.xml" />
 
-    <!-- Typography uses the system font stacks defined in global.css. -->
-
     <!-- JSON-LD structured data -->
     {
       schemas.map((schema) => (
@@ -184,14 +175,16 @@ const absoluteNext = nextLink ? toAbsoluteLink(nextLink) : undefined;
       Skip to content
     </a>
 
-    <!-- Reading pages use native scrolling and the install link in DocsHeader.
+    <!-- Reading pages use native scrolling and the primary navigation.
          Keep the animation runtime and hero-dependent bar on the home page. -->
     {isHome && <SmoothScroll client:idle />}
     {isHome && <StickyInstall client:idle />}
 
+    <Nav />
     <main id="main">
       <slot />
     </main>
+    <Footer />
 
     <!-- Vercel Web Analytics — ships regardless of plan; no-ops until the
          dashboard feature flag is on. Deferred so it never blocks paint. -->

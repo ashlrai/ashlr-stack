@@ -1,5 +1,4 @@
 ---
-import { getIconPath } from "~/lib/icons";
 import { PROVIDERS } from "~/lib/providers";
 import { TEMPLATES_REF } from "~/lib/templates-ref";
 import TemplateExplorer, { type Template } from "./TemplateExplorer";
@@ -12,7 +11,6 @@ interface TemplateEntry {
   stack: string[];
   /** Ref names from providers-ref.ts (for recipe generation). */
   refNames: string[];
-  accent?: string;
 }
 
 // A homepage selection of the shipped templates. Each `refNames` list matches
@@ -25,7 +23,6 @@ const TEMPLATES: TemplateEntry[] = [
     blurb: "Supabase (Postgres and auth) and PostHog slots for a Next.js app.",
     stack: ["Supabase", "PostHog"],
     refNames: ["supabase", "posthog"],
-    accent: "3ECF8E",
   },
   {
     id: "nextjs-neon-vercel-sentry",
@@ -33,7 +30,6 @@ const TEMPLATES: TemplateEntry[] = [
     blurb: "Serverless Postgres on Neon, deploys on Vercel, error tracking with Sentry.",
     stack: ["Neon", "Vercel", "Sentry"],
     refNames: ["neon", "vercel", "sentry"],
-    accent: "8B5CF6",
   },
   {
     id: "claude-agent-openai-anthropic",
@@ -41,7 +37,6 @@ const TEMPLATES: TemplateEntry[] = [
     blurb: "Model API slots for four providers, plus GitHub with its MCP entry.",
     stack: ["OpenAI", "Anthropic", "xAI", "DeepSeek", "GitHub"],
     refNames: ["openai", "anthropic", "xai", "deepseek", "github"],
-    accent: "D97757",
   },
   {
     id: "supabase-posthog-sentry-resend",
@@ -49,7 +44,6 @@ const TEMPLATES: TemplateEntry[] = [
     blurb: "Auth, analytics, errors, transactional email and payments, declared from day one.",
     stack: ["Supabase", "PostHog", "Sentry", "Resend", "Stripe"],
     refNames: ["supabase", "posthog", "sentry", "resend", "stripe"],
-    accent: "F54E00",
   },
   {
     id: "cloudflare-turso-clerk",
@@ -57,7 +51,6 @@ const TEMPLATES: TemplateEntry[] = [
     blurb: "Edge deploys on Cloudflare, libSQL via Turso, users via Clerk, errors via Sentry.",
     stack: ["Cloudflare", "Turso", "Clerk", "Sentry"],
     refNames: ["cloudflare", "turso", "clerk", "sentry"],
-    accent: "F38020",
   },
 ];
 
@@ -68,19 +61,16 @@ const templates: Template[] = TEMPLATES.map((t) => ({
   title: t.title,
   blurb: t.blurb,
   refNames: t.refNames,
-  accent: t.accent,
-  iconPaths: t.stack.map((name) => {
-    const p = providerMap.get(name);
-    return p ? getIconPath(p.slug) : null;
+  providers: t.stack.map((name) => {
+    const provider = providerMap.get(name)!;
+    return { name, slug: provider.slug };
   }),
-  iconNames: t.stack,
-  iconColors: t.stack.map((name) => providerMap.get(name)?.color ?? "6b8097"),
 }));
 ---
 
 <section id="templates" class="relative mx-auto max-w-[1240px] px-6 sm:px-10 pt-16 sm:pt-20 pb-24 sm:pb-28">
   <div class="section-rule mb-10">
-    <span>§ 06 · Starter stacks · {String(TEMPLATES_REF.length).padStart(2, "0")}</span>
+    <span>Starter stacks · {String(TEMPLATES_REF.length).padStart(2, "0")}</span>
   </div>
 
   <header class="max-w-[760px] mb-12" data-reveal>

@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CopyBtn from "~/components/primitives/CopyBtn";
-import { CATEGORIES, PROVIDERS, type Provider } from "~/lib/providers";
-import { PROVIDERS_REF, type ProviderRef, formatAuthKind } from "~/lib/providers-ref";
+import { CATEGORIES, PROVIDERS } from "~/lib/providers";
+import { PROVIDERS_REF, formatAuthKind } from "~/lib/providers-ref";
 import { INSTALL_CMD } from "~/lib/site-facts.generated";
 import {
   STACK_MCP_PREREQUISITES,
@@ -19,6 +19,7 @@ import {
 } from "../../../core/src/ai/catalog-index";
 import { summarizeByCategory, toRecommendOutputHit } from "../../../core/src/ai/recommend-output";
 import { PROVIDER_CATEGORIES } from "../../../core/src/catalog";
+import ProviderMark from "./ProviderMark";
 
 /**
  * StackBuilder — the interactive heart of the landing page.
@@ -33,11 +34,8 @@ import { PROVIDER_CATEGORIES } from "../../../core/src/catalog";
  *   4. Copy every piece independently or copy the full recipe
  */
 
-type Merged = {
-  display: Provider;
-  ref: ProviderRef | null;
-  iconPath: string | null;
-};
+const merged = joinProviderReferences(PROVIDERS, PROVIDERS_REF);
+type Merged = (typeof merged)[number];
 
 interface RecommendResponse {
   query: string;
@@ -53,14 +51,6 @@ interface RecommendResponse {
   }>;
   byCategory: Record<string, Array<{ name: string; score: number }>>;
   guidance: string;
-}
-
-function mergeCatalog(iconPaths: Record<string, string | null>): Merged[] {
-  return joinProviderReferences(PROVIDERS, PROVIDERS_REF).map(({ display, ref }) => ({
-    display,
-    ref,
-    iconPath: iconPaths[display.slug] ?? null,
-  }));
 }
 
 function buildEnvBlock(selected: Merged[]): string {
@@ -90,16 +80,12 @@ interface CardProps {
 }
 
 function ProviderCard({ m, selected, expanded, onToggle, onExpand }: CardProps) {
-  const brandStyle: CSSProperties & { "--brand": string } = {
-    "--brand": `#${m.display.color}`,
-  };
   const hasMcp = Boolean(m.ref?.mcp);
   return (
     <div
       className={`provider-card group relative block panel p-4 transition-all duration-200 ${
         selected ? "ring-1 ring-[color:var(--color-blade-500)]" : ""
       } ${expanded ? "ring-1 ring-[color:var(--color-steel-300)]" : ""}`}
-      style={brandStyle}
     >
       <button
         type="button"
@@ -108,23 +94,7 @@ function ProviderCard({ m, selected, expanded, onToggle, onExpand }: CardProps) 
         onClick={onExpand}
       />
       <div className="relative flex items-start justify-between pointer-events-none">
-        <div className="w-8 h-8 flex items-center justify-center rounded-md bg-white/5">
-          {m.iconPath ? (
-            <svg
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              fill="currentColor"
-              className="provider-icon text-[color:var(--color-ink-200)] group-hover:text-[color:var(--brand)] transition-colors"
-            >
-              <path d={m.iconPath} />
-            </svg>
-          ) : (
-            <span className="text-[10px] mono text-[color:var(--color-ink-400)]">
-              {m.display.name.slice(0, 2).toUpperCase()}
-            </span>
-          )}
-        </div>
+        <ProviderMark slug={m.display.slug} name={m.display.name} decorative />
         <div className="flex items-center gap-1.5">
           {hasMcp && (
             <span className="text-[9px] mono font-semibold tracking-[0.12em] uppercase px-1.5 py-0.5 border border-[color:var(--color-blade-500)] text-[color:var(--color-blade-400)]">
@@ -383,29 +353,14 @@ function StackDock({ selected, onClear, onOpen }: DockProps) {
               </span>
             )}
           </div>
-          <div className="flex -space-x-1">
-            {selected.slice(0, 8).map((m) => (
-              <div
-                key={m.display.name}
-                className="w-6 h-6 rounded-full bg-[color:var(--color-ink-800)] border border-[color:var(--color-ink-600)] flex items-center justify-center"
-                title={m.display.name}
-              >
-                {m.iconPath ? (
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="12"
-                    height="12"
-                    fill="currentColor"
-                    className="text-[color:var(--color-ink-200)]"
-                  >
-                    <path d={m.iconPath} />
-                  </svg>
-                ) : (
-                  <span className="mono text-[8px] text-[color:var(--color-ink-300)]">
-                    {m.display.name.slice(0, 1)}
-                  </span>
-                )}
-              </div>
+          <div className="flex flex-wrap gap-1">
+            {selected.slice(0, 8).map(({ display }) => (
+              <ProviderMark
+                key={display.slug}
+                slug={display.slug}
+                name={display.name}
+                size="small"
+              />
             ))}
             {selected.length > 8 && (
               <div className="w-6 h-6 rounded-full bg-[color:var(--color-ink-800)] border border-[color:var(--color-ink-600)] flex items-center justify-center mono text-[9px] text-[color:var(--color-ink-300)]">
@@ -741,12 +696,7 @@ function RecommendPrompt({ pending, guidance, onSubmit }: PromptProps) {
   );
 }
 
-interface StackBuilderProps {
-  iconPaths: Record<string, string | null>;
-}
-
-export default function StackBuilder({ iconPaths }: StackBuilderProps) {
-  const merged = useMemo(() => mergeCatalog(iconPaths), [iconPaths]);
+export default function StackBuilder() {
   const [category, setCategory] = useState<string>("All");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
