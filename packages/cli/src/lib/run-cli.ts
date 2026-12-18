@@ -41,8 +41,6 @@ function formatUsageError(message: string, env: NodeJS.ProcessEnv): string {
   return ciReporter ? `[error] ${message}` : ` ERROR  ${message.replaceAll("`", "")}`;
 }
 
-export { stackOptionArgs };
-
 /**
  * Remove the global `--debug` flag. Arguments after a `--` separator, and
  * everything after `exec` (which forwards its argv to the wrapped command),

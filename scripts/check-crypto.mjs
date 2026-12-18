@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const PATTERNS = [
+const PATTERNS = [
   ['RSA', /\b(?:RSA-OAEP|RSASSA-PKCS1|RSA-PSS|createSign|createVerify|publicEncrypt|privateDecrypt)\b|\brsa::|\brsa\s*=\s*["{]/],
   ['ECDSA/ECDH', /\b(?:ECDSA|ECDH|createECDH|secp256k1|secp256r1|prime256v1|p256::|p384::|k256::)\b/],
   ['Ed25519/X25519', /\b(?:ed25519[_-]dalek|ed25519|Ed25519|x25519[_-]dalek|X25519|x25519)\b/],
