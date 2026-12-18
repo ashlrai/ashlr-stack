@@ -97,6 +97,23 @@ function requireExactlyOneSecurityTodo(stub: string, label: string): void {
   }
 }
 
+function requireBodyReadBeforeSecurityTodo(example: string, label: string): void {
+  const lines = example.split("\n");
+  const bodyRead = lines.indexOf("//   const body = await req.text();");
+  if (bodyRead < 0) {
+    throw new Error(`${label} is missing the request body read line`);
+  }
+  const reminder = lines.findIndex((line) =>
+    line.startsWith(`//   // ${DOCUMENTED_SECURITY_TODO}`),
+  );
+  if (reminder < 0) {
+    throw new Error(`${label} is missing the documented security TODO`);
+  }
+  if (reminder <= bodyRead) {
+    throw new Error(`${label} reads the request body after the documented security TODO`);
+  }
+}
+
 function referencedWebhookProviders(markdown: string): string[] {
   const section = markdown.split("\n## Webhook examples\n")[1]?.split("\n## ")[0];
   if (!section) throw new Error("The wiring guide is missing its webhook examples section");
@@ -204,14 +221,45 @@ describe("Phantom wire example source map", () => {
   });
 
   it("keeps the documented Stripe example's body read before the verification reminder", () => {
-    const lines = documentedStripeExample(wiringGuide).split("\n");
-    const bodyRead = lines.indexOf("//   const body = await req.text();");
-    const reminder = lines.findIndex((line) =>
-      line.startsWith(`//   // ${DOCUMENTED_SECURITY_TODO}`),
+    requireBodyReadBeforeSecurityTodo(
+      documentedStripeExample(wiringGuide),
+      "documented stripe example",
     );
+  });
 
-    expect(bodyRead).toBeGreaterThanOrEqual(0);
-    expect(reminder).toBeGreaterThan(bodyRead);
+  it("rejects mapped examples that omit the body read, omit the security TODO, or reverse their order", () => {
+    const documented = documentedStripeExample(wiringGuide);
+    const bodyReadLine = "//   const body = await req.text();";
+    const reminderLine = documented
+      .split("\n")
+      .find((line) => line.startsWith(`//   // ${DOCUMENTED_SECURITY_TODO}`));
+
+    expect(() =>
+      requireBodyReadBeforeSecurityTodo(
+        documented.replace(`${bodyReadLine}\n`, ""),
+        "mapped example without body read",
+      ),
+    ).toThrow("mapped example without body read is missing the request body read line");
+
+    expect(reminderLine).toBeDefined();
+    if (!reminderLine) throw new Error("Missing documented security TODO line");
+
+    expect(() =>
+      requireBodyReadBeforeSecurityTodo(
+        documented.replace(`${reminderLine}\n`, ""),
+        "mapped example without security TODO",
+      ),
+    ).toThrow("mapped example without security TODO is missing the documented security TODO");
+
+    expect(() =>
+      requireBodyReadBeforeSecurityTodo(
+        documented.replace(
+          `${bodyReadLine}\n${reminderLine}`,
+          `${reminderLine}\n${bodyReadLine}`,
+        ),
+        "mapped example with reversed order",
+      ),
+    ).toThrow("mapped example with reversed order reads the request body after the documented security TODO");
   });
 
   it("covers exactly the webhook examples referenced by the wiring guide", () => {
