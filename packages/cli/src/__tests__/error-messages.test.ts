@@ -459,24 +459,20 @@ describe("--debug", () => {
     // The command's own catch (outroErrorFrom) used to swallow the stack even
     // with STACK_DEBUG — only the top-level boundary printed it.
     const dir = project();
-    const r = spawnSync(
-      process.execPath,
-      [CLI_ENTRY, "add", "notaprovider"],
-      {
-        cwd: dir,
-        encoding: "utf8",
-        env: {
-          PATH: process.env.PATH ?? "",
-          HOME: dir,
-          NO_COLOR: "1",
-          CI: "1",
-          STACK_NO_UPDATE_CHECK: "1",
-          STACK_TELEMETRY: "0",
-          STACK_DEBUG: "1",
-        },
-        timeout: 20_000,
+    const r = spawnSync(process.execPath, [CLI_ENTRY, "add", "notaprovider"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        PATH: process.env.PATH ?? "",
+        HOME: dir,
+        NO_COLOR: "1",
+        CI: "1",
+        STACK_NO_UPDATE_CHECK: "1",
+        STACK_TELEMETRY: "0",
+        STACK_DEBUG: "1",
       },
-    );
+      timeout: 20_000,
+    });
     const out = `${r.stdout}${r.stderr}`;
     expect(r.status).toBe(1);
     expect(out).toContain('Unknown provider "notaprovider"');
