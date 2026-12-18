@@ -5,8 +5,9 @@
 import { existsSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { CommandDef } from "citty";
 import { EXIT_CODES } from "./exit-codes.ts";
-import { lazyCommand } from "./lib/lazy-command.ts";
+import { type AnyCommand, lazyCommand, prefetchLazyCommand } from "./lib/lazy-command.ts";
 import { stackOptionArgs } from "./lib/option-args.ts";
 
 // Single source of truth for the CLI version. citty wires this into `--help`
@@ -59,16 +60,16 @@ if (
 }
 
 // The dispatched path. citty, the stdio patch and run-cli evaluate now —
-// after the machine-facing fast paths have returned.
-const [{ defineCommand }, { installSynchronousStdio }] = await Promise.all([
-  import("citty"),
-  import("./lib/sync-stdout.ts"),
-]);
-// Before any output: outroError exits the process, and Bun 1.2 drops queued
-// stdout writes on exit unless they were written synchronously.
-installSynchronousStdio();
+// after the machine-facing fast paths have returned. run-cli is needed on
+// every dispatch, so its fetch starts before citty resolves rather than
+// after the command table (~20 ms of serial module loading under Node).
+const runCliModule = import("./lib/run-cli.ts");
+const cittyModules = Promise.all([import("citty"), import("./lib/sync-stdout.ts")]);
 
-const main = defineCommand({
+// The command table is plain data — the lazyCommand stubs need nothing
+// from citty — so building it here lets the argv-named command's module
+// fetch overlap the citty/run-cli imports instead of queueing behind them.
+const mainDef: CommandDef = {
   meta: {
     name: "stack",
     version: VERSION,
@@ -443,7 +444,25 @@ const main = defineCommand({
       () => import("./commands/upgrade.ts").then((m) => m.upgradeCommand),
     ),
   },
-});
+};
+
+// argv already names the command: citty dispatches on the first token that
+// does not start with "-" (a bare "--" ends that search), so that module's
+// fetch can overlap the citty/run-cli imports instead of queueing behind
+// them. The root declares no value-taking options, so no token here is a
+// flag's value; a name the table does not know prefetches nothing.
+for (const token of rawArgs) {
+  if (token === "--") break;
+  if (token.startsWith("-")) continue;
+  prefetchLazyCommand((mainDef.subCommands as Record<string, AnyCommand> | undefined)?.[token]);
+  break;
+}
+
+const [{ defineCommand }, { installSynchronousStdio }] = await cittyModules;
+// Before any output: outroError exits the process, and Bun 1.2 drops queued
+// stdout writes on exit unless they were written synchronously.
+installSynchronousStdio();
+const main = defineCommand(mainDef);
 
 const _startMs = Date.now();
 const updateCheck = new AbortController();
@@ -455,7 +474,7 @@ void updateCheckModule?.then((m) => {
 });
 // Kebab-case flags (`--dry-run`) are normalized per resolved command inside
 // runCli (bindParentOptionValues), so a wrapped command's argv is never rewritten.
-void import("./lib/run-cli.ts")
+void runCliModule
   .then((m) => m.runCli(main, process.argv.slice(2)))
   .finally(() => {
     // The check overlaps the command; a registry that is still silent once

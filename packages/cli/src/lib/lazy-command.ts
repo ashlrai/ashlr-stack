@@ -65,7 +65,7 @@ export function lazyCommand(
     });
     return cached;
   };
-  return {
+  const stub: AnyCommand = {
     meta,
     get args() {
       // `cmd.args || {}`: pre-load the promise resolves to `{}` so arg-less
@@ -97,4 +97,26 @@ export function lazyCommand(
       return resolvedCmd?.plugins;
     },
   };
+  Object.defineProperty(stub, PREFETCH, { value: resolve });
+  return stub;
+}
+
+/**
+ * Symbol slot carrying the stub's loader so the entry can warm the module
+ * fetch for the command argv already names (`stack providers …` →
+ * providers.ts) while citty and run-cli are still loading. Symbol-keyed:
+ * nothing enumerable leaks into citty's subCommands reads or the source
+ * tests that pattern-match the registry.
+ */
+const PREFETCH = Symbol("stack.lazyPrefetch");
+
+/**
+ * Start a stub's module fetch without awaiting it. The promise is the same
+ * cached one the getters use, so the later dispatch resolves it normally;
+ * the swallowed rejection only covers this early reference — the real read
+ * still surfaces it. No-op on a plain (non-stub) CommandDef.
+ */
+export function prefetchLazyCommand(cmd: AnyCommand | undefined): void {
+  const prefetch = (cmd as Record<symbol, unknown> | undefined)?.[PREFETCH];
+  void (prefetch as (() => Promise<AnyCommand>) | undefined)?.().catch(() => {});
 }
