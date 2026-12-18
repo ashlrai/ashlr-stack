@@ -2,7 +2,7 @@ import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { type ArgsDef, type CommandDef, runCommand, runMain, showUsage } from "citty";
 import pc from "picocolors";
 import { EXIT_CODES } from "../exit-codes.ts";
-import { stackOptionArgs } from "./option-args.ts";
+import { stackOptionArgs, takeDebugFlag } from "./option-args.ts";
 import {
   bindParentOptionValues,
   commandPath,
@@ -13,6 +13,8 @@ import {
   unknownCommandHint,
   unknownHelpCommand,
 } from "./unknown-flags.ts";
+
+export { takeDebugFlag };
 
 interface RunCliIo {
   stdout?: (line: string) => void;
@@ -39,21 +41,6 @@ function formatUsageError(message: string, env: NodeJS.ProcessEnv): string {
   const ciReporter =
     Boolean(env.CI && env.CI !== "false") || Boolean(env.TEST) || env.NODE_ENV === "test";
   return ciReporter ? `[error] ${message}` : ` ERROR  ${message.replaceAll("`", "")}`;
-}
-
-/**
- * Remove the global `--debug` flag. Arguments after a `--` separator, and
- * everything after `exec` (which forwards its argv to the wrapped command),
- * pass through untouched: `stack exec node app.js --debug` keeps it.
- */
-export function takeDebugFlag(argv: string[]): { argv: string[]; debug: boolean } {
-  let end = argv.indexOf("--");
-  if (end === -1) end = argv.length;
-  const firstCommand = argv.findIndex((arg) => !arg.startsWith("-"));
-  if (firstCommand !== -1 && firstCommand < end && argv[firstCommand] === "exec")
-    end = firstCommand;
-  const head = argv.slice(0, end).filter((arg) => arg !== "--debug");
-  return { argv: [...head, ...argv.slice(end)], debug: head.length !== end };
 }
 
 /**

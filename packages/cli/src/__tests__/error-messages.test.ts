@@ -445,9 +445,44 @@ describe("actionable errors", () => {
     expect(r.out).toContain('No registered project named "nothing-here".');
     expect(r.out).toContain("`stack projects list`");
   });
+
+  test("add: an unknown provider names it and a working command", () => {
+    const r = stack(["add", "notaprovider"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('Unknown provider "notaprovider"');
+    expect(r.out).toContain("`stack add supabase`");
+  });
 });
 
 describe("--debug", () => {
+  test("a command-level catch honors it too: `stack add` prints the stack", () => {
+    // The command's own catch (outroErrorFrom) used to swallow the stack even
+    // with STACK_DEBUG — only the top-level boundary printed it.
+    const dir = project();
+    const r = spawnSync(
+      process.execPath,
+      [CLI_ENTRY, "add", "notaprovider"],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        env: {
+          PATH: process.env.PATH ?? "",
+          HOME: dir,
+          NO_COLOR: "1",
+          CI: "1",
+          STACK_NO_UPDATE_CHECK: "1",
+          STACK_TELEMETRY: "0",
+          STACK_DEBUG: "1",
+        },
+        timeout: 20_000,
+      },
+    );
+    const out = `${r.stdout}${r.stderr}`;
+    expect(r.status).toBe(1);
+    expect(out).toContain('Unknown provider "notaprovider"');
+    expect(out).toMatch(/^\s+at /m);
+  });
+
   test("a failing command is one line without it and adds the stack with it", () => {
     const dir = tmp();
     const plain = stack(["list"], dir);

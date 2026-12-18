@@ -13,3 +13,18 @@ export function stackOptionArgs(argv: string[]): string[] {
     ? own.slice(0, command + 1)
     : own;
 }
+
+/**
+ * Remove the global `--debug` flag. Arguments after a `--` separator, and
+ * everything after `exec` (which forwards its argv to the wrapped command),
+ * pass through untouched: `stack exec node app.js --debug` keeps it.
+ */
+export function takeDebugFlag(argv: string[]): { argv: string[]; debug: boolean } {
+  let end = argv.indexOf("--");
+  if (end === -1) end = argv.length;
+  const firstCommand = argv.findIndex((arg) => !arg.startsWith("-"));
+  if (firstCommand !== -1 && firstCommand < end && argv[firstCommand] === "exec")
+    end = firstCommand;
+  const head = argv.slice(0, end).filter((arg) => arg !== "--debug");
+  return { argv: [...head, ...argv.slice(end)], debug: head.length !== end };
+}

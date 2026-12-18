@@ -1,6 +1,6 @@
 import { type ProviderContext, getProvider, headlessAuthError } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import { colors, intro, logEvent, outro, outroError } from "../ui.ts";
+import { colors, intro, logEvent, outro, outroErrorFrom } from "../ui.ts";
 
 export const loginCommand = defineCommand({
   meta: {
@@ -26,7 +26,7 @@ export const loginCommand = defineCommand({
       });
       outro(colors.green(`${provider.displayName}: signed in.`));
     } catch (err) {
-      outroError((err as Error).message);
+      outroErrorFrom(err);
     }
   },
 });

@@ -84,7 +84,7 @@ export const initCommand = defineCommand({
           ],
         });
         if (prompts.isCancel(picked)) {
-          outroError("Cancelled.");
+          outroError("Cancelled; nothing was written. Run `stack init` to try again.");
           return;
         }
         if (picked) templateName = String(picked);

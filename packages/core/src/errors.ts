@@ -277,6 +277,13 @@ export function describeFsFailure(cause: unknown): string | undefined {
       return "the disk is full";
     case "EROFS":
       return "the filesystem is read-only";
+    case "EMFILE":
+    case "ENFILE":
+      return "too many files are open";
+    case "ENOTEMPTY":
+      return "the directory is not empty";
+    case "EBUSY":
+      return "it is in use by another program";
     default:
       return undefined;
   }
@@ -297,6 +304,13 @@ function fsFixFor(code: string | undefined, action: "read" | "write", path: stri
       return "Free disk space, then retry.";
     case "EROFS":
       return "Run the command in a writable location.";
+    case "EMFILE":
+    case "ENFILE":
+      return "Close other programs or raise the open-file limit (`ulimit -n`), then retry.";
+    case "ENOTEMPTY":
+      return "Empty the directory or rename it, then retry.";
+    case "EBUSY":
+      return "Close the program using it, then retry.";
     case "ENOENT":
       return "It may have been removed while the command ran; retry.";
     default:
@@ -356,6 +370,17 @@ export function explainUnexpected(err: unknown): string {
     return `A network request failed (${code}). Check your internet connection, proxy or VPN, then retry.`;
   if (e.code === "EADDRINUSE")
     return "That port is already in use. Stop the process using it or pass a different --port, then retry.";
+  // A failed child process reports `syscall: "spawn <cmd>"` (or "spawnSync
+  // <cmd>") and `path: <cmd>` — before the fs branch turns "spawn git ENOENT"
+  // into "Cannot read git".
+  const spawned = /^spawn(?:Sync)?\s+(.+)$/.exec(e.syscall ?? "");
+  if (spawned) {
+    const cmd = spawned[1] as string;
+    if (e.code === "ENOENT")
+      return `Could not run \`${cmd}\`: it is not installed or not on PATH. Install it or fix PATH, then retry.`;
+    const why = describeFsFailure(e);
+    return `Could not run \`${cmd}\` (${e.code ?? "unknown error"}${why ? `: ${why}` : ""}). Check that it is installed and executable, then retry.`;
+  }
   if (typeof e.path === "string" && describeFsFailure(e)) {
     const action = /^(open|write|mkdir|rename|unlink|rm|copyfile|mkdtemp)/.test(e.syscall ?? "")
       ? "write"
@@ -366,5 +391,23 @@ export function explainUnexpected(err: unknown): string {
     return `A file or response Stack read is not valid JSON (${message}). Fix or delete that file, then retry; add --debug to see where.`;
   if (/fetch failed|Unable to connect/i.test(message))
     return "A network request failed. Check your internet connection, proxy or VPN, then retry.";
+  // AbortSignal timeouts and fetch aborts surface as DOMExceptions named
+  // AbortError/TimeoutError with unhelpful messages ("The operation timed out").
+  const name = (err as { name?: unknown }).name;
+  if (name === "AbortError" || name === "TimeoutError")
+    return "A request timed out or was aborted. Check the connection, then retry.";
+  // A language-level error (TypeError, RangeError, ...) is a bug in Stack or a
+  // provider, not something the user did. Keep the message for diagnosis and
+  // say where the report goes. Ordered last so real fs/network TypeErrors and
+  // JSON SyntaxErrors keep their specific messages above.
+  if (
+    err instanceof TypeError ||
+    err instanceof RangeError ||
+    err instanceof ReferenceError ||
+    err instanceof EvalError ||
+    err instanceof URIError ||
+    err instanceof SyntaxError
+  )
+    return `${message} — this looks like a Stack bug, not your setup. Rerun with --debug (or STACK_DEBUG=1) for the trace, then report it.`;
   return message;
 }

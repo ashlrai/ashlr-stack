@@ -6,10 +6,11 @@ import {
   readRecipe,
   wirePhantomForRecipe,
 } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { defineCommand } from "citty";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
 import { provisionProviders } from "../lib/provision-loop.ts";
-import { colors, intro, outro, outroError, prompts } from "../ui.ts";
+import { colors, intro, outro, outroError, outroErrorFrom, prompts } from "../ui.ts";
 import { doctorCommand } from "./doctor.ts";
 import { initCommand } from "./init.ts";
 
@@ -93,7 +94,7 @@ export const applyCommand = defineCommand({
           data: undefined,
         } as unknown as Parameters<NonNullable<typeof initCommand.run>>[0]);
       } catch (err) {
-        outroError(`Auto-init failed: ${(err as Error).message}`);
+        outroErrorFrom(err, "Auto-init failed");
         return;
       }
       if (!hasConfig()) {
@@ -148,7 +149,7 @@ export const applyCommand = defineCommand({
           }
         }
       } catch (err) {
-        console.log(colors.yellow(`  ⚠ phantom-wire failed: ${(err as Error).message}`));
+        console.log(colors.yellow(`  ⚠ phantom-wire failed: ${explainUnexpected(err)}`));
       }
     }
 
@@ -186,7 +187,7 @@ async function pickRecipe(id?: string): Promise<Recipe | null> {
         ids.length > 0
           ? `Available: ${ids.join(", ")}.`
           : 'Save one first with `stack recommend "<what you are building>" --save`.';
-      outroError(`${(err as Error).message.replace(/\.$/, "")}. ${next}`);
+      outroError(`${explainUnexpected(err).replace(/\.$/, "")}. ${next}`);
       return null;
     }
   }
@@ -215,7 +216,7 @@ async function pickRecipe(id?: string): Promise<Recipe | null> {
     })),
   });
   if (prompts.isCancel(picked)) {
-    outroError("Cancelled.");
+    outroError("Cancelled; nothing was applied. Run `stack apply` to pick a recipe again.");
     return null;
   }
   return all.find((r) => r.id === String(picked)) ?? null;

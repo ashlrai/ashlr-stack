@@ -12,7 +12,7 @@ import {
 import { defineCommand } from "citty";
 import { noConfigMessage } from "../lib/not-in-stack.ts";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
-import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
+import { colors, intro, outro, outroErrorFrom, prompts, spinnerBridge } from "../ui.ts";
 
 export const addCommand = defineCommand({
   meta: {
@@ -48,7 +48,7 @@ export const addCommand = defineCommand({
     try {
       await runAdd(args);
     } catch (err) {
-      outroError((err as Error).message);
+      outroErrorFrom(err);
     }
   },
 });

@@ -8,6 +8,7 @@ import {
   listSecrets,
   readConfig,
 } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -100,7 +101,7 @@ async function runEnvShowJson(env: string): Promise<void> {
     };
     process.stdout.write(formatJson(report));
   } catch (err) {
-    fail((err as Error).message);
+    fail(explainUnexpected(err));
   }
 }
 
@@ -135,7 +136,7 @@ async function runEnvDiffJson(): Promise<void> {
     process.stdout.write(formatJson(report));
     if (missing.length > 0) process.exitCode = EXIT_CODES.ERROR;
   } catch (err) {
-    fail((err as Error).message);
+    fail(explainUnexpected(err));
   }
 }
 
@@ -215,7 +216,7 @@ export const envCommand = defineCommand({
           outroError(
             reason !== undefined
               ? `Cannot write ${outPath}: ${reason}. Check the directory is writable, or print the file instead with \`stack env export --example --stdout\`.`
-              : `Cannot write ${outPath}: ${(err as Error).message}. Print it instead with \`stack env export --example --stdout\`.`,
+              : `Cannot write ${outPath}: ${explainUnexpected(err).replace(/\.$/, "")}. Print it instead with \`stack env export --example --stdout\`.`,
           );
           return;
         }
