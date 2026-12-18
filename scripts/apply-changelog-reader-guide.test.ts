@@ -1,10 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { marked, type Token } from "marked";
 
 const root = join(import.meta.dir, "..");
+// The former docs/changelog-apply-reader-guide.md is part of this guide.
 const docPath = join(root, "docs/apply-changelog-reader-guide.md");
 const doc = readFileSync(docPath, "utf8");
 const flat = doc.replace(/\s+/g, " ");
@@ -77,16 +87,23 @@ function headingIds(tokens: Token[]): Set<string> {
 
 function checkGuideLinks(markdown: string): { count: number; broken: string[] } {
   const source = pathToFileURL(docPath);
+  const repo = realpathSync(root);
   const tokens = marked.lexer(markdown);
   const headingsByContents = new Map([[markdown, headingIds(tokens)]]);
   const broken: string[] = [];
   let count = 0;
   marked.walkTokens(tokens, (token) => {
-    if (token.type !== "link" || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(token.href)) return;
+    if (token.type !== "link" && token.type !== "image") return;
+    if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(token.href)) return;
     count++;
     const target = new URL(token.href, source);
     if (!statSync(target, { throwIfNoEntry: false })?.isFile()) {
       broken.push(`missing file: ${token.href}`);
+      return;
+    }
+    const location = relative(repo, realpathSync(target));
+    if (isAbsolute(location) || location === ".." || location.startsWith(`..${sep}`)) {
+      broken.push(`outside repository: ${token.href}`);
       return;
     }
     if (target.hash) {
@@ -141,6 +158,42 @@ test("the guide link check detects missing files and headings, including referen
       "missing heading: #not-a-heading",
     ],
   });
+});
+
+test("the offline guide link check resolves encoded and duplicate headings in the correct file", () => {
+  const fixture = [
+    "## Read the report",
+    "## Read the report",
+    "[Duplicate](#read-the-report-1)",
+    "[Encoded](#read-%74he-report)",
+    "[Other guide](apply-placeholder-terminology.md#read-the-results)",
+    "[Wrong file](apply-placeholder-terminology.md#read-the-report)",
+    "![Local image](assets/readme-hero.svg)",
+    "![Missing image](missing-reader-guide-image.png)",
+    "![External image](https://example.invalid/missing.png)",
+  ].join("\n");
+  expect(checkGuideLinks(fixture)).toEqual({
+    count: 6,
+    broken: [
+      "missing heading: apply-placeholder-terminology.md#read-the-report",
+      "missing file: missing-reader-guide-image.png",
+    ],
+  });
+});
+
+test("the offline guide link check rejects a relative link outside the checkout", () => {
+  const directory = mkdtempSync(join(tmpdir(), "stack-reader-guide-"));
+  try {
+    const file = join(directory, "outside.md");
+    writeFileSync(file, "# Outside\n");
+    const target = relative(dirname(docPath), file).split(sep).map(encodeURIComponent).join("/");
+    expect(checkGuideLinks(`[Outside](${target}#outside)`)).toEqual({
+      count: 1,
+      broken: [`outside repository: ${target}#outside`],
+    });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 describe("release by release", () => {
