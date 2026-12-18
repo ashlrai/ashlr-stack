@@ -25,21 +25,51 @@ function examples(text: string): string[] {
   );
 }
 
-function relativeFileLinks(markdown: string): string[] {
+function relativeLinks(markdown: string): string[] {
   const targets: string[] = [];
   marked.walkTokens(marked.lexer(markdown), (token) => {
-    if (token.type === "link" && token.href && !/^(?:[a-z][a-z\d+.-]*:|[/\\#?])/i.test(token.href)) {
+    if (token.type === "link" && token.href && !/^(?:[a-z][a-z\d+.-]*:|[/\\])/i.test(token.href)) {
       targets.push(token.href);
     }
   });
   return targets;
 }
 
+function headingAnchors(markdown: string): Set<string> {
+  const anchors = new Set<string>();
+  marked.walkTokens(marked.lexer(markdown), (token) => {
+    if (token.type !== "heading") return;
+    const base = token.text
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/<[^>]+>/g, "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\p{M}_ -]/gu, "")
+      .replace(/ /g, "-");
+    let anchor = base;
+    let suffix = 1;
+    while (anchors.has(anchor)) anchor = `${base}-${suffix++}`;
+    anchors.add(anchor);
+  });
+  return anchors;
+}
+
+// Several links point into the same changelog. Parse each destination once.
+const anchorsByFile = new Map<string, Set<string>>();
+
 function resolvesInside(target: string, root: string): boolean {
   const file = new URL(target, docUrl);
   if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return false;
-  const path = relative(root, realpathSync(file));
-  return !isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`);
+  const realFile = realpathSync(file);
+  const path = relative(root, realFile);
+  if (isAbsolute(path) || path === ".." || path.startsWith(`..${sep}`)) return false;
+  if (!file.hash) return true;
+  let anchors = anchorsByFile.get(realFile);
+  if (!anchors) {
+    anchors = headingAnchors(readFileSync(realFile, "utf8"));
+    anchorsByFile.set(realFile, anchors);
+  }
+  return anchors.has(decodeURIComponent(file.hash.slice(1)));
 }
 
 describe("apply placeholder operator checklist", () => {
@@ -73,26 +103,27 @@ describe("apply placeholder operator checklist", () => {
     expect(samples[1]).toContain("phantom-wire skipped: openai");
   });
 
-  it("resolves every relative Markdown link to a file inside the repository", () => {
-    const targets = relativeFileLinks(doc);
+  it("resolves every relative Markdown link to a file and every fragment to a heading", () => {
+    const targets = relativeLinks(doc);
     expect(targets.length).toBeGreaterThan(0);
     for (const target of targets) {
       expect(resolvesInside(target, repoRoot), target).toBe(true);
     }
   });
 
-  it("checks reference links and ignores same-page links, external links, and code", () => {
+  it("checks reference and same-page links, and ignores external links and code", () => {
     const target = "../CHANGELOG.md?view=source#unreleased";
+    const samePage = "#older-releases-and-migration";
     const fixture = [
       "[Changelog][release]",
-      "[Same page](#older-releases-and-migration)",
+      `[Same page](${samePage})`,
       "[External](https://example.invalid/missing.md)",
       "`[Code](missing.md)`",
       "",
       `[release]: ${target}`,
     ].join("\n");
-    expect(relativeFileLinks(fixture)).toEqual([target]);
-    expect(resolvesInside(target, repoRoot)).toBe(true);
+    expect(relativeLinks(fixture)).toEqual([target, samePage]);
+    for (const link of relativeLinks(fixture)) expect(resolvesInside(link, repoRoot)).toBe(true);
   });
 
   it("rejects broken links, directory links, and files outside the root", () => {
@@ -100,6 +131,32 @@ describe("apply placeholder operator checklist", () => {
     expect(resolvesInside("../docs/", repoRoot)).toBe(false);
     const docsRoot = realpathSync(new URL(".", docUrl));
     expect(resolvesInside("../CHANGELOG.md", docsRoot)).toBe(false);
+  });
+
+  it("resolves fragments in any linked Markdown file, including encoded and same-page fragments", () => {
+    for (const target of [
+      "../CHANGELOG.md#021-2026-10-16",
+      "apply-placeholder-migration.md#verification-checklist",
+      "#check-secrets-after-stack-apply",
+      "#older-releases-and-%6Digration",
+    ]) {
+      expect(resolvesInside(target, repoRoot), target).toBe(true);
+    }
+  });
+
+  it("rejects fragments that do not name a heading in their destination file", () => {
+    for (const target of [
+      "../CHANGELOG.md#older-releases-and-migration",
+      "apply-placeholder-migration.md#missing-heading-fixture",
+      "#unreleased",
+    ]) {
+      expect(resolvesInside(target, repoRoot), target).toBe(false);
+    }
+  });
+
+  it("recognizes duplicate headings and ignores headings inside code fences", () => {
+    const fixture = "## Example\n\n```md\n## Not a heading\n```\n\n## Example\n";
+    expect(headingAnchors(fixture)).toEqual(new Set(["example", "example-1"]));
   });
 
   it("identifies TODO_STACK_APPLY as a historical marker in the checklist", () => {
