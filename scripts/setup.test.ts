@@ -62,9 +62,12 @@ describe("scripts/setup.mjs", () => {
   });
 
   test("shell entry and node entry are idempotent and smoke-test the catalog", () => {
+    const lockPath = join(root, "bun.lockb");
+    const originalLock = readFileSync(lockPath);
     for (const entry of ["node", "bash"] as const) {
       const result = runSetup(entry);
       expect(result.status, result.stdout + result.stderr).toBe(0);
+      expect(readFileSync(lockPath).equals(originalLock)).toBe(true);
       expect(result.stdout).toContain(
         "setup: ready (stack providers --json, schema ashlr.stack.providers/v1).",
       );
