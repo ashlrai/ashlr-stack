@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const root = join(import.meta.dir, "..");
@@ -804,6 +804,14 @@ test("the verify section names the grep check and its expected hits", () => {
 describe("maintaining these notes", () => {
   const guide = docSection("Maintaining these notes");
   const paths = sources;
+
+  test("the maintenance comparison command names both local changelog files", () => {
+    const files = guide.match(/`diff -u ([^`]+)`/)?.[1].trim().split(/\s+/) ?? [];
+    expect(files).toEqual(paths);
+    for (const file of files) {
+      expect(statSync(join(root, file)).isFile(), file).toBe(true);
+    }
+  });
 
   test("maintenance guide identifies both copies and the historical apply sections", () => {
     expect(doc).toContain("](../CHANGELOG.md)");
