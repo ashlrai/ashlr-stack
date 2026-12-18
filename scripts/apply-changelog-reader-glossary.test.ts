@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { marked } from "marked";
 
 const root = join(import.meta.dir, "..");
-const docPath = join(root, "docs/apply-changelog-reader-glossary.md");
-const doc = readFileSync(docPath, "utf8");
+const docUrl = new URL("../docs/apply-changelog-reader-glossary.md", import.meta.url);
+const doc = readFileSync(docUrl, "utf8");
 const flat = doc.replace(/\s+/g, " ");
 const sources = ["CHANGELOG.md", "packages/site/src/data/CHANGELOG.md"];
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -13,6 +14,48 @@ const glossaryRows = () =>
   section("Other words in the entries")
     .split("\n")
     .filter((line) => line.startsWith("| ") && !line.startsWith("| Word ") && !line.startsWith("| --- "));
+
+function headingAnchors(markdown: string): Set<string> {
+  const anchors = new Set<string>();
+  const parser = new marked.Parser();
+  marked.walkTokens(marked.lexer(markdown), (token) => {
+    if (token.type !== "heading" || !token.tokens) return;
+    const base = parser
+      .parseInline(token.tokens, parser.textRenderer)
+      .replace(/<[^>]+>/g, "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\p{M}_ -]/gu, "")
+      .replace(/ /g, "-");
+    let anchor = base;
+    for (let suffix = 1; anchors.has(anchor); suffix++) {
+      anchor = `${base}-${suffix}`;
+    }
+    anchors.add(anchor);
+  });
+  return anchors;
+}
+
+function checkRelativeLinks(markdown: string): { checked: number; broken: string[] } {
+  let checked = 0;
+  const broken: string[] = [];
+  marked.walkTokens(marked.lexer(markdown), (token) => {
+    if (token.type !== "link" || /^(?:[a-z][a-z\d+.-]*:|\/)/i.test(token.href)) return;
+    checked++;
+    const target = new URL(token.href, docUrl);
+    if (!statSync(target, { throwIfNoEntry: false })?.isFile()) {
+      broken.push(`missing file: ${token.href}`);
+      return;
+    }
+    if (target.hash) {
+      const contents = target.pathname === docUrl.pathname ? markdown : readFileSync(target, "utf8");
+      if (!headingAnchors(contents).has(decodeURIComponent(target.hash.slice(1)))) {
+        broken.push(`missing heading: ${token.href}`);
+      }
+    }
+  });
+  return { checked, broken };
+}
 
 describe("apply changelog reader glossary", () => {
   test("identifies the placeholder as a dummy value, not a secret name or credential", () => {
@@ -70,9 +113,47 @@ describe("apply changelog reader glossary", () => {
   });
 
   test("links resolve and the docs index lists the glossary", () => {
-    for (const match of doc.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
-      expect(existsSync(join(dirname(docPath), match[1])), `broken link: ${match[1]}`).toBe(true);
-    }
+    const { checked, broken } = checkRelativeLinks(doc);
+    expect(checked).toBeGreaterThan(0);
+    expect(broken).toEqual([]);
     expect(read("docs/README.md")).toContain("(apply-changelog-reader-glossary.md)");
+  });
+
+  test("resolves heading fragments, reference links and same-page links offline", () => {
+    const markdown = [
+      "## A `stack apply` heading",
+      "## A `stack apply` heading",
+      "[Guide](apply-changelog-reader-guide.md#where-to-read-it)",
+      "[Changelog][release]",
+      "[Site copy](../packages/site/src/data/CHANGELOG.md#unreleased)",
+      "[Repeated heading](#a-stack-apply-heading-1)",
+      "[External](https://example.invalid/missing.md#missing)",
+      "`[Code example](missing.md)`",
+      "",
+      '[release]: ../CHANGELOG.md?view=source#%75nreleased "Release notes"',
+    ].join("\n");
+    expect(checkRelativeLinks(markdown)).toEqual({ checked: 4, broken: [] });
+  });
+
+  test("reports missing files, directory targets and missing headings", () => {
+    const markdown = [
+      "[Missing file](missing-glossary-fixture.md#heading)",
+      "[Directory](../docs/)",
+      "[Missing heading](../CHANGELOG.md#missing-glossary-heading)",
+      "[Missing same-page heading](#code-only-heading)",
+      "",
+      "```md",
+      "## Code only heading",
+      "```",
+    ].join("\n");
+    expect(checkRelativeLinks(markdown)).toEqual({
+      checked: 4,
+      broken: [
+        "missing file: missing-glossary-fixture.md#heading",
+        "missing file: ../docs/",
+        "missing heading: ../CHANGELOG.md#missing-glossary-heading",
+        "missing heading: #code-only-heading",
+      ],
+    });
   });
 });
