@@ -8,9 +8,7 @@
 
 `packages/core/src/telemetry.ts` requires a stored opt-in before emitting a
 telemetry event. `stack telemetry enable` stores that choice in
-`~/.ashlr/stack/config.json`. The CLI does not prompt for it: core exports a
-first-run prompt that defaults to **N** and records telemetry as disabled
-without a TTY, but the CLI does not call it in the reviewed source.
+`~/.ashlr/stack/config.json`; the CLI never prompts for it.
 `STACK_TELEMETRY=0` suppresses emission regardless of that stored choice;
 `STACK_TELEMETRY=1` alone does not opt in.
 

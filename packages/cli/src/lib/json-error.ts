@@ -8,7 +8,6 @@ import { EXIT_CODES } from "../exit-codes.ts";
  * the same payload); re-exported here for existing callers.
  */
 export { jsonError };
-export type { JsonError } from "@ashlr/stack-core/errors";
 
 /** Print the error payload on stdout and exit 1. */
 export function exitWithJsonError(err: unknown): never {

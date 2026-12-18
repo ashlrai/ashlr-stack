@@ -1,16 +1,18 @@
 import { isRecord } from "./is-record.ts";
-import { JOB_RUN_SCHEMA } from "./job-run.ts";
 import { nonNegInt } from "./non-neg-int.ts";
+
+/** Schema tag on one `fleet.job-run.v1` record — the only field every row must carry. */
+export const JOB_RUN_SCHEMA = "fleet.job-run.v1";
 
 /**
  * sheet-status.ts — per-sheet sync status and post-failure reconciliation.
  *
  * Motivation: stacksync execution 5d2b848b died inside `write_sheet_jobs` and
  * operators could not answer the follow-up question — did a LATER sync
- * successfully write the jobs sheet, or is it still stale? `runJobStages`
- * already emits one record per execution; this module folds that JSONL table
- * into a per-sheet status surface (`collectSheetStatus`) and answers the
- * reconcile question for one execution (`reconcileSheetExecution`).
+ * successfully write the jobs sheet, or is it still stale? Stacksync emits
+ * one `fleet.job-run.v1` record per execution; this module folds that JSONL
+ * table into a per-sheet status surface (`collectSheetStatus`) and answers
+ * the reconcile question for one execution (`reconcileSheetExecution`).
  *
  * A record "wrote the sheet" only when the run is ok AND a `write_sheet*`
  * stage reports ok — an ok record whose write stage was skipped or errored is

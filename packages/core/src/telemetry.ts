@@ -8,9 +8,9 @@ import { stackConfigDir } from "./paths.ts";
  * Opt-in anonymous telemetry for Stack CLI.
  *
  * PRIVACY CONTRACT (enforced here, not just documented):
- *  - No data is ever sent unless the user explicitly opted in via promptFirstRun()
- *    or enable(). The STACK_TELEMETRY=1 env var alone does NOT enable telemetry —
- *    it only un-suppresses a prior opt-in.
+ *  - No data is ever sent unless the user explicitly opted in via enable()
+ *    (`stack telemetry enable`). The STACK_TELEMETRY=1 env var alone does NOT
+ *    enable telemetry — it only un-suppresses a prior opt-in.
  *  - STACK_TELEMETRY=0 always forces telemetry off regardless of stored config.
  *  - emit() is fire-and-forget: 1s AbortController timeout, never throws, never blocks.
  *  - Payload is defined by TelemetryEvent. No cwd, project names, provider choices
@@ -126,58 +126,13 @@ function envForceOff(): boolean {
  *
  * STACK_TELEMETRY=1 does NOT enable telemetry on its own — it only prevents
  * a "0" override from suppressing an already-enabled config. Opt-in is sticky:
- * it requires an affirmative action (promptFirstRun or enable()).
+ * it requires an affirmative action (enable()).
  */
 export async function isEnabled(): Promise<boolean> {
   if (envForceOff()) return false;
   const config = await readTelemetryConfig();
   // Opt-in must come from stored config — env var alone is never sufficient.
   return config?.enabled === true;
-}
-
-/**
- * Displays a first-run consent prompt on TTY. Returns the user's choice.
- * Persists the result (including installId on opt-in) to config.json.
- * No-ops (returns false) when stdout is not a TTY.
- */
-export async function promptFirstRun(): Promise<boolean> {
-  const existing = await readTelemetryConfig();
-  // Already prompted — don't ask again.
-  if (existing?.promptedAt !== undefined) return existing.enabled;
-  // Only prompt on interactive terminals.
-  if (!process.stdout.isTTY) {
-    await writeTelemetryConfig({ enabled: false, promptedAt: new Date().toISOString() });
-    return false;
-  }
-
-  // node:readline pulls in a sizable builtin subtree; it is only needed for
-  // the interactive prompt, not for emit()/isEnabled() on every command exit.
-  const { createInterface } = await import("node:readline");
-  const rl = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-
-  const answer = await new Promise<string>((resolve) => {
-    rl.question(
-      "\nShare anonymous usage telemetry (command + duration, no paths/secrets)?\n" +
-        "Note: the telemetry backend is not yet live — opting in now pre-authorizes\n" +
-        "collection when it launches. No data is sent until then. [y/N] ",
-      (ans) => {
-        rl.close();
-        resolve(ans.trim().toLowerCase());
-      },
-    );
-  });
-
-  const opted = answer === "y" || answer === "yes";
-  const installId = opted ? crypto.randomUUID() : undefined;
-  await writeTelemetryConfig({
-    enabled: opted,
-    promptedAt: new Date().toISOString(),
-    ...(installId ? { installId } : {}),
-  });
-  return opted;
 }
 
 /**

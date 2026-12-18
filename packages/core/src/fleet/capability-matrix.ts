@@ -12,7 +12,7 @@
  * Vocabulary:
  * - Roles (closed set): the four fleet roles a job can require.
  * - Capabilities (open, validated): orthogonal execution properties a job may
- *   additionally require; FLEET_CAPABILITIES seeds the known tags.
+ *   additionally require; any well-formed tag is valid.
  * - Tiers: open, validated strings (the dispatcher uses frontier/work/mid/fast).
  *
  * Default capability profile: a resource with no capabilities.json declaration
@@ -26,16 +26,6 @@ import { isRecord, parseJsonRecord } from "./is-record.ts";
 
 export const FLEET_ROLES = ["planner", "implementer", "reviewer", "release-verifier"] as const;
 export type FleetRole = (typeof FLEET_ROLES)[number];
-
-/** Seed capability tags; the vocabulary is open — any well-formed tag is valid. */
-export const FLEET_CAPABILITIES = [
-  /** Model inference runs on this host; loopback-only serving, no provider quota. */
-  "local-inference",
-  /** May run the publish path (fork-only pushes through publish.sh). */
-  "publish",
-  /** Can observe CI and repository state (gh or Locus-scoped reads). */
-  "ci-watch",
-] as const;
 
 const ROLE_SET: ReadonlySet<string> = new Set(FLEET_ROLES);
 const RESOURCE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
