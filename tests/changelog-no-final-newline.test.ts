@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { parseChangelog } from "./changelog-parse.test";
-import { inlineLinks, sectionEntries, versionBodies, versionSections } from "./changelog-parser-utils";
+import {
+  inlineLinks,
+  parseChangelog,
+  sectionEntries,
+  versionBodies,
+  versionSections,
+} from "./changelog-parser-utils";
 
 const fixture = readFileSync(new URL("./__fixtures__/changelog-no-final-newline.md", import.meta.url), "utf8");
 

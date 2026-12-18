@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { parseChangelog } from "./changelog-parse.test";
+import { parseChangelog } from "./changelog-parser-utils";
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("site multi-version fixture keeps each entry under its own version heading", () => {

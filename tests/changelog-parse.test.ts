@@ -1,37 +1,14 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  type ChangelogVersion,
   inlineLinks,
   malformedHeadings,
+  parseChangelog,
   sectionEntries,
   versionBodies,
   versionSections,
 } from "./changelog-parser-utils";
-
-interface ChangelogVersion {
-  /** `null` for `## Unreleased`. */
-  version: string | null;
-  /** `YYYY-MM-DD`, or `null` for `## Unreleased`. */
-  date: string | null;
-  /** Bullet entries (`- ` lines) under the version, without the marker. */
-  entries: string[];
-}
-
-const HEADING = /^## (?:Unreleased|\[?(\d+\.\d+\.\d+)\]?\s+(?:\(|—\s+)(\d{4}-\d{2}-\d{2})\)?.*)$/;
-
-/** Parses level-2 version headings and their bullet entries (fenced code ignored). */
-function parseChangelog(markdown: string): ChangelogVersion[] {
-  const out: ChangelogVersion[] = [];
-  let fenced = false;
-  for (const line of markdown.replace(/\r\n/g, "\n").split("\n")) {
-    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-    if (fenced) continue;
-    const m = HEADING.exec(line);
-    if (m) out.push({ version: m[1] ?? null, date: m[2] ?? null, entries: [] });
-    else if (/^- /.test(line) && out.length > 0) out[out.length - 1].entries.push(line.slice(2));
-  }
-  return out;
-}
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
