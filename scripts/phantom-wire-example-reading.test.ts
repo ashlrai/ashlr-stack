@@ -67,6 +67,11 @@ function expectQuotedReminderOccursOnceInExcerpt(excerpt: string, reminder: stri
   expect(occurrenceCount(excerpt, quotedReminder)).toBe(1);
 }
 
+function expectQuotedReminderOccursOnceInReadingGuide(doc: string, reminder: string): void {
+  const quotedReminder = `> \`${reminder}\``;
+  expect(occurrenceCount(doc, quotedReminder)).toBe(1);
+}
+
 describe("Phantom wire example reading note", () => {
   // The original reading note was consolidated into these two documents.
   for (const url of [REVIEW_URL, WIRING_GUIDE_URL]) {
@@ -106,22 +111,35 @@ describe("Phantom wire example reading note", () => {
     expect(resolvesInsideRepository("../CHANGELOG.md", REVIEW_URL, docsRoot)).toBe(false);
   });
 
-  it("presents the verification reminder before the open verification question", () => {
+  it("quotes the security reminder exactly once in the reading guide before the open verification question", () => {
     const doc = readFileSync(REVIEW_URL, "utf8");
-    const reminderPosition = doc.indexOf(QUOTED_SECURITY_REMINDER);
+    const quotedReminder = `> \`${QUOTED_SECURITY_REMINDER}\``;
+    const reminderPosition = doc.indexOf(quotedReminder);
     const questionPosition = doc.indexOf(
       "## How will this handler verify the provider's signature before trusting the request body?",
     );
 
+    expectQuotedReminderOccursOnceInReadingGuide(doc, QUOTED_SECURITY_REMINDER);
     expect(reminderPosition).toBeGreaterThanOrEqual(0);
     expect(questionPosition).toBeGreaterThan(reminderPosition);
   });
 
-  it("fails the excerpt check when the quoted reminder is missing or duplicated", () => {
-    const quotedReminder = `//   // ${QUOTED_SECURITY_REMINDER}`;
+  it("fails the reminder checks when the quoted reminder is missing or duplicated", () => {
+    const excerptReminder = `//   // ${QUOTED_SECURITY_REMINDER}`;
+    const readingGuideReminder = `> \`${QUOTED_SECURITY_REMINDER}\``;
     expect(() => expectQuotedReminderOccursOnceInExcerpt("//   // other line", QUOTED_SECURITY_REMINDER)).toThrow();
     expect(() =>
-      expectQuotedReminderOccursOnceInExcerpt(`${quotedReminder}\n${quotedReminder}`, QUOTED_SECURITY_REMINDER),
+      expectQuotedReminderOccursOnceInExcerpt(
+        `${excerptReminder}\n${excerptReminder}`,
+        QUOTED_SECURITY_REMINDER,
+      ),
+    ).toThrow();
+    expect(() => expectQuotedReminderOccursOnceInReadingGuide("no quoted reminder", QUOTED_SECURITY_REMINDER)).toThrow();
+    expect(() =>
+      expectQuotedReminderOccursOnceInReadingGuide(
+        `${readingGuideReminder}\n${readingGuideReminder}`,
+        QUOTED_SECURITY_REMINDER,
+      ),
     ).toThrow();
   });
 
