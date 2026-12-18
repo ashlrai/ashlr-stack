@@ -17,6 +17,7 @@ import {
   patLogin,
   stringFields,
   tryRevealSecret,
+  verifyJson,
 } from "./_helpers.ts";
 
 /**
@@ -133,19 +134,12 @@ function authHeaders(token: string): NonNullable<RequestInit["headers"]> {
   return bearerHeaders(token, { "content-type": "application/json" });
 }
 
-async function fetchUser(token: string): Promise<Record<string, string> | undefined> {
-  try {
-    // Idempotent GET — retry transient failures during login validation + healthcheck.
-    const res = await fetchWithRetry(`${API}/v2/user`, { headers: authHeaders(token) });
-    if (!res.ok) return undefined;
-    const body = (await res.json()) as {
-      user?: { uid?: string; email?: string; username?: string };
-    };
-    if (!body.user) return undefined;
-    return stringFields(body.user);
-  } catch {
-    return undefined;
-  }
+function fetchUser(token: string): Promise<Record<string, string> | undefined> {
+  return verifyJson(
+    `${API}/v2/user`,
+    { headers: authHeaders(token) },
+    (body: { user?: Record<string, unknown> }) => (body.user ? stringFields(body.user) : undefined),
+  );
 }
 
 function projectUrl(idOrName: string): string {

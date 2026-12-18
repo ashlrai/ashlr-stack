@@ -1,5 +1,5 @@
 import { makeApiKeyProvider } from "./_api-key.ts";
-import { verifyFetch } from "./_helpers.ts";
+import { bearerHeaders, verifyJson } from "./_helpers.ts";
 
 /**
  * Replicate — run open-source ML models via API. v1 accepts a Replicate API
@@ -14,17 +14,11 @@ export default makeApiKeyProvider({
   secretName: "REPLICATE_API_TOKEN",
   howTo: "Create a token at https://replicate.com/account/api-tokens",
   dashboard: "https://replicate.com",
-  async verify(key) {
-    try {
-      const res = await verifyFetch("https://api.replicate.com/v1/account", {
-        headers: { Authorization: `Bearer ${key}` },
-      });
-      if (!res.ok) return undefined;
-      const body = (await res.json()) as { username?: string; type?: string };
-      if (!body.username) return undefined;
-      return { username: body.username, type: body.type ?? "" };
-    } catch {
-      return undefined;
-    }
-  },
+  verify: (key) =>
+    verifyJson(
+      "https://api.replicate.com/v1/account",
+      { headers: bearerHeaders(key) },
+      (body: { username?: string; type?: string }) =>
+        body.username ? { username: body.username, type: body.type ?? "" } : undefined,
+    ),
 });

@@ -11,7 +11,7 @@ import type {
   Resource,
 } from "./_base.ts";
 import { acceptVerifiedExisting, storeProviderSecret } from "./_credential-stage.ts";
-import { promptSecret, tryRevealSecret, verifyFetch } from "./_helpers.ts";
+import { promptSecret, tryRevealSecret, verifyJson } from "./_helpers.ts";
 
 /**
  * Factory for API-key-paste providers (OpenAI, Anthropic, xAI, DeepSeek, Resend,
@@ -47,23 +47,19 @@ interface ApiKeyProviderSpec {
 
 /**
  * Shared `verify` body for providers whose key check is a GET returning a
- * `{ data: [...] }` list — the identity is the entry count under `countKey`
- * (e.g. `{ models: "12" }`). Any transport error, non-2xx or non-JSON body is
- * an unverifiable key, not an exception.
+ * list under `listKey` (default `{ data: [...] }`) — the identity is the entry
+ * count under `countKey` (e.g. `{ models: "12" }`). Any transport error,
+ * non-2xx or non-JSON body is an unverifiable key, not an exception.
  */
-export async function verifyListCount(
+export function verifyListCount(
   url: string,
   headers: Record<string, string>,
   countKey: string,
+  listKey = "data",
 ): Promise<Record<string, string> | undefined> {
-  try {
-    const res = await verifyFetch(url, { headers });
-    if (!res.ok) return undefined;
-    const body = (await res.json()) as { data?: unknown[] };
-    return { [countKey]: String(body.data?.length ?? 0) };
-  } catch {
-    return undefined;
-  }
+  return verifyJson(url, { headers }, (body: Record<string, { length?: number } | undefined>) => ({
+    [countKey]: String(body[listKey]?.length ?? 0),
+  }));
 }
 
 export function makeApiKeyProvider(spec: ApiKeyProviderSpec): Provider {

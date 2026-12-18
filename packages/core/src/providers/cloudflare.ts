@@ -10,7 +10,7 @@ import type {
   ProvisionOpts,
   Resource,
 } from "./_base.ts";
-import { bearerHeaders, patLogin, tryRevealSecret } from "./_helpers.ts";
+import { bearerHeaders, patLogin, tryRevealSecret, verifyJson } from "./_helpers.ts";
 
 /**
  * Cloudflare — Workers / Pages / R2 / D1 / KV all hang off one Account API
@@ -93,19 +93,13 @@ const cloudflare: Provider = {
 
 export default cloudflare;
 
-async function verifyToken(token: string): Promise<Record<string, string> | undefined> {
-  try {
-    // Idempotent GET — healthcheck hits this on every loop.
-    const res = await fetchWithRetry(`${API}/user/tokens/verify`, {
-      headers: bearerHeaders(token),
-    });
-    if (!res.ok) return undefined;
-    const body = (await res.json()) as { result?: { id?: string; status?: string } };
-    if (body.result?.status !== "active") return undefined;
-    return { token_id: body.result.id ?? "" };
-  } catch {
-    return undefined;
-  }
+function verifyToken(token: string): Promise<Record<string, string> | undefined> {
+  return verifyJson(
+    `${API}/user/tokens/verify`,
+    { headers: bearerHeaders(token) },
+    (body: { result?: { id?: string; status?: string } }) =>
+      body.result?.status === "active" ? { token_id: body.result.id ?? "" } : undefined,
+  );
 }
 
 async function fetchAccounts(token: string): Promise<Array<{ id: string; name: string }>> {

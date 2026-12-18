@@ -1,5 +1,5 @@
 import { makeApiKeyProvider } from "./_api-key.ts";
-import { verifyFetch } from "./_helpers.ts";
+import { verifyJson } from "./_helpers.ts";
 
 /**
  * Upstash uses HTTP Basic auth with email + Management API key. For v1 we
@@ -16,17 +16,10 @@ export default makeApiKeyProvider({
   howTo:
     "Grab a Management API key at https://console.upstash.com/account/api; paste as email:token",
   dashboard: "https://console.upstash.com",
-  async verify(key) {
-    try {
-      const basic = Buffer.from(key).toString("base64");
-      const res = await verifyFetch("https://api.upstash.com/v2/redis/databases", {
-        headers: { Authorization: `Basic ${basic}` },
-      });
-      if (!res.ok) return undefined;
-      const body = (await res.json()) as unknown[];
-      return { databases: String(Array.isArray(body) ? body.length : 0) };
-    } catch {
-      return undefined;
-    }
-  },
+  verify: (key) =>
+    verifyJson(
+      "https://api.upstash.com/v2/redis/databases",
+      { headers: { Authorization: `Basic ${Buffer.from(key).toString("base64")}` } },
+      (body: unknown) => ({ databases: String(Array.isArray(body) ? body.length : 0) }),
+    ),
 });

@@ -1,5 +1,5 @@
-import { makeApiKeyProvider } from "./_api-key.ts";
-import { verifyFetch } from "./_helpers.ts";
+import { makeApiKeyProvider, verifyListCount } from "./_api-key.ts";
+import { bearerHeaders } from "./_helpers.ts";
 
 export default makeApiKeyProvider({
   name: "posthog",
@@ -15,16 +15,11 @@ export default makeApiKeyProvider({
     url: "https://mcp.posthog.com/sse",
     headers: { Authorization: "Bearer $(phantom reveal POSTHOG_PERSONAL_API_KEY)" },
   },
-  async verify(key) {
-    try {
-      const res = await verifyFetch("https://app.posthog.com/api/projects", {
-        headers: { Authorization: `Bearer ${key}` },
-      });
-      if (!res.ok) return undefined;
-      const body = (await res.json()) as { results?: Array<{ id: number; name: string }> };
-      return { projects: String(body.results?.length ?? 0) };
-    } catch {
-      return undefined;
-    }
-  },
+  verify: (key) =>
+    verifyListCount(
+      "https://app.posthog.com/api/projects",
+      bearerHeaders(key),
+      "projects",
+      "results",
+    ),
 });

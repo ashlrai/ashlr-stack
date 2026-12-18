@@ -1,5 +1,6 @@
 import { openaiBaseUrl } from "../base-urls.ts";
 import { makeApiKeyProvider, verifyListCount } from "./_api-key.ts";
+import { bearerHeaders } from "./_helpers.ts";
 
 export default makeApiKeyProvider({
   name: "openai",
@@ -9,6 +10,5 @@ export default makeApiKeyProvider({
   secretName: "OPENAI_API_KEY",
   howTo: "Create a key at https://platform.openai.com/api-keys",
   dashboard: "https://platform.openai.com",
-  verify: (key) =>
-    verifyListCount(`${openaiBaseUrl()}/models`, { Authorization: `Bearer ${key}` }, "models"),
+  verify: (key) => verifyListCount(`${openaiBaseUrl()}/models`, bearerHeaders(key), "models"),
 });

@@ -17,6 +17,7 @@ import {
   patLogin,
   stringFields,
   tryRevealSecret,
+  verifyJson,
 } from "./_helpers.ts";
 
 /**
@@ -148,17 +149,8 @@ function authHeaders(token: string): NonNullable<RequestInit["headers"]> {
   });
 }
 
-async function fetchIdentity(token: string): Promise<Record<string, string> | undefined> {
-  try {
-    // Idempotent GET — retry transient failures so a flaky Neon console
-    // gateway doesn't force the user to re-paste their API key.
-    const res = await fetchWithRetry(`${API}/users/me`, { headers: authHeaders(token) });
-    if (!res.ok) return undefined;
-    const body = (await res.json()) as Record<string, unknown>;
-    return stringFields(body);
-  } catch {
-    return undefined;
-  }
+function fetchIdentity(token: string): Promise<Record<string, string> | undefined> {
+  return verifyJson(`${API}/users/me`, { headers: authHeaders(token) }, stringFields);
 }
 
 async function fetchProject(token: string, id: string): Promise<NeonProject | undefined> {

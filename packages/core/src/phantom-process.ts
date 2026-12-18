@@ -108,17 +108,23 @@ export function phantomEnv(source: NodeJS.ProcessEnv): Record<string, string> {
   return env;
 }
 
-/** Names PATHEXT would try for `phantom` on Windows, in PATHEXT order. */
-function phantomBinaryNames(platform: NodeJS.Platform, pathext = ".COM;.EXE;.BAT;.CMD"): string[] {
-  if (platform !== "win32") return ["phantom"];
-  // A shebang `phantom` is the direct program. It comes before PATHEXT so
-  // phantom.cmd does not wrap it in cmd.exe and hide the script's exit.
-  const names: string[] = ["phantom"];
+/**
+ * File names a PATH lookup tries for a bare `command`: the name itself, then on
+ * Windows each PATHEXT suffix in PATHEXT order. The extensionless name comes
+ * first because a shebang script is the direct program; trying `<name>.cmd`
+ * first would wrap it in cmd.exe and hide the script's exit.
+ */
+function pathCommandNames(
+  command: string,
+  platform: NodeJS.Platform,
+  pathext = ".COM;.EXE;.BAT;.CMD",
+): string[] {
+  if (platform !== "win32") return [command];
+  const names = [command];
   for (const raw of pathext.split(";")) {
     const ext = raw.trim();
     if (!ext) continue;
-    const suffix = ext.startsWith(".") ? ext : `.${ext}`;
-    names.push(`phantom${suffix}`);
+    names.push(`${command}${ext.startsWith(".") ? ext : `.${ext}`}`);
   }
   return names;
 }
@@ -133,7 +139,7 @@ export function phantomLookupPaths(
   platform: NodeJS.Platform = process.platform,
 ): string[] {
   const paths = pathApi(platform);
-  const names = phantomBinaryNames(platform, env.PATHEXT);
+  const names = pathCommandNames("phantom", platform, env.PATHEXT);
   const out: string[] = [];
   for (const dir of (env.PATH ?? "").split(paths.delimiter)) {
     if (!dir) continue;
@@ -314,10 +320,7 @@ export function resolvePathCommand(
 ): string | undefined {
   if (command.includes("/") || command.includes("\\")) return command;
   const paths = pathApi(process.platform);
-  const names =
-    process.platform === "win32"
-      ? [command, ...pathextSuffixes(env.PATHEXT).map((ext) => `${command}${ext}`)]
-      : [command];
+  const names = pathCommandNames(command, process.platform, env.PATHEXT);
   for (const dir of (env.PATH ?? env.Path ?? "").split(paths.delimiter)) {
     if (!dir) continue;
     for (const name of names) {
@@ -335,16 +338,6 @@ export function resolvePathCommand(
     }
   }
   return undefined;
-}
-
-function pathextSuffixes(pathext = ".COM;.EXE;.BAT;.CMD"): string[] {
-  const out: string[] = [];
-  for (const raw of pathext.split(";")) {
-    const ext = raw.trim();
-    if (!ext) continue;
-    out.push(ext.startsWith(".") ? ext : `.${ext}`);
-  }
-  return out;
 }
 
 function readShebang(file: string): string[] | undefined {

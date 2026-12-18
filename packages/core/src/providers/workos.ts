@@ -1,4 +1,5 @@
 import { makeApiKeyProvider, verifyListCount } from "./_api-key.ts";
+import { bearerHeaders } from "./_helpers.ts";
 
 export default makeApiKeyProvider({
   name: "workos",
@@ -11,10 +12,7 @@ export default makeApiKeyProvider({
   verify: (key) =>
     verifyListCount(
       "https://api.workos.com/organizations?limit=1",
-      {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-      },
+      bearerHeaders(key, { "Content-Type": "application/json" }),
       "organizations",
     ),
 });
