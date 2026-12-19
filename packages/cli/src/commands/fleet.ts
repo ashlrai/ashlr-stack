@@ -9,10 +9,6 @@ import {
   warnIfGithubUnavailable,
 } from "../lib/doctor-repos.ts";
 import { fleetRunsPath, readFleetText } from "../lib/fleet-jsonl.ts";
-import { fleetCollisionsSubcommand } from "./fleet-collisions.ts";
-import { fleetSheetStatusSubcommand } from "./fleet-sheet-status.ts";
-import { fleetSloSubcommand } from "./fleet-slo.ts";
-import { fleetWasteSubcommand } from "./fleet-waste.ts";
 
 const unknown = "unknown" as const;
 const count = (value: unknown): number | "unknown" => nonNegInt(value) ?? unknown;
@@ -89,11 +85,15 @@ export const fleetCommand = defineCommand({
       description: "Dispatcher queue directory (default: ~/.ashlr-runs/queue).",
     },
   },
+  // Loaded on use, as src/index.ts's command table loads these modules: a
+  // module both imported lazily and statically is one Bun 1.2.0 (the oldest
+  // supported Bun) bundles into a chunk exporting a name twice.
   subCommands: {
-    slo: fleetSloSubcommand,
-    collisions: fleetCollisionsSubcommand,
-    waste: fleetWasteSubcommand,
-    "sheet-status": fleetSheetStatusSubcommand,
+    slo: () => import("./fleet-slo.ts").then((m) => m.fleetSloSubcommand),
+    collisions: () => import("./fleet-collisions.ts").then((m) => m.fleetCollisionsSubcommand),
+    waste: () => import("./fleet-waste.ts").then((m) => m.fleetWasteSubcommand),
+    "sheet-status": () =>
+      import("./fleet-sheet-status.ts").then((m) => m.fleetSheetStatusSubcommand),
   },
   // citty also calls this parent `run` after a matched subcommand, so
   // only act when none was given (the env command does the same). Option

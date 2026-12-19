@@ -414,7 +414,7 @@ async function scanEnvExample(
     const p = join(cwd, candidate);
     if (!existsSync(p)) continue;
     const text = await readScanFile(p);
-    const { parseEnv, detectProvider } = await import("./detect.ts");
+    const { parseEnv, detectProvider } = await import("./entry-detect.ts");
     for (const { key } of parseEnv(text)) {
       const provider = detectProvider(key);
       if (provider) add(provider, `${candidate}:${key}`, "medium");

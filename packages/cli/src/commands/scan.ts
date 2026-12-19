@@ -131,10 +131,7 @@ export const scanCommand = defineCommand({
     // ── --auto / --yes path ────────────────────────────────────────────────
     // The Phantom preflight and provisioning pipeline are only needed past
     // this point; keep them off the read-only report path.
-    const [{ requirePhantom }, { addService }] = await Promise.all([
-      import("../lib/phantom-preflight.ts"),
-      import("@ashlr/stack-core/pipeline"),
-    ]);
+    const { requirePhantom, addService } = await import("../lib/entry-scan-provisioning.ts");
     await requirePhantom();
 
     if (!hasConfig(cwd)) {

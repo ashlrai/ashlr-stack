@@ -49,7 +49,7 @@ async function trySynth(
   // `--synth`-only graph: keep the inference backend (and its circuit
   // breaker / cost tracker modules) out of the default retrieval path.
   const { NoInferenceBackendError, getInferenceBackend } = await import(
-    "@ashlr/stack-core/ai/inference"
+    "../lib/entry-inference.ts"
   );
   try {
     const backend = await getInferenceBackend({ preferLocal: true });
@@ -167,7 +167,7 @@ export const recommendCommand = defineCommand({
 
     let recipeInfo: RecommendOutput["recipe"];
     if (args.save && hits.length > 0) {
-      const { recipeFromRetrieval, writeRecipe } = await import("@ashlr/stack-core/ai/recipe");
+      const { recipeFromRetrieval, writeRecipe } = await import("../lib/entry-recipe.ts");
       const recipe: Recipe = recipeFromRetrieval(query, hits, output.guidance);
       if (synthOutcome) {
         recipe.providers = recipe.providers.map((p) => ({

@@ -11,7 +11,7 @@ import { type RetrievalHit, retrieve } from "./ai/catalog-index.ts";
 import { type RecommendOutput, formatRecommendOutput } from "./ai/recommend-output.ts";
 import { PROVIDERS_REF, PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
 import type { StackConfig } from "./config.ts";
-import { PhantomNotInstalledError, closestName } from "./errors.ts";
+import { PhantomNotInstalledError, closestName, explainUnexpected } from "./errors.ts";
 import { getProvider, listProviderNames } from "./providers/index.ts";
 
 // ── providers ────────────────────────────────────────────────────────────────
@@ -106,7 +106,7 @@ export interface TemplatesReport {
 export async function buildTemplatesReport(): Promise<TemplatesReport> {
   // The templates chain (smol-toml + templates.generated) is only needed here;
   // loading it lazily keeps it off the providers/recommend paths.
-  const { listTemplates, loadTemplate } = await import("./templates.ts");
+  const { listTemplates, loadTemplate } = await import("./entry-templates.ts");
   const templates: TemplatesReport["templates"] = [];
   for (const name of listTemplates()) {
     const template = await loadTemplate(name);
@@ -338,7 +338,7 @@ export interface ProjectsReport {
 export async function buildProjectsReport(): Promise<ProjectsReport> {
   // The registry is only needed here; a lazy import keeps it off the
   // providers/recommend paths.
-  const { listProjects } = await import("./registry.ts");
+  const { listProjects } = await import("./entry-registry.ts");
   const projects = (await listProjects()).map((p) => ({
     name: p.name,
     path: p.path,
@@ -370,14 +370,15 @@ export async function buildEnvJson(opts: {
 }): Promise<EnvJsonResult> {
   const fail = (error: string): EnvJsonResult => ({ payload: { error }, exitCode: 1 });
   try {
-    const { __resetPhantomCache, isPhantomInstalled, listSecrets } = await import("./phantom.ts");
+    const { __resetPhantomCache, isPhantomInstalled, listSecrets, readConfig } = await import(
+      "./entry-env-report.ts"
+    );
     if (!(await isPhantomInstalled())) {
       // The MCP server is long-lived: forget the negative answer so a Phantom
       // installed after this call is found by the retry (a CLI run exits anyway).
       __resetPhantomCache();
       return fail(new PhantomNotInstalledError().message);
     }
-    const { readConfig } = await import("./config.ts");
     const config = await readConfig(opts.cwd);
     const vaultKeys = new Set(await listSecrets(opts.cwd));
     const declared = [...new Set(Object.values(config.services).flatMap((e) => e.secrets))];
@@ -410,7 +411,6 @@ export async function buildEnvJson(opts: {
       },
     };
   } catch (err) {
-    const { explainUnexpected } = await import("./errors.ts");
     return fail(explainUnexpected(err));
   }
 }

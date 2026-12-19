@@ -9,7 +9,12 @@ import type { CommandDef } from "citty";
 import { EXIT_CODES } from "./exit-codes.ts";
 import { type AnyCommand, lazyCommand, prefetchLazyCommand } from "./lib/lazy-command.ts";
 import { stackOptionArgs } from "./lib/option-args.ts";
-import { writeAllSync } from "./lib/sync-stdout.ts";
+// Static only: the fast paths below need writeAllSync before citty loads, so
+// sync-stdout is on the startup path anyway. An `await import()` of it too
+// made it a split entry point and a shared-chunk member at once, which Bun
+// 1.2.0 (the oldest supported) built into a chunk exporting writeAllSync
+// twice, a SyntaxError that stopped every command.
+import { installSynchronousStdio, writeAllSync } from "./lib/sync-stdout.ts";
 
 // Single source of truth for the CLI version. citty wires this into `--help`
 // and we also use it for `stack --version` (citty ships a standalone flag when
@@ -54,7 +59,7 @@ if (
 // every dispatch, so its fetch starts before citty resolves rather than
 // after the command table (~20 ms of serial module loading under Node).
 const runCliModule = import("./lib/run-cli.ts");
-const cittyModules = Promise.all([import("citty"), import("./lib/sync-stdout.ts")]);
+const cittyModule = import("./lib/entry-citty.ts");
 
 // The command table is plain data — the lazyCommand stubs need nothing
 // from citty — so building it here lets the argv-named command's module
@@ -448,7 +453,7 @@ for (const token of rawArgs) {
   break;
 }
 
-const [{ defineCommand }, { installSynchronousStdio }] = await cittyModules;
+const { defineCommand } = await cittyModule;
 // Before any output: outroError exits the process, and Bun 1.2 drops queued
 // stdout writes on exit unless they were written synchronously.
 installSynchronousStdio();
@@ -458,7 +463,7 @@ const _startMs = Date.now();
 const updateCheck = new AbortController();
 // The notice only ever prints on an interactive stderr; off a TTY the
 // module (fs cache read, registry fetch) is never loaded.
-const updateCheckModule = process.stderr.isTTY ? import("./lib/update-check.ts") : null;
+const updateCheckModule = process.stderr.isTTY ? import("./lib/entry-update-check.ts") : null;
 void updateCheckModule?.then((m) => {
   if (!updateCheck.signal.aborted) void m.checkForUpdate(VERSION, undefined, updateCheck.signal);
 });
@@ -478,7 +483,7 @@ void runCliModule
     // Without a config file the user cannot have opted in, so emit() is a
     // guaranteed no-op and the import is skipped entirely.
     if (process.env.STACK_TELEMETRY !== "0" && existsSync(join(stackConfigDir(), "config.json"))) {
-      void import("@ashlr/stack-core/telemetry")
+      void import("./lib/entry-telemetry.ts")
         .then((m) =>
           m.emit({
             type: "command",

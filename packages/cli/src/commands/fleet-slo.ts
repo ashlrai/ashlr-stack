@@ -5,7 +5,6 @@ import {
   locusGh,
   warnIfGithubUnavailable,
 } from "../lib/doctor-repos.ts";
-import { collectFleetLatency } from "./fleet-latency.ts";
 
 const PHANTOM_REPO = "ashlrai/phantom";
 /** The fleet SLO: twenty merges a six-hour window in ashlrai/phantom. */
@@ -80,6 +79,10 @@ async function collectOpenPulls(repo: string, runner: GhRunner): Promise<OpenPul
 
 /** Merge window metrics come from fleet-latency; open and conflicting counts add one GraphQL scan. */
 export async function collectFleetSlo(runner: GhRunner = locusGh(), now = Date.now()) {
+  // Loaded with `import()`, as src/index.ts's command table loads it: a module
+  // both imported lazily and statically is one Bun 1.2.0 (the oldest
+  // supported Bun) bundles into a chunk exporting a name twice.
+  const { collectFleetLatency } = await import("./fleet-latency.ts");
   const [latency, pulls] = await Promise.all([
     collectFleetLatency(runner, now),
     Promise.all(DOCTOR_REPOS.map((repo) => collectOpenPulls(repo, runner))),

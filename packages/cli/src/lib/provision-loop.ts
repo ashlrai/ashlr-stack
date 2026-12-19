@@ -1,7 +1,6 @@
 import { readConfig, writeConfig } from "@ashlr/stack-core/config";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
-import { runAdd } from "../commands/add.ts";
 import { colors, prompts } from "../ui.ts";
 import { removeVaultSecrets } from "./phantom-preflight.ts";
 
@@ -50,6 +49,10 @@ export async function provisionProviders(
 
   const succeeded: string[] = [];
   const failures: Array<{ name: string; message: string }> = [];
+  // Loaded with `import()`, as src/index.ts's command table loads it: a module
+  // both imported lazily and statically is one Bun 1.2.0 (the oldest
+  // supported Bun) bundles into a chunk exporting a name twice.
+  const { runAdd } = await import("../commands/add.ts");
 
   for (const { name } of targets) {
     try {
