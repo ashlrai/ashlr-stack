@@ -1,5 +1,10 @@
 import { defineCommand } from "citty";
-import { DOCTOR_REPOS, type GhRunner, locusGh } from "../lib/doctor-repos.ts";
+import {
+  DOCTOR_REPOS,
+  type GhRunner,
+  locusGh,
+  warnIfGithubUnavailable,
+} from "../lib/doctor-repos.ts";
 import { fleetTime } from "../lib/fleet-jsonl.ts";
 
 const WINDOW_MS = 6 * 60 * 60 * 1000;
@@ -95,6 +100,10 @@ export const fleetLatencyCommand = defineCommand({
   },
   async run({ args }) {
     const report = await collectFleetLatency();
+    warnIfGithubUnavailable(
+      report.repos.map((r) => r.status === "unavailable"),
+      "locus",
+    );
     if (args.json) console.log(JSON.stringify(report));
     else
       for (const r of report.repos)

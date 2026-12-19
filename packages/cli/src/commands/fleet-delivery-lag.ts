@@ -90,6 +90,29 @@ export function reportFleetDeliveryLag(input: unknown, now = Date.now()) {
   };
 }
 
+const FIXTURE_SHAPE =
+  '{"latestDeployed": {"version": "v1.2.3", "commits": ["<40-hex sha>"]}, "commits": [{"sha": "<40-hex sha>", "createdAt": "2026-01-01T00:00:00Z", "mergedAt": null}]}';
+
+/**
+ * Why the report is not "ok" and what to change, for stderr. It names the
+ * kind of failure only: no path and no file content, as the report requires.
+ */
+export function fixtureProblem(
+  source: "ok" | "missing" | "invalid" | "unavailable",
+  status: string,
+  malformed: number,
+): string | undefined {
+  if (source === "missing")
+    return "the --fixture file does not exist. Check the path, for example `stack fleet-delivery-lag --fixture ./delivery.json`.";
+  if (source !== "ok")
+    return "the --fixture file could not be read as JSON. It must be a regular file (not a link or a directory) of at most 4 MiB that holds one JSON document; fix the file, then retry.";
+  if (status === "unavailable")
+    return `the --fixture JSON does not have the expected shape. Write it as ${FIXTURE_SHAPE}, then retry.`;
+  if (status === "partial")
+    return `${malformed} commit record(s) are malformed and were left out of the counts. Each needs a unique 40-hex \`sha\`, a UTC \`createdAt\` (\`2026-01-01T00:00:00Z\`) and a \`mergedAt\` that is null or a later UTC time; the "malformed" rows name their index.`;
+  return undefined;
+}
+
 export const fleetDeliveryLagCommand = defineCommand({
   meta: {
     name: "fleet-delivery-lag",
@@ -109,6 +132,12 @@ export const fleetDeliveryLagCommand = defineCommand({
     const fixture = await readFleetJson(args.fixture, { maxBytes: 4 * 1024 * 1024 });
     const report = reportFleetDeliveryLag(fixture.status === "ok" ? fixture.data : undefined);
     if (report.status !== "ok") process.exitCode = EXIT_CODES.ERROR;
+    const why = fixtureProblem(
+      fixture.status,
+      report.status,
+      report.commits.filter((row) => row.status === "malformed").length,
+    );
+    if (why) process.stderr.write(`fleet-delivery-lag: ${why}\n`);
     if (args.json) console.log(JSON.stringify(report));
     else {
       console.log(

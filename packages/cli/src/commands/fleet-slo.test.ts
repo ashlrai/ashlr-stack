@@ -209,6 +209,8 @@ esac
 `,
         { mode: 0o755 },
       );
+      // `stack fleet` asks the stub for data it does not serve, so every
+      // repository is unknown and stderr carries the one-line reason.
       const cli = async (...args: string[]) => {
         const child = Bun.spawn([process.execPath, "run", "packages/cli/src/index.ts", ...args], {
           env: { HOME: home, PATH: home, STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0" },
@@ -220,7 +222,11 @@ esac
           new Response(child.stderr).text(),
         ]);
         expect(await child.exited).toBe(0);
-        expect(stderr).toBe("");
+        expect(stderr).toBe(
+          args.join(" ") === "fleet --json"
+            ? "GitHub data is unavailable for every repository: `locus exec -- gh` failed or timed out (offline, signed out, or no access to the ashlrai repositories). Run `locus exec -- gh auth status` to see which, then retry.\n"
+            : "",
+        );
         return stdout;
       };
       for (const argv of [

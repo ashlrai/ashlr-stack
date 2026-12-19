@@ -84,7 +84,7 @@ exports[`doctor CLI output snapshots --json with a failing service 1`] = `
     {
       "id": "cwd-unregistered",
       "status": "fail",
-      "summary": "unregistered: error (No provider registered for "unregistered". Run \`stack providers\` to list them.)",
+      "summary": "unregistered: error (Service "unregistered" in .stack.toml uses provider "unregistered", which Stack does not know. Set \`provider\` under [services.unregistered] to a name from \`stack providers\`, or drop the entry with \`stack remove unregistered\`.)",
     },
   ],
   "kind": "ashlr.doctor",
@@ -99,7 +99,7 @@ exports[`doctor CLI output snapshots --json with a failing service 1`] = `
       "project": "cwd",
       "services": [
         {
-          "detail": "No provider registered for "unregistered". Run \`stack providers\` to list them.",
+          "detail": "Service "unregistered" in .stack.toml uses provider "unregistered", which Stack does not know. Set \`provider\` under [services.unregistered] to a name from \`stack providers\`, or drop the entry with \`stack remove unregistered\`.",
           "name": "unregistered",
           "status": "error",
         },

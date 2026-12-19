@@ -61,6 +61,38 @@ export const runGh: GhRunner = (args, signal) =>
     );
   });
 
+/**
+ * Why a report came back with no GitHub data for any repository, and the
+ * command that fixes it. The collectors swallow every `gh` failure (its stderr
+ * can carry tokens and URLs), so a report of all "unavailable" rows gave no
+ * reason. This looks only at PATH, so it adds no subprocess and echoes nothing.
+ * `via` is how the report reaches GitHub: the fleet reports go through
+ * `locus exec -- gh` (Locus finds `gh` itself, so only `locus` is looked up),
+ * `stack doctor --repos` runs `gh` directly.
+ */
+export function githubUnavailableFix(
+  via: "locus" | "gh",
+  onPath: (command: string) => boolean = (command) => resolvePathCommand(command) !== undefined,
+): string {
+  const head = "GitHub data is unavailable for every repository";
+  if (via === "locus" && !onPath("locus"))
+    return `${head}: this report reaches GitHub through \`locus exec -- gh\`, and \`locus\` is not on PATH. Install it with \`stack doctor --ecosystem --install --apply locus\`, then retry.`;
+  if (via === "gh" && !onPath("gh"))
+    return `${head}: the GitHub CLI (\`gh\`) is not on PATH. Install it from https://cli.github.com, sign in with \`gh auth login\`, then retry.`;
+  const gh = via === "locus" ? "locus exec -- gh" : "gh";
+  return `${head}: \`${gh}\` failed or timed out (offline, signed out, or no access to the ashlrai repositories). Run \`${gh} auth status\` to see which, then retry.`;
+}
+
+/**
+ * Print `githubUnavailableFix` on stderr when no repository has data. Stdout
+ * (the report, often JSON) is untouched, and a partly available report stays
+ * quiet: one bad repository is that repository's data, not the setup.
+ */
+export function warnIfGithubUnavailable(unavailable: boolean[], via: "locus" | "gh"): void {
+  if (unavailable.length > 0 && unavailable.every(Boolean))
+    process.stderr.write(`${githubUnavailableFix(via)}\n`);
+}
+
 /** One deadline per repo, shared by metadata and workflow queries. Never expose gh stderr. */
 export async function checkRepos(runner: GhRunner = runGh, timeoutMs = REPO_TIMEOUT_MS) {
   const repos = await Promise.all(

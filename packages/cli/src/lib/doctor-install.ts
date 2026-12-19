@@ -1,3 +1,4 @@
+import { closestName } from "@ashlr/stack-core/errors";
 import { type FixRunner, NAME_RE, childEnv, cmdline, defaultFixRunner } from "./doctor-fix.ts";
 import { ECOSYSTEM_TOOLS, type EcosystemEntry, checkEcosystem } from "./ecosystem.ts";
 
@@ -172,15 +173,17 @@ export async function runDoctorInstall(
     return res;
   };
   const label = (n: string) => (NAME_RE.test(n) ? `'${n}'` : "<invalid name>");
-  const known = table.map((t) => t.tool).join(", ");
+  const tools = table.map((t) => t.tool);
   for (const n of [...only, ...(apply ?? [])])
-    if (!table.some((t) => t.tool === n))
+    if (!tools.includes(n)) {
+      const near = NAME_RE.test(n) ? closestName(n, tools) : undefined;
       throw new InstallUsageError(
-        `${label(n)} is not a tool Stack installs (${known}); nothing was run.`,
+        `${label(n)} is not a tool Stack installs; nothing was run.${near ? ` Did you mean ${near}?` : ""} Use one of: ${tools.join(", ")}, for example \`stack doctor --ecosystem --install ${near ?? tools[0]}\`.`,
       );
+    }
   if (apply !== undefined && apply.length === 0)
     throw new InstallUsageError(
-      "--apply needs the tools to install, named one by one; nothing was run.",
+      `--apply needs the tools to install, named one by one; nothing was run. Example: \`stack doctor --ecosystem --install --apply ${tools[0]}\`.`,
     );
 
   const entries =

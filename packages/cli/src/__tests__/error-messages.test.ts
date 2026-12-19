@@ -773,3 +773,131 @@ describe("--debug", () => {
     });
   });
 });
+
+describe("actionable errors: config-named providers, doctor --install, fleet reports", () => {
+  const UNKNOWN_PROVIDER =
+    'Service "web" in .stack.toml uses provider "vercl", which Stack does not know. Did you mean vercel? Set `provider` under [services.web] to a name from `stack providers`, or drop the entry with `stack remove web`.';
+  const WEB_SERVICE = '\n[services.web]\nprovider = "vercl"\nsecrets = []\n';
+
+  test.each([["info"], ["open"]])(
+    "%s: a service whose provider is unknown points at its .stack.toml entry",
+    (command) => {
+      const r = stack([command, "web"], project(WEB_SERVICE));
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(UNKNOWN_PROVIDER);
+      // The provider name was never typed, so "No provider registered" explained nothing.
+      expect(r.out).not.toContain("No provider registered");
+    },
+  );
+
+  test("info --json: an unknown provider keeps one JSON object with the same fix", () => {
+    const r = spawnSync(process.execPath, [CLI_ENTRY, "info", "web", "--json"], {
+      cwd: project(WEB_SERVICE),
+      encoding: "utf8",
+      env: { PATH: tmp(), HOME: tmp(), NO_COLOR: "1", CI: "1", STACK_NO_UPDATE_CHECK: "1" },
+      timeout: 20_000,
+    });
+    expect(r.status).toBe(1);
+    expect(JSON.parse(r.stdout)).toEqual({ error: UNKNOWN_PROVIDER });
+  });
+
+  test("doctor: a service is checked against the provider its entry names", async () => {
+    const { checkService } = await import("../commands/doctor.ts");
+    const ctx = { cwd: tmp(), interactive: false, log: () => {} };
+    const typo = await checkService(
+      "web",
+      { provider: "vercl", secrets: [], created_at: "2026-01-01T00:00:00Z" },
+      ctx,
+      undefined,
+    );
+    expect(typo).toEqual({ name: "web", status: "error", detail: UNKNOWN_PROVIDER });
+    // `[services.web]` with a real provider used to fail as `No provider registered for "web"`.
+    const real = await checkService(
+      "web",
+      { provider: "vercel", secrets: [], created_at: "2026-01-01T00:00:00Z" },
+      ctx,
+      undefined,
+    );
+    expect(real.detail ?? "").not.toMatch(/No provider registered|does not know/);
+  });
+
+  test("doctor --install: an unknown tool lists the tools and a command to run", () => {
+    const typo = stack(["doctor", "--ecosystem", "--install", "locu"], tmp());
+    expect(typo.code).toBe(1);
+    expect(typo.out).toContain(
+      "'locu' is not a tool Stack installs; nothing was run. Did you mean locus? Use one of: phantom, locus, lexicon, ashlr-md, for example `stack doctor --ecosystem --install locus`.",
+    );
+    const far = stack(["doctor", "--ecosystem", "--install", "bogus"], tmp());
+    expect(far.out).toContain(
+      "'bogus' is not a tool Stack installs; nothing was run. Use one of: phantom, locus, lexicon, ashlr-md, for example `stack doctor --ecosystem --install phantom`.",
+    );
+    const bare = stack(["doctor", "--ecosystem", "--install", "--apply"], tmp());
+    expect(bare.code).toBe(1);
+    expect(bare.out).toContain(
+      "--apply needs the tools to install, named one by one; nothing was run. Example: `stack doctor --ecosystem --install --apply phantom`.",
+    );
+  });
+
+  /** stdout and stderr apart: the report must stay parseable while stderr explains. */
+  function split(args: string[], cwd: string, path: string) {
+    const r = spawnSync(process.execPath, [CLI_ENTRY, ...args], {
+      cwd,
+      encoding: "utf8",
+      env: { PATH: path, HOME: cwd, NO_COLOR: "1", CI: "1", STACK_NO_UPDATE_CHECK: "1" },
+      timeout: 30_000,
+    });
+    expect(r.stderr).not.toMatch(/^\s+at .+:\d+:\d+\)?$/m);
+    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+  }
+
+  test.each([
+    ["fleet-delivery-lag: a missing fixture", undefined, "the --fixture file does not exist."],
+    [
+      "fleet-delivery-lag: a fixture that is not JSON",
+      "not json",
+      "the --fixture file could not be read as JSON.",
+    ],
+    [
+      "fleet-delivery-lag: JSON of the wrong shape",
+      "{}",
+      'the --fixture JSON does not have the expected shape. Write it as {"latestDeployed":',
+    ],
+    [
+      "fleet-delivery-lag: malformed commit records",
+      '{"latestDeployed":{"version":"v1","commits":[]},"commits":[{"sha":"x"}]}',
+      "1 commit record(s) are malformed and were left out of the counts.",
+    ],
+  ])("%s says why on stderr and keeps the JSON report", (_name, content, why) => {
+    const dir = tmp();
+    if (content !== undefined) writeFileSync(join(dir, "delivery.json"), content);
+    const r = split(["fleet-delivery-lag", "--fixture", "delivery.json", "--json"], dir, tmp());
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(`fleet-delivery-lag: ${why}`);
+    // The reason never carries the path or the file's content.
+    expect(r.stderr).not.toContain(dir);
+    expect(JSON.parse(r.stdout).status).toBe(
+      content?.startsWith('{"latest') ? "partial" : "unavailable",
+    );
+  });
+
+  test.each([
+    [["fleet-latency", "--json"], "locus"],
+    [["fleet-lag", "--json"], "locus"],
+    [["fleet-slo", "--json"], "locus"],
+    [["fleet", "slo", "--json"], "locus"],
+    [["fleet-stuck"], "locus"],
+    [["fleet-reds"], "locus"],
+    [["fleet", "--json"], "locus"],
+    [["doctor", "--repos", "--json"], "gh"],
+  ] as const)("%j with no GitHub access names the missing tool and the fix", (args, via) => {
+    // An empty PATH: neither `locus` nor `gh` resolves, so every repository is unavailable.
+    const r = split([...args], tmp(), tmp());
+    expect(r.stderr).toContain(
+      via === "locus"
+        ? "GitHub data is unavailable for every repository: this report reaches GitHub through `locus exec -- gh`, and `locus` is not on PATH. Install it with `stack doctor --ecosystem --install --apply locus`, then retry."
+        : "GitHub data is unavailable for every repository: the GitHub CLI (`gh`) is not on PATH. Install it from https://cli.github.com, sign in with `gh auth login`, then retry.",
+    );
+    // The report itself is unchanged and still one JSON document on stdout.
+    expect(() => JSON.parse(r.stdout)).not.toThrow();
+  });
+});

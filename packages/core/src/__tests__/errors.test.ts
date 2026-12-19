@@ -36,6 +36,18 @@ describe("StackError", () => {
 });
 
 describe("ProviderNotFoundError", () => {
+  test("a provider named by a .stack.toml service points at that entry", () => {
+    const err = new ProviderNotFoundError("vercl", ["vercel", "neon"], "web");
+    expect(err.code).toBe("PROVIDER_NOT_FOUND");
+    expect(err.message).toBe(
+      'Service "web" in .stack.toml uses provider "vercl", which Stack does not know. Did you mean vercel? Set `provider` under [services.web] to a name from `stack providers`, or drop the entry with `stack remove web`.',
+    );
+    // Nothing close: no guess, same two fixes.
+    expect(new ProviderNotFoundError("zzz", ["vercel"], "web").message).toBe(
+      'Service "web" in .stack.toml uses provider "zzz", which Stack does not know. Set `provider` under [services.web] to a name from `stack providers`, or drop the entry with `stack remove web`.',
+    );
+  });
+
   test("uses the PROVIDER_NOT_FOUND code and names the provider", () => {
     const err = new ProviderNotFoundError("acme");
     expect(err).toBeInstanceOf(StackError);

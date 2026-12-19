@@ -4,7 +4,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
-import { DOCTOR_REPOS, type GhRunner, checkRepos, runGh } from "../lib/doctor-repos.ts";
+import {
+  DOCTOR_REPOS,
+  type GhRunner,
+  checkRepos,
+  githubUnavailableFix,
+  runGh,
+} from "../lib/doctor-repos.ts";
 
 const metadata = JSON.stringify({
   data: {
@@ -121,3 +127,22 @@ test("CLI emits one JSON envelope without project config; real runner kills hang
     rmSync(dir, { recursive: true, force: true });
   }
 }, 45_000);
+
+test("an all-unavailable report names what is missing and the command that fixes it", () => {
+  const has =
+    (...present: string[]) =>
+    (command: string) =>
+      present.includes(command);
+  expect(githubUnavailableFix("locus", has("gh"))).toBe(
+    "GitHub data is unavailable for every repository: this report reaches GitHub through `locus exec -- gh`, and `locus` is not on PATH. Install it with `stack doctor --ecosystem --install --apply locus`, then retry.",
+  );
+  // `stack doctor --repos` runs gh directly, so a missing locus is not its problem.
+  expect(githubUnavailableFix("gh", has())).toBe(
+    "GitHub data is unavailable for every repository: the GitHub CLI (`gh`) is not on PATH. Install it from https://cli.github.com, sign in with `gh auth login`, then retry.",
+  );
+  // Locus resolves gh itself, so gh missing from this PATH proves nothing.
+  expect(githubUnavailableFix("locus", has("locus"))).toBe(
+    "GitHub data is unavailable for every repository: `locus exec -- gh` failed or timed out (offline, signed out, or no access to the ashlrai repositories). Run `locus exec -- gh auth status` to see which, then retry.",
+  );
+  expect(githubUnavailableFix("gh", has("gh"))).toContain("Run `gh auth status` to see which");
+});

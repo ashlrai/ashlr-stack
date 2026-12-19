@@ -109,7 +109,8 @@ test("CLI reads only the fixture, handles unavailable inputs, and registers help
   const path = join(home, "fixture.json");
   const snapshot = fixture();
   const contents = JSON.stringify(snapshot).replaceAll("2026-10-30", "2020-10-30");
-  const cli = async (...args: string[]) => {
+  // `stderr`: the exact text expected there; a healthy run prints nothing.
+  const cli = async (args: string[], stderr = "") => {
     const child = Bun.spawn([process.execPath, "packages/cli/src/index.ts", ...args], {
       env: { HOME: home, PATH: "", STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0" },
       stdout: "pipe",
@@ -120,30 +121,40 @@ test("CLI reads only the fixture, handles unavailable inputs, and registers help
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    expect(err).toBe("");
+    expect(err).toBe(stderr);
     return { out, code };
   };
   try {
     await writeFile(path, contents, { mode: 0o444 });
-    const result = await cli("fleet-delivery-lag", "--fixture", path, "--json");
+    const result = await cli(["fleet-delivery-lag", "--fixture", path, "--json"]);
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out)).toMatchObject({ missingCount: 2, oldestPendingCommit: sha(3) });
-    expect((await cli("fleet-delivery-lag", "--fixture", path)).out).toContain(
+    expect((await cli(["fleet-delivery-lag", "--fixture", path])).out).toContain(
       `oldest pending=${sha(3)}`,
     );
     expect(await readFile(path, "utf8")).toBe(contents);
     await symlink(path, join(home, "link"));
     await writeFile(join(home, "bad"), "private invalid JSON");
-    for (const bad of ["absent", "bad", "link", "."]) {
-      const result = await cli("fleet-delivery-lag", "--fixture", join(home, bad), "--json");
+    // The reason names the kind of failure only: no path, no file content.
+    const missing =
+      "fleet-delivery-lag: the --fixture file does not exist. Check the path, for example `stack fleet-delivery-lag --fixture ./delivery.json`.\n";
+    const unreadable =
+      "fleet-delivery-lag: the --fixture file could not be read as JSON. It must be a regular file (not a link or a directory) of at most 4 MiB that holds one JSON document; fix the file, then retry.\n";
+    for (const [bad, why] of [
+      ["absent", missing],
+      ["bad", unreadable],
+      ["link", unreadable],
+      [".", unreadable],
+    ] as const) {
+      const result = await cli(["fleet-delivery-lag", "--fixture", join(home, bad), "--json"], why);
       expect(result.code).toBe(1);
       expect(JSON.parse(result.out)).toMatchObject({ status: "unavailable", missingCount: null });
       expect(result.out).not.toContain("private");
     }
-    expect((await cli("fleet-delivery-lag", "--help")).out).toContain("--fixture");
-    expect((await cli("--help")).out).toContain("fleet-delivery-lag");
+    expect((await cli(["fleet-delivery-lag", "--help"])).out).toContain("--fixture");
+    expect((await cli(["--help"])).out).toContain("fleet-delivery-lag");
     for (const shell of ["bash", "zsh", "fish"])
-      expect((await cli("completion", shell)).out).toContain("fleet-delivery-lag");
+      expect((await cli(["completion", shell])).out).toContain("fleet-delivery-lag");
   } finally {
     await rm(home, { recursive: true, force: true });
   }

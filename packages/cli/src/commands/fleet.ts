@@ -2,7 +2,12 @@ import { join } from "node:path";
 import { isRecord, parseJsonRecord } from "@ashlr/stack-core/fleet/is-record";
 import { nonNegInt } from "@ashlr/stack-core/fleet/non-neg-int";
 import { defineCommand } from "citty";
-import { type GhRunner, checkRepos, locusGh } from "../lib/doctor-repos.ts";
+import {
+  type GhRunner,
+  checkRepos,
+  locusGh,
+  warnIfGithubUnavailable,
+} from "../lib/doctor-repos.ts";
 import { fleetRunsPath, readFleetText } from "../lib/fleet-jsonl.ts";
 import { fleetCollisionsSubcommand } from "./fleet-collisions.ts";
 import { fleetSheetStatusSubcommand } from "./fleet-sheet-status.ts";
@@ -99,6 +104,10 @@ export const fleetCommand = defineCommand({
       args.queue ?? fleetRunsPath("queue"),
       fleetGh,
       args.log ?? fleetRunsPath("dispatchd.log"),
+    );
+    warnIfGithubUnavailable(
+      report.repos.map((repo) => repo.defaultBranch === unknown),
+      "locus",
     );
     if (args.json) console.log(JSON.stringify(report));
     else {

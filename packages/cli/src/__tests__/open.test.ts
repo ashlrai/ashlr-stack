@@ -63,8 +63,9 @@ describe("stack open", () => {
   test("a service whose provider Stack does not know: exit 1 and where to look", () => {
     const r = open("ghost");
     expect(r.code).toBe(1);
-    expect(r.out).toContain('No provider registered for "not-a-provider"');
-    expect(r.out).toContain("`stack providers`");
+    expect(r.out).toContain(
+      'Service "ghost" in .stack.toml uses provider "not-a-provider", which Stack does not know. Set `provider` under [services.ghost] to a name from `stack providers`, or drop the entry with `stack remove ghost`.',
+    );
   });
 
   test("outside a project: exit 1 and the command that fixes it", () => {

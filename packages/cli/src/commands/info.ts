@@ -40,7 +40,7 @@ export const infoCommand = defineCommand({
       return;
     }
 
-    const provider = await getProvider(entry.provider);
+    const provider = await getProvider(entry.provider, String(args.service));
     // null = vault unreadable (Phantom missing, no .phantom.toml, timeout):
     // show slot presence as unknown rather than reporting everything missing.
     const vaultKeys = await readVaultNames();
@@ -138,7 +138,7 @@ async function runInfoJson(service: string): Promise<void> {
   }
   let provider: Awaited<ReturnType<typeof getProvider>>;
   try {
-    provider = await getProvider(entry.provider);
+    provider = await getProvider(entry.provider, service);
   } catch (err) {
     // A hand-edited or newer .stack.toml can name a provider this CLI lacks;
     // keep the one-JSON-object contract instead of a human error line.

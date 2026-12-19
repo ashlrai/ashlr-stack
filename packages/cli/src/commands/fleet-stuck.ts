@@ -1,5 +1,10 @@
 import { defineCommand } from "citty";
-import { DOCTOR_REPOS, type GhRunner, locusGh } from "../lib/doctor-repos.ts";
+import {
+  DOCTOR_REPOS,
+  type GhRunner,
+  locusGh,
+  warnIfGithubUnavailable,
+} from "../lib/doctor-repos.ts";
 import { fleetTime } from "../lib/fleet-jsonl.ts";
 
 interface StuckPr {
@@ -139,6 +144,11 @@ export const fleetStuckCommand = defineCommand({
   },
   args: { json: { type: "boolean", description: "Emit schemaVersion 1 JSON (also the default)." } },
   async run() {
-    console.log(JSON.stringify(await collectFleetStuck()));
+    const report = await collectFleetStuck();
+    warnIfGithubUnavailable(
+      report.repos.map((r) => r.status === "unavailable"),
+      "locus",
+    );
+    console.log(JSON.stringify(report));
   },
 });
