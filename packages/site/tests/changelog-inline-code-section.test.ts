@@ -59,8 +59,26 @@ test("the page's render path (H1 stripped) emits each span as <code> inside its 
   expect(blocks[2]).toContain("<code>stack scan</code>");
 });
 
+/** The `##` and `###` headings that precede `raw` in `markdown`, read from the text itself. */
+function headingsBefore(markdown: string, raw: string): { version: string; section: string } {
+  const at = markdown.indexOf(raw.trim());
+  expect(at).toBeGreaterThanOrEqual(0);
+  const before = markdown.slice(0, at);
+  const versions = [...before.matchAll(/^## (.+)$/gm)];
+  const last = versions.at(-1);
+  const sinceVersion = last ? before.slice((last.index ?? 0) + last[0].length) : before;
+  const sections = [...sinceVersion.matchAll(/^### (.+)$/gm)];
+  return { version: last?.[1].trim() ?? "", section: sections.at(-1)?.[1].trim() ?? "" };
+}
+
+// Later releases mention `stack doctor --repos` too (Unreleased does), so the
+// published file is held to the same rule as the fixture: the 0.3.0 Added
+// entry stays under 0.3.0 Added, and every entry carrying the span is filed
+// under the version and section whose headings precede it in the file.
 test("published 0.3.0 Added keeps `stack doctor --repos` under 0.3.0 only", () => {
   const hit = parse(published).filter((e) => e.code.includes("stack doctor --repos"));
-  expect(hit.length).toBeGreaterThan(0);
-  expect(hit.every((e) => e.version.startsWith("0.3.0") && e.section === "Added")).toBe(true);
+  expect(hit.some((e) => e.version.startsWith("0.3.0") && e.section === "Added")).toBe(true);
+  for (const e of hit) {
+    expect({ version: e.version, section: e.section }).toEqual(headingsBefore(published, e.raw));
+  }
 });

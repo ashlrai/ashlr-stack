@@ -17,6 +17,13 @@
  * invocations spawn too so human-formatted output stays the CLI's alone.
  */
 
+// Static, not `await import()`: cwd.ts already loads errors.ts on the server's
+// startup path, so a dynamic import saved nothing. It only made errors.ts a
+// split entry point as well as part of a shared chunk, and on Bun 1.2.0 (the
+// oldest supported) that build emitted a chunk exporting `fsError` twice,
+// which Node refuses to load.
+import { errorMessage, jsonError } from "@ashlr/stack-core/errors";
+
 interface StackResult {
   stdout: string;
   stderr: string;
@@ -126,7 +133,6 @@ export async function runCatalogTool(
       } catch (err) {
         // The CLI's --json read failure: an ashlr.stack.error/v1 payload on
         // stdout and exit 1 (list.ts's exitWithJsonError).
-        const { jsonError } = await import("@ashlr/stack-core/errors");
         return {
           stdout: `${JSON.stringify(jsonError(err))}\n`,
           stderr: "",
@@ -147,7 +153,6 @@ export async function runCatalogTool(
         };
       } catch (err) {
         // deps.ts prints `{ error }` (no schema field) on stdout and exits 1.
-        const { errorMessage } = await import("@ashlr/stack-core/errors");
         return {
           stdout: `${JSON.stringify({ error: errorMessage(err) })}\n`,
           stderr: "",

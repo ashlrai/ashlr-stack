@@ -11,7 +11,7 @@ import { type RetrievalHit, retrieve } from "./ai/catalog-index.ts";
 import { type RecommendOutput, formatRecommendOutput } from "./ai/recommend-output.ts";
 import { PROVIDERS_REF, PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
 import type { StackConfig } from "./config.ts";
-import { PhantomNotInstalledError, closestName } from "./errors.ts";
+import { PhantomNotInstalledError, closestName, explainUnexpected } from "./errors.ts";
 import { getProvider, listProviderNames } from "./providers/index.ts";
 
 // ── providers ────────────────────────────────────────────────────────────────
@@ -410,7 +410,6 @@ export async function buildEnvJson(opts: {
       },
     };
   } catch (err) {
-    const { explainUnexpected } = await import("./errors.ts");
     return fail(explainUnexpected(err));
   }
 }
