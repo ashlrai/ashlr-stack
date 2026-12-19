@@ -129,7 +129,7 @@ const mainDef: CommandDef = {
   subCommands: {
     init: lazyCommand(
       { name: "init", description: "Scaffold a .stack.toml in the current directory." },
-      () => import("./commands/entry-init.ts").then((m) => m.initCommand),
+      () => import("./commands/init.ts").then((m) => m.initCommand),
     ),
     import: lazyCommand(
       { name: "import", description: "Import an existing .env into Phantom + .stack.toml." },
@@ -149,7 +149,7 @@ const mainDef: CommandDef = {
     ),
     add: lazyCommand(
       { name: "add", description: "Provision a service and wire its secrets + MCP entry." },
-      () => import("./commands/entry-add.ts").then((m) => m.addCommand),
+      () => import("./commands/add.ts").then((m) => m.addCommand),
     ),
     remove: lazyCommand(
       {
@@ -183,7 +183,7 @@ const mainDef: CommandDef = {
         name: "doctor",
         description: "Verify every service is reachable and credentials are valid.",
       },
-      () => import("./commands/entry-doctor.ts").then((m) => m.doctorCommand),
+      () => import("./commands/doctor.ts").then((m) => m.doctorCommand),
     ),
     "fleet-lanes": lazyCommand(
       {
@@ -206,7 +206,7 @@ const mainDef: CommandDef = {
         description:
           "Report per-repo median and p90 open-to-merge seconds for PRs merged in the last six hours.",
       },
-      () => import("./commands/entry-fleet-latency.ts").then((m) => m.fleetLatencyCommand),
+      () => import("./commands/fleet-latency.ts").then((m) => m.fleetLatencyCommand),
     ),
     "fleet-lag": lazyCommand(
       {
@@ -222,7 +222,7 @@ const mainDef: CommandDef = {
         description:
           "Report per-lane launches, empty finishes, precheck skips by code and unfinished jobs.",
       },
-      () => import("./commands/entry-fleet-waste.ts").then((m) => m.fleetWasteCommand),
+      () => import("./commands/fleet-waste.ts").then((m) => m.fleetWasteCommand),
     ),
     "fleet-reds": lazyCommand(
       {
@@ -246,7 +246,7 @@ const mainDef: CommandDef = {
         description:
           "Rank touched files by open conflicting PR count from one repository's gh JSON.",
       },
-      () => import("./commands/entry-fleet-collisions.ts").then((m) => m.fleetCollisionsCommand),
+      () => import("./commands/fleet-collisions.ts").then((m) => m.fleetCollisionsCommand),
     ),
     "fleet-delivery-lag": lazyCommand(
       {
@@ -270,7 +270,7 @@ const mainDef: CommandDef = {
         description:
           "Compare per-repo six-hour merges, open-to-merge latency and conflicting PRs with fleet SLO targets.",
       },
-      () => import("./commands/entry-fleet-slo.ts").then((m) => m.fleetSloCommand),
+      () => import("./commands/fleet-slo.ts").then((m) => m.fleetSloCommand),
     ),
     "fleet-act": lazyCommand(
       {
@@ -331,7 +331,7 @@ const mainDef: CommandDef = {
         description:
           "Report per-sheet last successful sync and staleness, or reconcile one failed execution.",
       },
-      () => import("./commands/entry-fleet-sheet-status.ts").then((m) => m.fleetSheetStatusCommand),
+      () => import("./commands/fleet-sheet-status.ts").then((m) => m.fleetSheetStatusCommand),
     ),
     fleet: lazyCommand(
       {

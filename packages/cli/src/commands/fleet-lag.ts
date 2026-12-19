@@ -6,7 +6,6 @@ import {
   warnIfGithubUnavailable,
 } from "../lib/doctor-repos.ts";
 import { fleetTime } from "../lib/fleet-jsonl.ts";
-import { percentile } from "./fleet-latency.ts";
 
 function timestamp(value: unknown): number {
   const time = fleetTime(value);
@@ -16,6 +15,10 @@ function timestamp(value: unknown): number {
 
 /** Latest tag uses GitHub's underlying commit order; age uses tagger date when annotated. */
 export async function collectFleetLag(runner: GhRunner = locusGh(), now = Date.now()) {
+  // Loaded with `import()`, as src/index.ts's command table loads it: a module
+  // both imported lazily and statically is one Bun 1.2.0 (the oldest
+  // supported Bun) bundles into a chunk exporting a name twice.
+  const { percentile } = await import("./fleet-latency.ts");
   const repos = await Promise.all(
     DOCTOR_REPOS.map(async (repo) => {
       const result = {

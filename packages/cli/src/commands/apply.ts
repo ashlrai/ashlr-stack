@@ -7,8 +7,6 @@ import { defineCommand } from "citty";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
 import { provisionProviders } from "../lib/provision-loop.ts";
 import { colors, intro, outro, outroError, outroErrorFrom, prompts } from "../ui.ts";
-import { doctorCommand } from "./doctor.ts";
-import { initCommand } from "./init.ts";
 
 /**
  * `stack apply [recipe-id]` — replay a frozen Recipe through the add pipeline,
@@ -76,6 +74,10 @@ export const applyCommand = defineCommand({
     if (!hasConfig()) {
       console.log(colors.dim("  ○ no .stack.toml — auto-running `stack init --noInteractive`"));
       try {
+        // Loaded with `import()`, as src/index.ts's command table loads it: a
+        // module both imported lazily and statically is one Bun 1.2.0 (the
+        // oldest supported Bun) bundles into a chunk exporting a name twice.
+        const { initCommand } = await import("./init.ts");
         await initCommand.run?.({
           args: {
             noInteractive: true,
@@ -153,6 +155,8 @@ export const applyCommand = defineCommand({
     try {
       console.log();
       console.log(colors.dim("  › stack doctor"));
+      // Loaded with `import()` for the reason given for init above.
+      const { doctorCommand } = await import("./doctor.ts");
       await doctorCommand.run?.({
         args: { fix: false, all: false, json: false, _: [] },
         cmd: doctorCommand,
