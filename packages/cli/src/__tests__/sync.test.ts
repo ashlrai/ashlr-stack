@@ -71,6 +71,13 @@ const sync = (f: Fixture, platform: string) =>
   runCli(["sync", "--platform", platform], f.project, f.env, { timeout: 20_000, fallbackCode: -1 });
 
 describe("stack sync", () => {
+  it("suggests the nearest platform for a typo", () => {
+    const f = fixture({ phantom: false });
+    const { stdout, stderr, code } = sync(f, "verce");
+    expect(code).toBe(1);
+    expect(stdout + stderr).toContain("Did you mean vercel?");
+  });
+
   it("rejects an unsupported platform before looking for Phantom", () => {
     // No `phantom` on PATH: the platform error must come first.
     const f = fixture({ phantom: false });
