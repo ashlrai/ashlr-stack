@@ -7,6 +7,9 @@ import { join } from "node:path";
 import { isRecord } from "@ashlr/stack-core";
 import {
   fleetRunsPath,
+  fleetTime,
+  isFleetId,
+  latestFleetJobs,
   openFleetFile,
   parseFleetJsonl,
   readFleetJson,
@@ -352,4 +355,34 @@ test("fleetRunsPath resolves under ~/.ashlr-runs at call time", () => {
   expect(fleetRunsPath("metrics", "jobs.jsonl")).toBe(
     join(homedir(), ".ashlr-runs", "metrics", "jobs.jsonl"),
   );
+});
+
+test("isFleetId accepts bounded public ids and rejects everything else", () => {
+  for (const id of ["a", "RQ-LF-1.2_x", "9lane", `a${"b".repeat(199)}`])
+    expect(isFleetId(id)).toBe(true);
+  for (const id of ["", "-a", ".a", "a b", "a/b", "a\n", `a${"b".repeat(200)}`, 7, null, undefined])
+    expect(isFleetId(id)).toBe(false);
+});
+
+test("fleetTime parses timestamp strings and is NaN for anything else", () => {
+  expect(fleetTime("2026-12-19T00:00:00Z")).toBe(Date.UTC(2026, 11, 19));
+  for (const value of ["soon", "", 1766102400000, null, undefined, {}])
+    expect(fleetTime(value)).toBeNaN();
+});
+
+test("latestFleetJobs merges rows per id in order and honors the id predicate", () => {
+  const rows = [
+    { id: "a", status: "queued", pool: "claude" },
+    { job_id: "b", status: "queued" },
+    { id: "a", status: "running" },
+    { id: 7, status: "running" },
+    { status: "orphan" },
+    { id: "bad id", status: "queued" },
+  ];
+  expect([...latestFleetJobs(rows)]).toEqual([
+    ["a", { id: "a", status: "running", pool: "claude" }],
+    ["b", { job_id: "b", status: "queued" }],
+    ["bad id", { id: "bad id", status: "queued" }],
+  ]);
+  expect([...latestFleetJobs(rows, isFleetId).keys()]).toEqual(["a", "b"]);
 });
