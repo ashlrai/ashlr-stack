@@ -1,3 +1,4 @@
+import { errorMessage } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { readFleetText } from "../lib/fleet-jsonl.ts";
@@ -87,7 +88,7 @@ export const fleetCollisionsCommand = defineCommand({
       console.log(JSON.stringify(collectFleetCollisions(input)));
     } catch (err) {
       fail(
-        `${from} is not the shape this report needs (${err instanceof Error ? err.message : String(err)}). Expected the output of \`${PRODUCER}\`.`,
+        `${from} is not the shape this report needs (${errorMessage(err)}). Expected the output of \`${PRODUCER}\`.`,
       );
     }
   },
