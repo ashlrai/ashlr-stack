@@ -1,6 +1,7 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { phantomInstallCommand, phantomInstallFix } from "@ashlr/stack-core/errors";
 import { walkFiles } from "../../../core/src/__tests__/_harness.ts";
 import { runCli as spawnCli, tmpDirs } from "./_cli.ts";
 import { writePhantomShim } from "./_phantom-shim.ts";
@@ -74,7 +75,7 @@ describe("stack apply without Phantom", () => {
     // The failure is surfaced, not swallowed.
     expect(code).toBe(1);
     expect(out).toContain(INSTALL_HINT);
-    expect(out).toContain("brew install ashlrai/phantom/phantom");
+    expect(out).toContain(phantomInstallCommand() ?? phantomInstallFix());
     expect(out).toContain("Then re-run this command.");
 
     // It happened at the preflight: no auto-init, no provisioning, no wiring,

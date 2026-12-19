@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  PhantomNotInstalledError,
+  phantomInstallCommand,
+  phantomInstallFix,
+} from "@ashlr/stack-core/errors";
 import { __resetPhantomCache } from "@ashlr/stack-core/phantom";
 import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_harness.ts";
 import { removeVaultSecrets, requirePhantom } from "../lib/phantom-preflight.ts";
@@ -122,8 +127,9 @@ describe("requirePhantom", () => {
     expect(stdoutLines).toHaveLength(1);
     const parsed = JSON.parse(stdoutLines[0] ?? "") as Record<string, unknown>;
     expect(Object.keys(parsed)).toEqual(["error"]);
-    expect(parsed.error).toContain("Phantom Secrets isn't installed");
-    expect(parsed.error).toContain("brew install ashlrai/phantom/phantom");
+    // The same sentence every other surface uses, with this platform's command.
+    expect(parsed.error).toBe(new PhantomNotInstalledError().message);
+    expect(parsed.error).toContain(`${phantomInstallFix()}, then retry.`);
   }, 25_000);
 
   test("without Phantom, a human run prints the install hint and exits 1", () => {
@@ -132,8 +138,8 @@ describe("requirePhantom", () => {
     expect(r.stdout).not.toContain("UNREACHABLE");
     const out = plain(r.stdout);
     expect(out).toContain("Phantom Secrets isn't installed");
-    expect(out).toContain("brew install ashlrai/phantom/phantom");
-    expect(out).toContain("phm.dev");
+    expect(out).toContain(phantomInstallCommand() ?? phantomInstallFix());
+    if (phantomInstallCommand()) expect(out).toContain("phm.dev");
     expect(out).toContain("re-run this command");
     // Human output, not a JSON envelope.
     expect(out.trim().startsWith("{")).toBe(false);

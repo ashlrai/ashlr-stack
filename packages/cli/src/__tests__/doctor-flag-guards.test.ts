@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_harness.ts";
+import { INSTALL_STEP, formatNextStep } from "../lib/next-step.ts";
 import { CLI_ENTRY } from "./_cli.ts";
 
 /**
@@ -210,7 +211,7 @@ secrets = ["OPENAI_API_KEY"]
     const r = doctor([]);
     expect(r.code).toBe(1);
     expect(r.out).toContain("Phantom is not installed");
-    expect(r.out).toContain("brew install ashlrai/phantom/phantom");
+    expect(r.out).toContain(formatNextStep(INSTALL_STEP));
     expect(r.out).not.toContain("All services healthy");
   });
 
@@ -224,10 +225,7 @@ secrets = ["OPENAI_API_KEY"]
       schema: "ashlr.stack.doctor/v1",
       status: "fail",
       native_status: "error",
-      next_step: {
-        summary: "Install Phantom for secret storage.",
-        command: "brew install ashlrai/phantom/phantom",
-      },
+      next_step: INSTALL_STEP,
     });
     expect(report.error).toContain("Phantom is not installed");
     expect(report.reports).toBeUndefined();

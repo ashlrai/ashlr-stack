@@ -314,6 +314,7 @@ export async function unknownCommandHint(
  * citty's "Missing required positional argument: URL" with the command's
  * usage line appended, so the one-line error shows the exact command to run
  * (the full usage block above it is easy to miss, and is dropped under --json).
+ * Required options are part of that line: `stack sync --platform <platform>`.
  */
 export async function describeUsageError(
   message: string,
@@ -321,12 +322,18 @@ export async function describeUsageError(
   path: string,
 ): Promise<string> {
   const args = ((await resolveValue(target.args as Resolvable<ArgsDef>)) ?? {}) as ArgsDef;
-  const slots = Object.entries(args)
-    .filter(([, def]) => def.type === "positional")
-    .map(([key, def]) => {
-      const name = key.toUpperCase();
-      return (def as { required?: boolean }).required === false ? `[${name}]` : `<${name}>`;
-    });
+  const defs = Object.entries(args);
+  const slots = [
+    ...defs
+      .filter(([, def]) => def.type === "string" && def.required === true)
+      .map(([key]) => `--${kebab(key)} <${kebab(key)}>`),
+    ...defs
+      .filter(([, def]) => def.type === "positional")
+      .map(([key, def]) => {
+        const name = key.toUpperCase();
+        return (def as { required?: boolean }).required === false ? `[${name}]` : `<${name}>`;
+      }),
+  ];
   const usage = slots.length > 0 ? ` Usage: \`${path} ${slots.join(" ")}\`.` : "";
   return `${message}.${usage} Run \`${path} --help\` for details.`;
 }

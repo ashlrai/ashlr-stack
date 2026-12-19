@@ -1,3 +1,8 @@
+import {
+  PhantomNotInstalledError,
+  phantomInstallCommand,
+  phantomInstallFix,
+} from "@ashlr/stack-core/errors";
 import { isPhantomInstalled, removeSecret } from "@ashlr/stack-core/phantom";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors } from "../ui.ts";
@@ -18,20 +23,24 @@ export async function requirePhantom(opts: { json?: boolean } = {}): Promise<voi
   if (opts.json) {
     // `--json` callers promise one JSON object on stdout, so the install hint
     // goes in the error field instead of a decorated block.
-    process.stdout.write(
-      `${JSON.stringify({ error: "Phantom Secrets isn't installed. Install it with `brew install ashlrai/phantom/phantom` (or see phm.dev), then re-run this command." })}\n`,
-    );
+    process.stdout.write(`${JSON.stringify({ error: new PhantomNotInstalledError().message })}\n`);
     process.exit(EXIT_CODES.ERROR);
   }
 
   console.log();
   console.log(`  ${colors.red("✗")} Phantom Secrets isn't installed.`);
   console.log();
-  console.log("  Stack uses Phantom for secret storage. Install it:");
-  console.log();
-  console.log(`      ${colors.bold("brew install ashlrai/phantom/phantom")}`);
-  console.log();
-  console.log("  Or visit phm.dev for other install options.");
+  // Windows has no install command, only a release download.
+  const command = phantomInstallCommand();
+  if (command) {
+    console.log("  Stack uses Phantom for secret storage. Install it:");
+    console.log();
+    console.log(`      ${colors.bold(command)}`);
+    console.log();
+    console.log("  Or visit phm.dev for other install options.");
+  } else {
+    console.log(`  Stack uses Phantom for secret storage. ${phantomInstallFix()}.`);
+  }
   console.log();
   console.log("  Then re-run this command.");
   console.log();

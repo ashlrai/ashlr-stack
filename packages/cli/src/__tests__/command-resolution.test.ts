@@ -97,6 +97,15 @@ describe("describeUsageError", () => {
     );
   });
 
+  test("a required option is part of the usage line", async () => {
+    const cmd = leaf({ platform: { type: "string", required: true }, json: { type: "boolean" } });
+    expect(
+      await describeUsageError("Missing required argument: --platform", cmd, "stack sync"),
+    ).toBe(
+      "Missing required argument: --platform. Usage: `stack sync --platform <platform>`. Run `stack sync --help` for details.",
+    );
+  });
+
   test("a command with no positionals gets no usage line", async () => {
     expect(
       await describeUsageError("Bad thing", leaf({ json: { type: "boolean" } }), "stack list"),

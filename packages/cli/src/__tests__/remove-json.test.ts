@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { PhantomNotInstalledError } from "@ashlr/stack-core/errors";
 import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
@@ -178,7 +179,7 @@ describe("stack remove --json", () => {
     const dir = project();
     const r = runRemove(dir, ["openai", "--json"], false);
     expect(r.code).toBe(1);
-    expect(JSON.parse(r.stdout).error).toContain("Phantom Secrets isn't installed");
+    expect(JSON.parse(r.stdout).error).toBe(new PhantomNotInstalledError().message);
     expect(readFileSync(join(dir, ".stack.toml"), "utf8")).toBe(STACK_TOML);
   });
 

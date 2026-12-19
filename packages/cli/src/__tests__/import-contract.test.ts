@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { PhantomNotInstalledError } from "@ashlr/stack-core/errors";
 import {
   type Harness,
   prependPath,
@@ -46,8 +47,7 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-const PHANTOM_MISSING =
-  "Phantom Secrets is required but not found on PATH. Install with: brew install ashlrai/phantom/phantom";
+const PHANTOM_MISSING = new PhantomNotInstalledError().message;
 
 /** PATH without Phantom: the running bun plus the POSIX toolchain only. */
 function envNoPhantom(): NodeJS.ProcessEnv {

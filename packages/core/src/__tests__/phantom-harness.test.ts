@@ -238,6 +238,8 @@ describe("phantom wrapper against the fake harness", () => {
   test("revealSecret fails closed without a terminal", async () => {
     await expect(revealSecret("EXISTING_KEY")).rejects.toMatchObject({
       code: "PHANTOM_TRUSTED_TERMINAL_REQUIRED",
+      // The command names the key that was asked for, not `<KEY>`.
+      message: expect.stringContaining("Run `phantom reveal EXISTING_KEY` yourself in a terminal"),
     });
   });
 

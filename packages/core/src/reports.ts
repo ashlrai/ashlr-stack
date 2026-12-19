@@ -11,7 +11,7 @@ import { type RetrievalHit, retrieve } from "./ai/catalog-index.ts";
 import { type RecommendOutput, formatRecommendOutput } from "./ai/recommend-output.ts";
 import { PROVIDERS_REF, PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
 import type { StackConfig } from "./config.ts";
-import { closestName } from "./errors.ts";
+import { PhantomNotInstalledError, closestName } from "./errors.ts";
 import { getProvider, listProviderNames } from "./providers/index.ts";
 
 // ── providers ────────────────────────────────────────────────────────────────
@@ -352,9 +352,6 @@ export async function buildProjectsReport(): Promise<ProjectsReport> {
 
 // ── env (vault inventory) ───────────────────────────────────────────────────
 
-export const PHANTOM_MISSING_FOR_ENV =
-  "Phantom is not installed, so Stack cannot read the vault. Install it with `brew install ashlrai/phantom/phantom`, then retry.";
-
 /**
  * `stack env show --json` / `stack env diff --json` as one result: either the
  * report (`exitCode` 1 when `env diff` found missing secrets) or `{ error }`
@@ -378,7 +375,7 @@ export async function buildEnvJson(opts: {
       // The MCP server is long-lived: forget the negative answer so a Phantom
       // installed after this call is found by the retry (a CLI run exits anyway).
       __resetPhantomCache();
-      return fail(PHANTOM_MISSING_FOR_ENV);
+      return fail(new PhantomNotInstalledError().message);
     }
     const { readConfig } = await import("./config.ts");
     const config = await readConfig(opts.cwd);

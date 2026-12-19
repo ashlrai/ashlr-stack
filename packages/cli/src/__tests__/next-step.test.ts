@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { StackConfig } from "@ashlr/stack-core";
 import { type LoadedStatus, buildStatusReport, statusLines } from "../commands/status.ts";
 import { reportsEnvelope } from "../lib/doctor-envelope.ts";
-import { formatNextStep } from "../lib/next-step.ts";
+import { INSTALL_STEP, formatNextStep } from "../lib/next-step.ts";
 
 const config: StackConfig = {
   stack: { version: "1", project_id: "stk_fixture" },
@@ -14,10 +14,10 @@ const config: StackConfig = {
 
 describe("one next step from status", () => {
   const ready = { hasStack: true, config, phantomInstalled: true, secretCount: 1 };
-  const fixtures: Array<[string, LoadedStatus, string]> = [
+  const fixtures: Array<[string, LoadedStatus, string | null]> = [
     ["configured", ready, "stack doctor"],
     ["no project", { ...ready, hasStack: false, config: undefined }, "stack init"],
-    ["no Phantom", { ...ready, phantomInstalled: false }, "brew install ashlrai/phantom/phantom"],
+    ["no Phantom", { ...ready, phantomInstalled: false }, INSTALL_STEP.command],
     [
       "slow Phantom",
       { ...ready, phantomInstalled: false, installedError: "timeout" as const },

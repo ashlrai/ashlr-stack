@@ -5,6 +5,8 @@ import {
   SourceDirectoryNotFoundError,
   StackError,
   fixHintFor,
+  phantomInstallCommand,
+  phantomInstallFix,
 } from "../errors.ts";
 
 describe("actionable StackError messages", () => {
@@ -37,19 +39,17 @@ describe("actionable StackError messages", () => {
     ["INVALID_RECIPE", "TOML"],
     ["UNKNOWN_PROVIDER_IN_RECIPE", "`stack providers`"],
     ["PHANTOM_EXEC_FAILED", "`stack doctor`"],
-    ["PHANTOM_TIMEOUT", "brew upgrade ashlrai/phantom/phantom"],
-    ["PHANTOM_METADATA_UNAVAILABLE", "brew upgrade ashlrai/phantom/phantom"],
-    ["PHANTOM_OUTPUT_UNRECOGNIZED", "brew upgrade ashlrai/phantom/phantom"],
+    ["PHANTOM_TIMEOUT", phantomInstallFix("upgrade")],
+    ["PHANTOM_METADATA_UNAVAILABLE", phantomInstallFix("upgrade")],
+    ["PHANTOM_OUTPUT_UNRECOGNIZED", phantomInstallFix("upgrade")],
     ["PHANTOM_PROJECT_NOT_INITIALIZED", "`phantom init --empty`"],
     ["PHANTOM_SECRET_VALUE_UNSUPPORTED", "Remove the line breaks"],
-    ["PHANTOM_TRUSTED_TERMINAL_REQUIRED", "`phantom reveal <KEY>`"],
     ["RESOURCE_CREDENTIAL_UNCONFIRMED", "`phantom list`"],
     ["CREDENTIAL_EXISTING_UNCONFIRMED", "`stack login <provider>`"],
     ["CREDENTIAL_INPUT_CONFLICT", "one credential source"],
     ["CREDENTIAL_SCOPE_REQUIRED", "--debug"],
     ["CREDENTIAL_SCOPE_CLOSED", "--debug"],
     ["CREDENTIAL_PHASE_CLOSED", "--debug"],
-    ["ADD_SERVICE_PARTIAL_FAILURE", "`stack add <provider>`"],
     ["INVALID_RECIPE_ID", "`stack apply my-recipe`"],
     ["SUPABASE_KEYS_MISSING", "`stack add supabase --use <id>`"],
     ["NEON_CONNECTION_UNAVAILABLE", "`stack add neon --use <id>`"],
@@ -78,7 +78,7 @@ describe("actionable StackError messages", () => {
   test("typed errors name the next command", () => {
     expect(new ProviderNotFoundError("nope").message).toContain("`stack providers`");
     expect(new SourceDirectoryNotFoundError("/x").message).toContain("project root");
-    expect(new PhantomNotInstalledError().message).toContain("brew install");
+    expect(new PhantomNotInstalledError().message).toContain(phantomInstallFix());
   });
 });
 
@@ -104,11 +104,29 @@ describe("plain-Error messages name the fix", () => {
 });
 
 describe("errmsg round 2", () => {
-  test("a rolled-back add accounts for local cleanup before retrying", () => {
-    const e = new StackError("ADD_SERVICE_ROLLED_BACK", "Rolled back Neon.");
-    expect(e.message).toContain("remaining local cleanup");
-    expect(e.message).not.toContain("Nothing was left behind");
-    expect(e.message).toContain("`stack add <provider>`");
+  test("the Phantom install command fits the platform, and no hint carries a <placeholder> command", () => {
+    expect(phantomInstallCommand("install", "darwin")).toBe("brew install ashlrai/phantom/phantom");
+    expect(phantomInstallCommand("upgrade", "darwin")).toBe("brew upgrade ashlrai/phantom/phantom");
+    // Linux has no Homebrew by default: the script Stack's own installer runs.
+    for (const action of ["install", "upgrade"] as const) {
+      expect(phantomInstallCommand(action, "linux")).toBe(
+        "curl -fsSL https://phm.dev/install.sh | bash",
+      );
+      // Windows has a download, not a command, so the sentence names the page.
+      expect(phantomInstallCommand(action, "win32")).toBeNull();
+      const windows = phantomInstallFix(action, "win32");
+      expect(windows).toContain("https://github.com/ashlrai/phantom-secrets/releases");
+      expect(windows).not.toMatch(/brew|curl/);
+      expect(phantomInstallFix(action, "linux")).not.toContain("brew");
+    }
+    expect(phantomInstallFix("install", "darwin")).toBe(
+      "Install Phantom Secrets with `brew install ashlrai/phantom/phantom`",
+    );
+    // A failed add names its provider at the call site (pipeline.ts), so the
+    // code-level hint that could only say `stack add <provider>` is gone.
+    expect(fixHintFor("ADD_SERVICE_ROLLED_BACK")).toBeUndefined();
+    expect(fixHintFor("ADD_SERVICE_PARTIAL_FAILURE")).toBeUndefined();
+    expect(fixHintFor("PHANTOM_TRUSTED_TERMINAL_REQUIRED")).toBeUndefined();
   });
   test("a corrupt onboarding manifest is a StackError naming the file", async () => {
     const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");

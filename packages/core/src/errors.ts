@@ -10,6 +10,35 @@ export function isEnoent(err: unknown): boolean {
   return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "ENOENT";
 }
 
+const PHANTOM_RELEASES = "https://github.com/ashlrai/phantom-secrets/releases";
+
+/**
+ * The command that installs or upgrades Phantom Secrets on `platform`: the
+ * Homebrew tap on macOS, Phantom's install script on Linux. Null on Windows,
+ * where the only path is a release download. Every "install Phantom" message
+ * takes its command from here, so none tells a Linux user to run `brew`.
+ */
+export function phantomInstallCommand(
+  action: "install" | "upgrade" = "install",
+  platform: string = process.platform,
+): string | null {
+  if (platform === "darwin") return `brew ${action} ashlrai/phantom/phantom`;
+  if (platform === "win32") return null;
+  return "curl -fsSL https://phm.dev/install.sh | bash";
+}
+
+/** `phantomInstallCommand` as an imperative clause with no closing period. */
+export function phantomInstallFix(
+  action: "install" | "upgrade" = "install",
+  platform: string = process.platform,
+): string {
+  const command = phantomInstallCommand(action, platform);
+  const verb = action === "install" ? "Install" : "Upgrade";
+  return command
+    ? `${verb} Phantom Secrets with \`${command}\``
+    : `${verb} Phantom Secrets from ${PHANTOM_RELEASES} (download the Windows ZIP and put its executables on PATH)`;
+}
+
 /**
  * Next step for the failures users hit most, keyed by error code. Appended to
  * the message once, in the constructor, so every surface that prints
@@ -39,16 +68,14 @@ export function fixHintFor(code: string): string | undefined {
     case "PHANTOM_EXEC_FAILED":
       return "Run `stack doctor` to check Phantom Secrets, fix what it reports, then retry.";
     case "PHANTOM_TIMEOUT":
-      return "Run the same `phantom` command in a terminal to see where it hangs; upgrade Phantom Secrets (`brew upgrade ashlrai/phantom/phantom`) if it hangs there too, then retry.";
+      return `Run the same \`phantom\` command in a terminal to see where it hangs. If it hangs there too: ${phantomInstallFix("upgrade")}, then retry.`;
     case "PHANTOM_METADATA_UNAVAILABLE":
     case "PHANTOM_OUTPUT_UNRECOGNIZED":
-      return "Upgrade Phantom Secrets with `brew upgrade ashlrai/phantom/phantom` (0.7.9 or newer), then retry.";
+      return `${phantomInstallFix("upgrade")} (Stack needs 0.7.9 or newer), then retry.`;
     case "PHANTOM_PROJECT_NOT_INITIALIZED":
-      return "Run `phantom init --empty` in a terminal you trust, then retry.";
+      return "Run `phantom init --empty` in your own terminal, then retry.";
     case "PHANTOM_SECRET_VALUE_UNSUPPORTED":
       return "Remove the line breaks from the value and retry.";
-    case "PHANTOM_TRUSTED_TERMINAL_REQUIRED":
-      return "Run `phantom reveal <KEY>` yourself in a terminal, or `stack login <provider>` to enter a fresh credential.";
     case "RESOURCE_CREDENTIAL_UNCONFIRMED":
       return "Run `phantom list` to see what was stored, remove a leftover with `phantom remove <KEY>`, then retry.";
     case "CREDENTIAL_EXISTING_UNCONFIRMED":
@@ -65,9 +92,6 @@ export function fixHintFor(code: string): string | undefined {
       return "Check your internet connection, proxy or VPN, then retry.";
     case "ONBOARD_MANIFEST_INVALID":
       return "Keep the manifest and backups. Repair the manifest, then retry `stack onboard --undo`.";
-    case "ADD_SERVICE_ROLLED_BACK":
-    case "ADD_SERVICE_PARTIAL_FAILURE":
-      return "Resolve the reported failure and any remaining local cleanup before retrying `stack add <provider>`.";
     case "INVALID_RECIPE_ID":
       return "Example: `stack apply my-recipe`.";
     case "SUPABASE_KEYS_MISSING":
@@ -234,7 +258,7 @@ export class PhantomNotInstalledError extends StackError {
   constructor() {
     super(
       "PHANTOM_NOT_INSTALLED",
-      "Phantom Secrets is required but not found on PATH. Install with: brew install ashlrai/phantom/phantom",
+      `Phantom Secrets is not installed (no \`phantom\` on PATH), and Stack keeps every secret in it. ${phantomInstallFix()}, then retry.`,
     );
   }
 }
