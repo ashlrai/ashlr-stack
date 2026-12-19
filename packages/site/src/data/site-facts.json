@@ -1,9 +1,9 @@
 {
   "facts": {
-    "sourceVersion": "0.3.20",
+    "sourceVersion": "0.3.21",
     "publishedVersion": "0.3.19",
     "latestRelease": {
-      "version": "0.3.20",
+      "version": "0.3.21",
       "date": "2026-12-19",
       "scope": "source-changelog"
     },
@@ -77,9 +77,9 @@
     "siteHost": "stack.ashlr.ai"
   },
   "placeholders": {
-    "SOURCE_VERSION": "0.3.20",
+    "SOURCE_VERSION": "0.3.21",
     "PUBLISHED_VERSION": "0.3.19",
-    "LATEST_RELEASE_VERSION": "0.3.20",
+    "LATEST_RELEASE_VERSION": "0.3.21",
     "LATEST_RELEASE_DATE": "2026-12-19",
     "PROVIDER_COUNT": "39",
     "CATEGORY_COUNT": "13",

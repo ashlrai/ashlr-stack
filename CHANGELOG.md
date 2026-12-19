@@ -220,6 +220,14 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
 
+## 0.3.21 (2026-12-19)
+
+Maintenance release. v0.3.20 was tagged but its full-suite CI failed, so it was never published; this release carries the [0.3.20](#0320-2026-12-19) changes listed below.
+
+### Fixed
+
+- The CLI and MCP bundles load on Bun 1.2.0, the oldest supported Bun, again. Bun 1.2.0 built a module that was both lazily and statically imported into a chunk that exported a name twice, so Node refused to load `stack` and `ashlr-stack-mcp`; no module is imported both ways any more (#2009).
+
 ## 0.3.20 (2026-12-19)
 
 Maintenance release with the changes merged since v0.3.19 (#1884 to #2007). The detailed notes stay under Unreleased → Since v0.3.16 to preserve existing documentation links.
