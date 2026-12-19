@@ -54,11 +54,13 @@ export const lazyNodeBuiltins: Bun.BunPlugin = {
     const filter = new RegExp(`^(?:node:)?(?:${LAZY_BUILTINS.join("|")})$`);
     build.onResolve({ filter }, (args) => {
       if (args.kind !== "import-statement") return undefined;
-      const path = args.path.startsWith("node:") ? args.path : `node:${args.path}`;
-      return { path, namespace: NAMESPACE };
+      // The stand-in's path names the builtin without the `node:` scheme, so
+      // the bundler never confuses it with the builtin itself.
+      const name = args.path.startsWith("node:") ? args.path.slice("node:".length) : args.path;
+      return { path: `lazy-${name}`, namespace: NAMESPACE };
     });
     build.onLoad({ filter: /.*/, namespace: NAMESPACE }, (args) => ({
-      contents: lazyBuiltinSource(args.path),
+      contents: lazyBuiltinSource(`node:${args.path.slice("lazy-".length)}`),
       loader: "js",
     }));
   },
