@@ -1,5 +1,6 @@
 import { defineCommand } from "citty";
 import { DOCTOR_REPOS, type GhRunner, locusGh } from "../lib/doctor-repos.ts";
+import { fleetTime } from "../lib/fleet-jsonl.ts";
 
 const WINDOW_MS = 6 * 60 * 60 * 1000;
 
@@ -43,20 +44,17 @@ export async function collectFleetLatency(runner: GhRunner = locusGh(), now = Da
           let reachedStart = false;
           for (const row of rows) {
             if (!row || typeof row !== "object") return unavailable;
-            const updated =
-              typeof row.updated_at === "string" ? Date.parse(row.updated_at) : Number.NaN;
+            const updated = fleetTime(row.updated_at);
             if (!Number.isFinite(updated)) return unavailable;
             if (updated < since) {
               reachedStart = true;
               continue;
             }
             if (row.merged_at === null) continue;
-            const merged =
-              typeof row.merged_at === "string" ? Date.parse(row.merged_at) : Number.NaN;
+            const merged = fleetTime(row.merged_at);
             if (!Number.isFinite(merged)) return unavailable;
             if (merged < since || merged > now) continue;
-            const opened =
-              typeof row.created_at === "string" ? Date.parse(row.created_at) : Number.NaN;
+            const opened = fleetTime(row.created_at);
             if (!Number.isFinite(opened) || opened > merged) return unavailable;
             durations.push((merged - opened) / 1000);
           }

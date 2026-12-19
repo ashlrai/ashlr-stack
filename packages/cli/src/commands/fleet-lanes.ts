@@ -2,7 +2,12 @@ import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { isEnoent, isRecord, nonNegInt } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import { type FleetRow, fleetRunsPath, readFleetJson, readFleetJsonl } from "../lib/fleet-jsonl.ts";
+import {
+  fleetRunsPath,
+  latestFleetJobs,
+  readFleetJson,
+  readFleetJsonl,
+} from "../lib/fleet-jsonl.ts";
 
 /** HOLD contents are never read; only public lane status fields are emitted. */
 export async function collectFleetLanes(directory: string) {
@@ -15,11 +20,7 @@ export async function collectFleetLanes(directory: string) {
       (error: unknown) => (isEnoent(error) ? false : null),
     ),
   ]);
-  const latest = new Map<string, FleetRow>();
-  for (const row of [...queue.rows, ...jobs.rows]) {
-    const id = row.id ?? row.job_id;
-    if (typeof id === "string") latest.set(id, { ...latest.get(id), ...row });
-  }
+  const latest = latestFleetJobs([...queue.rows, ...jobs.rows]);
   const known = queue.status === "ok" && jobs.status === "ok";
   const lanes = Object.entries(isRecord(slots.data) ? slots.data : {})
     .sort(([a], [b]) => a.localeCompare(b))
