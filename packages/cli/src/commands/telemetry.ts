@@ -1,4 +1,8 @@
-import { disableTelemetry, enableTelemetry, isTelemetryEnabled } from "@ashlr/stack-core";
+import {
+  disable as disableTelemetry,
+  enable as enableTelemetry,
+  isEnabled as isTelemetryEnabled,
+} from "@ashlr/stack-core/telemetry";
 import { defineCommand, runCommand } from "citty";
 import { colors, intro, outro } from "../ui.ts";
 

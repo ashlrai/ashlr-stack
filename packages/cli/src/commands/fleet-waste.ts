@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline";
-import { isRecord } from "@ashlr/stack-core";
+import { isRecord } from "@ashlr/stack-core/fleet/is-record";
 import { defineCommand } from "citty";
 import { type FleetRow, fleetRunsPath, openFleetFile } from "../lib/fleet-jsonl.ts";
 

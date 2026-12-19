@@ -1,11 +1,7 @@
-import {
-  type Recipe,
-  findProviderRef,
-  hasConfig,
-  listRecipes,
-  readRecipe,
-  wirePhantomForRecipe,
-} from "@ashlr/stack-core";
+import { wirePhantomForRecipe } from "@ashlr/stack-core/ai/phantom-wire";
+import { type Recipe, listRecipes, readRecipe } from "@ashlr/stack-core/ai/recipe";
+import { findProviderRef } from "@ashlr/stack-core/catalog";
+import { hasConfig } from "@ashlr/stack-core/config";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { defineCommand } from "citty";
 import { requirePhantom } from "../lib/phantom-preflight.ts";

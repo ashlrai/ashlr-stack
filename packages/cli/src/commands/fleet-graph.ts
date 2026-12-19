@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { isRecord, nonNegInt } from "@ashlr/stack-core";
+import { isRecord } from "@ashlr/stack-core/fleet/is-record";
+import { nonNegInt } from "@ashlr/stack-core/fleet/non-neg-int";
 import { defineCommand } from "citty";
 import { type FleetRow, fleetRunsPath, readFleetJson, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 

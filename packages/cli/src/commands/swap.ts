@@ -1,18 +1,12 @@
-import {
-  addSecret,
-  addService,
-  closestName,
-  findProviderRef,
-  findSwap,
-  hasConfig,
-  listProviderNames,
-  readConfig,
-  revealSecret,
-  suggestSwaps,
-  writeConfig,
-} from "@ashlr/stack-core";
+import { findProviderRef } from "@ashlr/stack-core/catalog";
+import { hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
+import { closestName } from "@ashlr/stack-core/errors";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
+import { addSecret, revealSecret } from "@ashlr/stack-core/phantom";
+import { addService } from "@ashlr/stack-core/pipeline";
+import { listProviderNames } from "@ashlr/stack-core/providers";
+import { findSwap, suggestSwaps } from "@ashlr/stack-core/swap";
 import { defineCommand } from "citty";
 import { noConfigMessage } from "../lib/not-in-stack.ts";
 import { removeVaultSecrets, requirePhantom } from "../lib/phantom-preflight.ts";

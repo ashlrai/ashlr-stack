@@ -1,9 +1,6 @@
-import {
-  ConfigNotFoundError,
-  closestName,
-  listTemplates,
-  resolveConfigPath,
-} from "@ashlr/stack-core";
+import { resolveConfigPath } from "@ashlr/stack-core/config";
+import { ConfigNotFoundError, closestName } from "@ashlr/stack-core/errors";
+import { listTemplates } from "@ashlr/stack-core/templates";
 
 /**
  * The error for a command run outside a project. Names the path Stack looked

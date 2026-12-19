@@ -1,6 +1,7 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { nonNegInt, parseJsonRecord } from "@ashlr/stack-core";
+import { parseJsonRecord } from "@ashlr/stack-core/fleet/is-record";
+import { nonNegInt } from "@ashlr/stack-core/fleet/non-neg-int";
 import { defineCommand } from "citty";
 import { type FleetRow, fleetRunsPath, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 

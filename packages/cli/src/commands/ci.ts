@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { hasConfig } from "@ashlr/stack-core";
+import { hasConfig } from "@ashlr/stack-core/config";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { intro, outroError } from "../ui.ts";

@@ -1,4 +1,5 @@
-import { listProviderNames, listTemplates } from "@ashlr/stack-core";
+import { listProviderNames } from "@ashlr/stack-core/providers";
+import { listTemplates } from "@ashlr/stack-core/templates";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 

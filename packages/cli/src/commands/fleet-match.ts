@@ -1,24 +1,24 @@
 import { lstat } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { isEnoent } from "@ashlr/stack-core/errors";
 import {
   type CapabilityDeclaration,
   type FleetResource,
   type FleetResourceQuota,
   type JobRequirement,
   buildFleetResource,
-  isEnoent,
   isFleetCapability,
   isFleetRole,
   isFleetTier,
-  isRecord,
   isResourceId,
   matchRequirement,
-  nonNegInt,
   parseCapabilityDocument,
   parseModelMap,
   resolveModel,
   resourceHeadroom,
-} from "@ashlr/stack-core";
+} from "@ashlr/stack-core/fleet/capability-matrix";
+import { isRecord } from "@ashlr/stack-core/fleet/is-record";
+import { nonNegInt } from "@ashlr/stack-core/fleet/non-neg-int";
 import { defineCommand } from "citty";
 import {
   type FleetRow,

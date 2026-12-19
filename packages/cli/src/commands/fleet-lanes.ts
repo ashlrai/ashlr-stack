@@ -1,6 +1,8 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
-import { isEnoent, isRecord, nonNegInt } from "@ashlr/stack-core";
+import { isEnoent } from "@ashlr/stack-core/errors";
+import { isRecord } from "@ashlr/stack-core/fleet/is-record";
+import { nonNegInt } from "@ashlr/stack-core/fleet/non-neg-int";
 import { defineCommand } from "citty";
 import { type FleetRow, fleetRunsPath, readFleetJson, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 

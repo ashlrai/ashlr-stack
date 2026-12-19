@@ -139,7 +139,7 @@ export const scanCommand = defineCommand({
     // this point; keep them off the read-only report path.
     const [{ requirePhantom }, { addService }] = await Promise.all([
       import("../lib/phantom-preflight.ts"),
-      import("@ashlr/stack-core"),
+      import("@ashlr/stack-core/pipeline"),
     ]);
     await requirePhantom();
 

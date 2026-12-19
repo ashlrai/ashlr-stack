@@ -1,4 +1,6 @@
-import { type ProviderContext, getProvider, headlessAuthError } from "@ashlr/stack-core";
+import { headlessAuthError } from "@ashlr/stack-core/pipeline";
+import { getProvider } from "@ashlr/stack-core/providers";
+import type { ProviderContext } from "@ashlr/stack-core/providers/_base";
 import { defineCommand } from "citty";
 import { colors, intro, logEvent, outro, outroErrorFrom } from "../ui.ts";
 

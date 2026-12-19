@@ -1,15 +1,9 @@
-import {
-  type HealthStatus,
-  type ProviderContext,
-  type ServiceEntry,
-  getProvider,
-  getService,
-  isPhantomInstalled,
-  listSecrets,
-  readConfig,
-} from "@ashlr/stack-core";
+import { type ServiceEntry, getService, readConfig } from "@ashlr/stack-core/config";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
+import { isPhantomInstalled, listSecrets } from "@ashlr/stack-core/phantom";
+import { getProvider } from "@ashlr/stack-core/providers";
+import type { HealthStatus, ProviderContext } from "@ashlr/stack-core/providers/_base";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { notInStackMessage } from "../lib/not-in-stack.ts";

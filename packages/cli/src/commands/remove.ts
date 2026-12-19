@@ -1,10 +1,6 @@
-import {
-  ConfigNotFoundError,
-  getService,
-  readConfig,
-  scanSource,
-  writeConfig,
-} from "@ashlr/stack-core";
+import { getService, readConfig, writeConfig } from "@ashlr/stack-core/config";
+import { scanSource } from "@ashlr/stack-core/detect-source";
+import { ConfigNotFoundError } from "@ashlr/stack-core/errors";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";

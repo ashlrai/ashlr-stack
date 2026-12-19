@@ -4,7 +4,7 @@ import {
   type SheetStatusReport,
   collectSheetStatus,
   reconcileSheetExecution,
-} from "@ashlr/stack-core";
+} from "@ashlr/stack-core/fleet/sheet-status";
 import { defineCommand } from "citty";
 import { type FleetSourceStatus, fleetRunsPath, readFleetJsonl } from "../lib/fleet-jsonl.ts";
 

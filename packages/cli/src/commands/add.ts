@@ -1,14 +1,10 @@
 import { spawnSync } from "node:child_process";
-import {
-  addService,
-  closestName,
-  detectPackageManager,
-  findProviderRef,
-  getProvider,
-  hasConfig,
-  installCommand,
-  listProviderNames,
-} from "@ashlr/stack-core";
+import { findProviderRef } from "@ashlr/stack-core/catalog";
+import { hasConfig } from "@ashlr/stack-core/config";
+import { closestName } from "@ashlr/stack-core/errors";
+import { addService } from "@ashlr/stack-core/pipeline";
+import { detectPackageManager, installCommand } from "@ashlr/stack-core/pm-detect";
+import { getProvider, listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { noConfigMessage } from "../lib/not-in-stack.ts";
 import { requirePhantom } from "../lib/phantom-preflight.ts";

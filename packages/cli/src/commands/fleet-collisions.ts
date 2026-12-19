@@ -1,4 +1,4 @@
-import { errorMessage } from "@ashlr/stack-core";
+import { errorMessage } from "@ashlr/stack-core/errors";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { readFleetText } from "../lib/fleet-jsonl.ts";

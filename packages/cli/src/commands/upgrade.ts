@@ -1,4 +1,4 @@
-import { explainUnexpected } from "@ashlr/stack-core";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand } from "citty";
 import pkg from "../../package.json" with { type: "json" };

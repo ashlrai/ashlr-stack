@@ -1,4 +1,4 @@
-import { readConfig, writeConfig } from "@ashlr/stack-core";
+import { readConfig, writeConfig } from "@ashlr/stack-core/config";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
 import { runAdd } from "../commands/add.ts";

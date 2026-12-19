@@ -1,4 +1,5 @@
-import { getProvider, getService, readConfig } from "@ashlr/stack-core";
+import { getService, readConfig } from "@ashlr/stack-core/config";
+import { getProvider } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { openBrowser } from "../../../core/src/browser.ts";
 import { notInStackMessage } from "../lib/not-in-stack.ts";

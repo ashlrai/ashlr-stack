@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { isRecord, nonNegInt, parseJsonRecord } from "@ashlr/stack-core";
+import { isRecord, parseJsonRecord } from "@ashlr/stack-core/fleet/is-record";
+import { nonNegInt } from "@ashlr/stack-core/fleet/non-neg-int";
 import { defineCommand } from "citty";
 import { type GhRunner, checkRepos, locusGh } from "../lib/doctor-repos.ts";
 import { fleetRunsPath, readFleetText } from "../lib/fleet-jsonl.ts";

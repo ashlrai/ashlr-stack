@@ -2,13 +2,12 @@ import {
   type StackConfig,
   emptyConfig,
   hasConfig,
-  isPhantomInstalled,
-  listTemplates,
-  loadTemplate,
-  phantomInstallFix,
   resolveConfigPath,
   writeConfig,
-} from "@ashlr/stack-core";
+} from "@ashlr/stack-core/config";
+import { phantomInstallFix } from "@ashlr/stack-core/errors";
+import { isPhantomInstalled } from "@ashlr/stack-core/phantom";
+import { listTemplates, loadTemplate } from "@ashlr/stack-core/templates";
 import { defineCommand } from "citty";
 import { unknownTemplateMessage } from "../lib/not-in-stack.ts";
 import { provisionProviders } from "../lib/provision-loop.ts";
