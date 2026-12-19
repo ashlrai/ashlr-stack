@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
@@ -54,7 +54,8 @@ describe("scripts/setup.mjs", () => {
     }
   });
 
-  test("the workspace lockfile uses the binary format supported by deps on Bun 1.1.42", () => {
+  test("the workspace uses a single Bun lockfile compatible with deps on Bun 1.1.42", () => {
+    expect(existsSync(join(root, "bun.lock"))).toBe(false);
     const lock = readFileSync(join(root, "bun.lockb"));
     const header = Buffer.from("#!/usr/bin/env bun\nbun-lockfile-format-v0\n");
     expect(lock.subarray(0, header.length)).toEqual(header);
