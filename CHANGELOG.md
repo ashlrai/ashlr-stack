@@ -220,6 +220,19 @@ The notes below were already included in v0.3.10. They remain here to preserve e
 
 - Setup, README and package READMEs separate the source version from the recorded npm publication (0.3.1 for `@ashlr/stack-core`, `@ashlr/stack` and `ashlr-stack-mcp`) and state that the published CLI and MCP packages declare Node.js 20 or newer. Source development uses Bun (#356, #361, #363).
 
+## 0.3.20 (2026-12-19)
+
+Maintenance release with the changes merged since v0.3.19 (#1884 to #2007). The detailed notes stay under Unreleased → Since v0.3.16 to preserve existing documentation links.
+
+### Changed
+
+- Faster CLI and MCP starts: the CLI imports `@ashlr/stack-core` modules by subpath, the builds split so lazy imports stay lazy, and `ashlr-stack-mcp` no longer bundles Ajv.
+- More failures name what happened and the exact command to run next, across the CLI, the MCP server's resource errors, provider API refusals and network errors.
+
+### Fixed
+
+- `stack doctor`, `stack remove` and `stack open` use the provider a service entry names and report an unreadable or malformed `.stack.toml` instead of treating it as missing.
+
 ## 0.3.19 (2026-12-17)
 
 Fix release. The detailed notes stay under Unreleased → Since v0.3.16 to preserve existing documentation links.

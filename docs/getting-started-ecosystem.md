@@ -24,8 +24,8 @@ This guide sets up the tools side by side. Phantom (`phm`), Locus (`locus`), Sta
 
 | Tool | Published | Reviewed source | Check |
 |---|---|---|---|
-| Stack `@ashlr/stack` | 0.3.19 | <!-- fresh:begin version-pin -->0.3.19<!-- fresh:end --> | `npm view @ashlr/stack version` |
-| Stack MCP `ashlr-stack-mcp` | 0.3.19 | <!-- fresh:begin version-pin -->0.3.19<!-- fresh:end --> | `npm view ashlr-stack-mcp version` |
+| Stack `@ashlr/stack` | 0.3.19 | <!-- fresh:begin version-pin -->0.3.20<!-- fresh:end --> | `npm view @ashlr/stack version` |
+| Stack MCP `ashlr-stack-mcp` | 0.3.19 | <!-- fresh:begin version-pin -->0.3.20<!-- fresh:end --> | `npm view ashlr-stack-mcp version` |
 
 The Stack rows were last checked against the npm registry on December 18, 2026 (0.3.19, each package declaring Node.js 20 or newer). The other tools release on their own schedules, so this guide records no version for them: run `npm view @ashlr/phantom version`, `npm view locus-cli version` and `npm view @ashlr/lexicon version`. The locus walkthrough below is from the October 25 run on source 0.5.1; check `locus --help` on your installed version.
 
@@ -139,7 +139,7 @@ The order follows the first-run measurements: Node 22.15+ is checked first, then
 One command previews the repairs every installed tool offers. It runs each tool's own `doctor --fix --json` (only for tools whose handshake advertises the `doctor-fix` capability) and changes nothing:
 
 ```bash
-stack doctor --ecosystem --fix   # available in this 0.3.19 source checkout; absent from the historical 0.1.1 build
+stack doctor --ecosystem --fix   # available in this 0.3.20 source checkout; absent from the historical 0.1.1 build
 ```
 
 Then make the repairs with each tool's own command. Run them yourself, directly in your shell:
