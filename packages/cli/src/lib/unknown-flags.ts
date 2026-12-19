@@ -277,6 +277,12 @@ const COMMAND_ALIASES: Record<string, string> = {
   keys: "stack env",
   check: "stack doctor",
   update: "stack upgrade",
+  help: "stack --help",
+  create: "stack init",
+  connect: "stack add <provider>",
+  whoami: "stack status",
+  verify: "stack doctor",
+  config: "stack status",
 };
 
 /**
@@ -362,7 +368,7 @@ function valueHint(unknown: UnknownFlag): string {
 /** One line naming the option, the closest declared one, and where to look. */
 export function describeUnknownFlag(unknown: UnknownFlag): string {
   if (unknown.missingValue) {
-    return `Option ${unknown.flag} for \`${unknown.command}\` requires a value. Run \`${unknown.command} --help\` for usage.`;
+    return `Option ${unknown.flag} for \`${unknown.command}\` requires a value, for example \`${unknown.command} ${unknown.flag} <value>\`. Run \`${unknown.command} --help\` for usage.`;
   }
   if (unknown.extra) {
     const takes =

@@ -38,7 +38,7 @@ describe("option diagnostics", () => {
         suggestion: "--path",
       }),
     ).toBe(
-      "Option --platform for `stack sync` requires a value. Run `stack sync --help` for usage.",
+      "Option --platform for `stack sync` requires a value, for example `stack sync --platform <value>`. Run `stack sync --help` for usage.",
     );
   });
 
