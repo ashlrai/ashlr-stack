@@ -577,6 +577,21 @@ const COMMAND_ORDER = [
 // Main
 // ---------------------------------------------------------------------------
 
+/**
+ * citty takes a subcommand as its definition or as a function that resolves to
+ * it (a lazily loaded subcommand, as `stack fleet` declares its own), so read
+ * the definition either way before extracting.
+ */
+async function resolveSubCommands(def: CommandDef): Promise<CommandDef> {
+  if (!def.subCommands) return def;
+  const subCommands: Record<string, CommandDef> = {};
+  for (const [name, sub] of Object.entries(def.subCommands as Record<string, unknown>)) {
+    const value = typeof sub === "function" ? await (sub as () => unknown)() : await sub;
+    subCommands[name] = await resolveSubCommands(value as CommandDef);
+  }
+  return { ...def, subCommands };
+}
+
 async function main() {
   const commands: CliCommand[] = [];
 
@@ -608,6 +623,7 @@ async function main() {
       continue;
     }
 
+    def = await resolveSubCommands(def);
     const cmd = extractCommand(name, def, null, EXTRAS[name]);
     commands.push(cmd);
     console.log(`  extracted: stack ${name}${def.subCommands ? ` (${Object.keys(def.subCommands).length} subcommands)` : ""}`);
