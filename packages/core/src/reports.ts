@@ -106,7 +106,7 @@ export interface TemplatesReport {
 export async function buildTemplatesReport(): Promise<TemplatesReport> {
   // The templates chain (smol-toml + templates.generated) is only needed here;
   // loading it lazily keeps it off the providers/recommend paths.
-  const { listTemplates, loadTemplate } = await import("./templates.ts");
+  const { listTemplates, loadTemplate } = await import("./entry-templates.ts");
   const templates: TemplatesReport["templates"] = [];
   for (const name of listTemplates()) {
     const template = await loadTemplate(name);
@@ -338,7 +338,7 @@ export interface ProjectsReport {
 export async function buildProjectsReport(): Promise<ProjectsReport> {
   // The registry is only needed here; a lazy import keeps it off the
   // providers/recommend paths.
-  const { listProjects } = await import("./registry.ts");
+  const { listProjects } = await import("./entry-registry.ts");
   const projects = (await listProjects()).map((p) => ({
     name: p.name,
     path: p.path,
@@ -370,9 +370,9 @@ export async function buildEnvJson(opts: {
 }): Promise<EnvJsonResult> {
   const fail = (error: string): EnvJsonResult => ({ payload: { error }, exitCode: 1 });
   try {
-    const {
-      envReportSources: { __resetPhantomCache, isPhantomInstalled, listSecrets, readConfig },
-    } = await import("./env-report-sources.ts");
+    const { __resetPhantomCache, isPhantomInstalled, listSecrets, readConfig } = await import(
+      "./entry-env-report.ts"
+    );
     if (!(await isPhantomInstalled())) {
       // The MCP server is long-lived: forget the negative answer so a Phantom
       // installed after this call is found by the retry (a CLI run exits anyway).

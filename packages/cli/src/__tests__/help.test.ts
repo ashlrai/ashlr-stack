@@ -97,8 +97,21 @@ const unquote = (literal: string) =>
 // The `meta { name, description }` literal of a command file, mirroring
 // scripts/freshness/lib.mjs so the check tracks the same convention. citty
 // prints descriptions verbatim, including any backticks they carry.
+/**
+ * The source that declares a registered command. A `commands/entry-*.ts`
+ * file only re-exports a command for the lazy table (see its header), so the
+ * meta is read from the command module it imports.
+ */
+function commandSource(file: string): string {
+  const src = readFileSync(join(SRC_DIR, "commands", file), "utf8");
+  if (!file.startsWith("entry-")) return src;
+  const target = src.match(/from "\.\/([\w-]+\.ts)";/)?.[1];
+  if (!target) throw new Error(`commands/${file}: no command module import`);
+  return readFileSync(join(SRC_DIR, "commands", target), "utf8");
+}
+
 function metaDescription(command: RegisteredCommand): string {
-  const src = readFileSync(join(SRC_DIR, "commands", command.file), "utf8");
+  const src = commandSource(command.file);
   const meta = src.match(
     new RegExp(
       `meta\\s*:\\s*\\{[^{}]*?name\\s*:\\s*["'\`]${escapeRe(command.name)}["'\`][^{}]*?description\\s*:\\s*${STRING_LITERAL.source}`,

@@ -197,7 +197,7 @@ export async function writeConfig(config: StackConfig, cwd: string = process.cwd
   // Best-effort: auto-register the project in the global registry. Failures
   // here (e.g. a read-only home dir) must not break the write itself.
   try {
-    const { registerProject } = await import("./registry.ts");
+    const { registerProject } = await import("./entry-registry.ts");
     await registerProject(cwd);
   } catch {
     /* swallow */

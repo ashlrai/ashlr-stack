@@ -45,9 +45,7 @@ export async function runCatalogTool(
   // Loaded per call, not at server start: json-file also holds the config
   // read/write helpers, whose node:fs/promises import loads readline and
   // the fs watchers (about 11 internal modules) before any tool is called.
-  const {
-    jsonFile: { formatJson },
-  } = await import("./lazy-json-file.ts");
+  const { formatJson } = await import("./entry-json-file.ts");
   switch (name) {
     case "stack_scan": {
       // Every stack_scan call is `scan --json` — a pure read with no prompts.
@@ -123,9 +121,7 @@ export async function runCatalogTool(
     }
     case "stack_list": {
       if (input.json !== true) return undefined;
-      const {
-        config: { readConfig },
-      } = await import("./lazy-config.ts");
+      const { readConfig } = await import("./entry-config.ts");
       const { buildListReport } = await import("@ashlr/stack-core/reports");
       try {
         const config = await readConfig(cwd);
@@ -146,9 +142,7 @@ export async function runCatalogTool(
     }
     case "stack_deps": {
       if (input.json !== true) return undefined;
-      const {
-        config: { readConfig },
-      } = await import("./lazy-config.ts");
+      const { readConfig } = await import("./entry-config.ts");
       const { buildDepsReport } = await import("@ashlr/stack-core/reports");
       try {
         const config = await readConfig(cwd);
