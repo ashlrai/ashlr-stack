@@ -1,4 +1,5 @@
 import { readConfig, syncToPlatform } from "@ashlr/stack-core";
+import { closestName } from "@ashlr/stack-core/errors";
 import { defineCommand } from "citty";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
@@ -23,8 +24,9 @@ export const syncCommand = defineCommand({
     // Reject an unknown platform before asking for Phantom: the platform list
     // does not depend on it, and an agent should get the real error first.
     if (!SUPPORTED.includes(args.platform as Platform)) {
+      const near = closestName(String(args.platform), [...SUPPORTED]);
       outroError(
-        `Unsupported platform "${args.platform}"; nothing was synced. Use one of ${SUPPORTED.join(", ")}, for example \`stack sync --platform vercel\`.`,
+        `Unsupported platform "${args.platform}"; nothing was synced.${near ? ` Did you mean ${near}?` : ""} Use one of ${SUPPORTED.join(", ")}, for example \`stack sync --platform vercel\`.`,
       );
       return;
     }
