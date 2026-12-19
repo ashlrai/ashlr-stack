@@ -1,18 +1,12 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import {
-  describeFsFailure,
-  findProviderRef,
-  isPhantomInstalled,
-  listSecrets,
-  readConfig,
-} from "@ashlr/stack-core";
+import { describeFsFailure, findProviderRef, listSecrets, readConfig } from "@ashlr/stack-core";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
+import { buildEnvJson } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
-import { INSTALL_STEP } from "../lib/next-step.ts";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";
 
@@ -34,7 +28,7 @@ const envShowCommand = defineCommand({
   },
   async run({ args }) {
     if (args.json) {
-      await runEnvShowJson(String(args.env));
+      await runEnvJson("show", String(args.env));
       return;
     }
     intro(`stack env show (${args.env})`);
@@ -67,77 +61,17 @@ const envShowCommand = defineCommand({
   },
 });
 
-const PHANTOM_MISSING = `Phantom is not installed, so Stack cannot read the vault. Install it with \`${INSTALL_STEP.command}\`, then retry.`;
-
 /**
- * `stack env show --json`: which declared secret names are in the vault, as
- * one JSON object (names only, never values). A missing project, missing
- * Phantom or unreadable vault prints `{"error": ...}` and exits 1.
+ * `stack env show --json` / `stack env diff --json`: secret names only, never
+ * values. The report is built in core (`buildEnvJson`) so the MCP server's
+ * in-process path emits the same bytes. A missing project, missing Phantom or
+ * unreadable vault prints `{"error": ...}` and exits 1; `diff` also exits 1
+ * when any declared secret is missing, so a CI gate works either way.
  */
-async function runEnvShowJson(env: string): Promise<void> {
-  const fail = (error: string) => {
-    process.stdout.write(`${JSON.stringify({ error })}\n`);
-    process.exitCode = EXIT_CODES.ERROR;
-  };
-  try {
-    if (!(await isPhantomInstalled())) {
-      fail(PHANTOM_MISSING);
-      return;
-    }
-    const config = await readConfig();
-    const vaultKeys = new Set(await listSecrets());
-    const services = Object.entries(config.services).map(([name, entry]) => ({
-      name,
-      secrets: entry.secrets.map((secret) => ({ name: secret, in_vault: vaultKeys.has(secret) })),
-    }));
-    const declared = [...new Set(Object.values(config.services).flatMap((e) => e.secrets))];
-    const report = {
-      schema: "ashlr.stack.env/v1",
-      env,
-      services,
-      missing: declared.filter((k) => !vaultKeys.has(k)).sort(),
-      orphans: [...vaultKeys].filter((k) => !declared.includes(k)).sort(),
-      totals: { declared: declared.length, in_vault: vaultKeys.size },
-    };
-    process.stdout.write(formatJson(report));
-  } catch (err) {
-    fail(explainUnexpected(err));
-  }
-}
-
-/**
- * `stack env diff --json`: the declared secret names missing from the vault,
- * each with the service that declares it. Exits 1 when any are missing, like
- * the human form, so a CI gate works either way. A missing project, missing
- * Phantom or unreadable vault prints `{"error": ...}` and exits 1.
- */
-async function runEnvDiffJson(): Promise<void> {
-  const fail = (error: string) => {
-    process.stdout.write(`${JSON.stringify({ error })}\n`);
-    process.exitCode = EXIT_CODES.ERROR;
-  };
-  try {
-    if (!(await isPhantomInstalled())) {
-      fail(PHANTOM_MISSING);
-      return;
-    }
-    const config = await readConfig();
-    const vaultKeys = new Set(await listSecrets());
-    const missing = Object.entries(config.services).flatMap(([service, entry]) =>
-      entry.secrets.filter((name) => !vaultKeys.has(name)).map((name) => ({ name, service })),
-    );
-    const declared = new Set(Object.values(config.services).flatMap((e) => e.secrets));
-    const report = {
-      schema: "ashlr.stack.env-diff/v1",
-      ok: missing.length === 0,
-      missing,
-      totals: { declared: declared.size, missing: missing.length },
-    };
-    process.stdout.write(formatJson(report));
-    if (missing.length > 0) process.exitCode = EXIT_CODES.ERROR;
-  } catch (err) {
-    fail(explainUnexpected(err));
-  }
+async function runEnvJson(kind: "show" | "diff", env?: string): Promise<void> {
+  const { payload, exitCode } = await buildEnvJson({ kind, env });
+  process.stdout.write("error" in payload ? `${JSON.stringify(payload)}\n` : formatJson(payload));
+  if (exitCode !== 0) process.exitCode = EXIT_CODES.ERROR;
 }
 
 /** `stack env` — inspect the env-var map. Bare `stack env` runs `show`. */
@@ -235,7 +169,7 @@ export const envCommand = defineCommand({
       },
       async run({ args }) {
         if (args.json) {
-          await runEnvDiffJson();
+          await runEnvJson("diff");
           return;
         }
         intro("stack env diff");

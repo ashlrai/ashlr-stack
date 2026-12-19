@@ -349,3 +349,71 @@ export async function buildProjectsReport(): Promise<ProjectsReport> {
   }));
   return { schema: "ashlr.stack.projects/v1", total: projects.length, projects };
 }
+
+// ── env (vault inventory) ───────────────────────────────────────────────────
+
+export const PHANTOM_MISSING_FOR_ENV =
+  "Phantom is not installed, so Stack cannot read the vault. Install it with `brew install ashlrai/phantom/phantom`, then retry.";
+
+/**
+ * `stack env show --json` / `stack env diff --json` as one result: either the
+ * report (`exitCode` 1 when `env diff` found missing secrets) or `{ error }`
+ * with exit 1. Secret *names* only, never values. The CLI commands and the
+ * MCP server's in-process path both call this, so they cannot drift.
+ */
+export interface EnvJsonResult {
+  payload: Record<string, unknown>;
+  exitCode: 0 | 1;
+}
+
+export async function buildEnvJson(opts: {
+  kind: "show" | "diff";
+  env?: string;
+  cwd?: string;
+}): Promise<EnvJsonResult> {
+  const fail = (error: string): EnvJsonResult => ({ payload: { error }, exitCode: 1 });
+  try {
+    const { __resetPhantomCache, isPhantomInstalled, listSecrets } = await import("./phantom.ts");
+    if (!(await isPhantomInstalled())) {
+      // The MCP server is long-lived: forget the negative answer so a Phantom
+      // installed after this call is found by the retry (a CLI run exits anyway).
+      __resetPhantomCache();
+      return fail(PHANTOM_MISSING_FOR_ENV);
+    }
+    const { readConfig } = await import("./config.ts");
+    const config = await readConfig(opts.cwd);
+    const vaultKeys = new Set(await listSecrets(opts.cwd));
+    const declared = [...new Set(Object.values(config.services).flatMap((e) => e.secrets))];
+    if (opts.kind === "show") {
+      return {
+        exitCode: 0,
+        payload: {
+          schema: "ashlr.stack.env/v1",
+          env: opts.env ?? "dev",
+          services: Object.entries(config.services).map(([name, entry]) => ({
+            name,
+            secrets: entry.secrets.map((s) => ({ name: s, in_vault: vaultKeys.has(s) })),
+          })),
+          missing: declared.filter((k) => !vaultKeys.has(k)).sort(),
+          orphans: [...vaultKeys].filter((k) => !declared.includes(k)).sort(),
+          totals: { declared: declared.length, in_vault: vaultKeys.size },
+        },
+      };
+    }
+    const missing = Object.entries(config.services).flatMap(([service, entry]) =>
+      entry.secrets.filter((name) => !vaultKeys.has(name)).map((name) => ({ name, service })),
+    );
+    return {
+      exitCode: missing.length === 0 ? 0 : 1,
+      payload: {
+        schema: "ashlr.stack.env-diff/v1",
+        ok: missing.length === 0,
+        missing,
+        totals: { declared: declared.length, missing: missing.length },
+      },
+    };
+  } catch (err) {
+    const { explainUnexpected } = await import("./errors.ts");
+    return fail(explainUnexpected(err));
+  }
+}
