@@ -2,7 +2,13 @@
  * Bundle src/server.ts into dist/server.js for Node (`bun run build`).
  *
  * This is the plain `bun build src/server.ts --target node --format esm
- * --splitting` with one change. The MCP SDK's `validation/ajv-provider.js` is replaced by
+ * --splitting` with two plugins.
+ *
+ * lazy-node-builtins (scripts/lazy-node-builtins.ts) loads `node:fs`,
+ * `node:process` and `node:util` through `require()`, so Node does not run
+ * every lazy getter of those modules on each server start.
+ *
+ * no-ajv replaces the MCP SDK's `validation/ajv-provider.js` with
  * NoJsonSchemaValidator (see no-schema-validator.ts). The server never uses
  * Ajv, but the SDK's Server and Client import it statically, so a plain build
  * ships Ajv, ajv-formats and fast-uri: about 240 KB of the 730 KB bundle,
@@ -15,6 +21,7 @@
  */
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { lazyNodeBuiltins } from "../../../scripts/lazy-node-builtins.ts";
 
 const packageDir = join(import.meta.dir, "..");
 const outdir = join(packageDir, "dist");
@@ -35,6 +42,7 @@ const result = await Bun.build({
   // server start parses and links them even when no catalog tool is called.
   splitting: true,
   plugins: [
+    lazyNodeBuiltins,
     {
       name: "no-ajv",
       setup(build) {

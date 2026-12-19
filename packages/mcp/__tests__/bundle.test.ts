@@ -6,7 +6,8 @@
  */
 import { beforeAll, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AjvJsonSchemaValidator, NoJsonSchemaValidator } from "../src/no-schema-validator.ts";
 // The release scripts' shared stdio JSON-RPC client (untyped .mjs — annotate below).
@@ -90,6 +91,62 @@ describe("dist/server.js", () => {
     expect(initResult?.serverInfo?.name).toBe("ashlr-stack");
     const listResult = listRes!.result as { tools?: unknown[] } | undefined;
     expect(listResult?.tools?.length).toBeGreaterThan(0);
+  }, 15_000);
+
+  test("starts without child_process, fs.promises or readline", async () => {
+    // Node's ESM loader reads every export of an imported builtin, so a static
+    // `node:fs` import also loads fs.promises, readline and the REPL history
+    // module. build.ts routes node:fs/process/util through require()
+    // (scripts/lazy-node-builtins.ts); server.ts imports child_process on the
+    // first CLI fallback and local-tools.ts imports json-file (fs/promises) on
+    // the first catalog call.
+    const dir = mkdtempSync(join(tmpdir(), "mcp-builtins-"));
+    // CommonJS on purpose: require() reads no lazy getters, so the probe
+    // itself loads nothing it then reports.
+    const probe = join(dir, "probe.cjs");
+    writeFileSync(
+      probe,
+      "process.on('exit', () => require('fs').writeSync(2, '\\n@@' + JSON.stringify(process.moduleLoadList) + '\\n'));\n",
+    );
+    const child = spawn("node", ["--require", probe, bundlePath], { stdio: ["pipe", "pipe", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    const exited = new Promise<void>((resolve, reject) => {
+      child.once("error", reject);
+      child.once("exit", () => resolve());
+    });
+    try {
+      const rpc: {
+        request(method: string, params?: object): Promise<unknown>;
+        notify(method: string): void;
+      } = mcpJsonRpc(child);
+      await rpc.request("initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "bundle-test", version: "0" },
+      });
+      rpc.notify("notifications/initialized");
+      await rpc.request("tools/list");
+      // Closing stdin ends the stdio transport; the server exits on its own.
+      child.stdin.end();
+      await exited;
+    } finally {
+      child.kill();
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const line = stderr.split("\n").find((l) => l.startsWith("@@")) ?? "@@[]";
+    const loaded = new Set(JSON.parse(line.slice(2)) as string[]);
+    expect(loaded.size).toBeGreaterThan(0);
+    for (const name of [
+      "child_process",
+      "internal/fs/promises",
+      "internal/repl/history",
+      "internal/readline/interface",
+    ]) {
+      expect(loaded.has(`NativeModule ${name}`)).toBe(false);
+    }
   }, 15_000);
 });
 
