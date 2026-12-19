@@ -2,15 +2,16 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { nonNegInt, parseJsonRecord } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import { type FleetRow, fleetRunsPath, readFleetJsonl } from "../lib/fleet-jsonl.ts";
+import {
+  type FleetRow,
+  fleetRunsPath,
+  fleetTime,
+  isFleetId,
+  readFleetJsonl,
+} from "../lib/fleet-jsonl.ts";
 
-const name = (v: unknown): v is string =>
-  typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(v);
 const count = (v: unknown) => nonNegInt(v) !== null;
-const time = (r: FleetRow) => {
-  const value = r.timestamp ?? r.ts;
-  return typeof value === "string" ? Date.parse(value) : Number.NaN;
-};
+const time = (r: FleetRow) => fleetTime(r.timestamp ?? r.ts);
 
 /** JSONL or the timestamped key=value format used by dispatchd; never emit raw lines. */
 function parse(line: string): FleetRow | null {
@@ -89,12 +90,12 @@ export async function collectFleetSilent(runs: string, now = Date.now()) {
       if (at > now) continue;
       if (authors.includes(path) && typeof row.status === "string") lastAuthor = row;
       const lane = row.lane ?? row.pool;
-      if (name(lane) && count(row.need) && count(row.picked)) {
+      if (isFleetId(lane) && count(row.need) && count(row.picked)) {
         const previous = lanes.get(lane);
         if (!previous || !Number.isFinite(time(previous)) || !(time(previous) > at))
           lanes.set(lane, row);
       }
-      if (path === "metrics/jobs.jsonl" && row.event === "finish" && name(lane)) {
+      if (path === "metrics/jobs.jsonl" && row.event === "finish" && isFleetId(lane)) {
         const rows = finishes.get(lane) ?? [];
         rows.push(row);
         finishes.set(lane, rows.slice(-10));
@@ -108,7 +109,7 @@ export async function collectFleetSilent(runs: string, now = Date.now()) {
         lastLaunch = Math.max(lastLaunch ?? at, at);
         const job = row.job ?? row.jobId ?? row.job_id ?? row.id;
         // Only launches count as reuse: a finish after midnight is the same execution.
-        if (row.event === "launch" && name(job) && job.includes("FIXUP")) {
+        if (row.event === "launch" && isFleetId(job) && job.includes("FIXUP")) {
           const days = fixups.get(job) ?? new Set<string>();
           days.add(new Date(at).toISOString().slice(0, 10));
           fixups.set(job, days);

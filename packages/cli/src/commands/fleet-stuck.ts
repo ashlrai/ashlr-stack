@@ -5,6 +5,7 @@ import {
   locusGh,
   warnIfGithubUnavailable,
 } from "../lib/doctor-repos.ts";
+import { fleetTime } from "../lib/fleet-jsonl.ts";
 
 interface StuckPr {
   number: number;
@@ -46,8 +47,7 @@ export async function collectFleetStuck(runner: GhRunner = locusGh(), now = Date
             throw new Error("Invalid PR page");
           for (const pr of pulls.nodes) {
             signal.throwIfAborted();
-            const opened =
-              typeof pr?.createdAt === "string" ? Date.parse(pr.createdAt) : Number.NaN;
+            const opened = fleetTime(pr?.createdAt);
             if (
               !Number.isSafeInteger(pr?.number) ||
               pr.number <= 0 ||

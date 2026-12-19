@@ -10,7 +10,7 @@ import type {
   ProvisionOpts,
   Resource,
 } from "./_base.ts";
-import { bearerHeaders, patLogin, tryRevealSecret, verifyJson } from "./_helpers.ts";
+import { bearerHeaders, credentialHealth, patLogin, verifyJson } from "./_helpers.ts";
 
 /**
  * Cloudflare — Workers / Pages / R2 / D1 / KV all hang off one Account API
@@ -75,13 +75,8 @@ const cloudflare: Provider = {
     };
   },
 
-  async healthcheck(ctx, _entry: ServiceEntry): Promise<HealthStatus> {
-    const token = await tryRevealSecret(TOKEN_SECRET, ctx);
-    if (!token) return { kind: "error", detail: `${TOKEN_SECRET} missing from vault` };
-    const start = Date.now();
-    const identity = await verifyToken(token);
-    const latencyMs = Date.now() - start;
-    return identity ? { kind: "ok", latencyMs } : { kind: "error", detail: "token invalid" };
+  healthcheck(ctx, _entry: ServiceEntry): Promise<HealthStatus> {
+    return credentialHealth(ctx, TOKEN_SECRET, verifyToken, "token invalid");
   },
 
   dashboardUrl(entry: ServiceEntry): string {

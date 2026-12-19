@@ -22,7 +22,7 @@ import {
   deleteUpstreamResource,
   generatedResourceName,
   jsonBearerHeaders,
-  promptSecret,
+  pastedLogin,
   stringFields,
   tryRevealSecret,
   verifyJson,
@@ -87,26 +87,20 @@ const supabase: Provider = {
     }
 
     // Path C — PAT paste fallback (pre-OAuth-app registration)
-    if (!ctx.interactive) {
-      throw new StackError(
-        "SUPABASE_AUTH_REQUIRED",
-        "Set SUPABASE_STACK_CLIENT_ID for OAuth, or provide an access token interactively.",
-      );
-    }
-
-    // The host (CLI) owns the prompt UI so it can pause its spinner; core stays
-    // free of a hard @clack dependency.
-    const token = await promptSecret(ctx, {
-      message: "Paste your Supabase access token",
-      howTo: "Create a Personal Access Token at https://supabase.com/dashboard/account/tokens",
+    return pastedLogin(ctx, supabase, {
+      secretName: STACK_PAT_SECRET,
+      verify: fetchIdentity,
+      prompt: {
+        message: "Paste your Supabase access token",
+        howTo: "Create a Personal Access Token at https://supabase.com/dashboard/account/tokens",
+      },
+      messages: {
+        required:
+          "Set SUPABASE_STACK_CLIENT_ID for OAuth, or provide an access token interactively.",
+        empty: "No Supabase access token was entered.",
+        invalid: "Supabase rejected that access token.",
+      },
     });
-    if (!token)
-      throw new StackError("SUPABASE_AUTH_REQUIRED", "No Supabase access token was entered.");
-    const identity = await fetchIdentity(token);
-    if (!identity)
-      throw new StackError("SUPABASE_AUTH_INVALID", "Supabase rejected that access token.");
-    await storeProviderSecret(ctx, STACK_PAT_SECRET, token);
-    return { token, identity };
   },
 
   async provision(ctx: ProviderContext, auth: AuthHandle, opts: ProvisionOpts): Promise<Resource> {

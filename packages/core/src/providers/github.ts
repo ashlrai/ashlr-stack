@@ -11,7 +11,13 @@ import type {
   Resource,
 } from "./_base.ts";
 import { acceptVerifiedExisting, storeProviderSecret } from "./_credential-stage.ts";
-import { bearerHeaders, promptSecret, tryRevealSecret, verifyJson } from "./_helpers.ts";
+import {
+  bearerHeaders,
+  credentialHealth,
+  pastedLogin,
+  tryRevealSecret,
+  verifyJson,
+} from "./_helpers.ts";
 
 /**
  * GitHub — OAuth device flow (no local redirect needed, works in SSH/remote
@@ -56,16 +62,18 @@ const github: Provider = {
     }
 
     // PAT fallback.
-    if (!ctx.interactive)
-      throw new StackError("GITHUB_AUTH_REQUIRED", "Set GITHUB_STACK_CLIENT_ID or paste a PAT.");
-    const token = await promptSecret(ctx, {
-      message: "Paste your GitHub PAT",
-      howTo: "Create a GitHub PAT at https://github.com/settings/personal-access-tokens/new",
+    return pastedLogin(ctx, github, {
+      secretName: TOKEN_SECRET,
+      verify: fetchUser,
+      prompt: {
+        message: "Paste your GitHub PAT",
+        howTo: "Create a GitHub PAT at https://github.com/settings/personal-access-tokens/new",
+      },
+      messages: {
+        required: "Set GITHUB_STACK_CLIENT_ID or paste a PAT.",
+        invalid: "GitHub rejected that token.",
+      },
     });
-    const identity = await fetchUser(token);
-    if (!identity) throw new StackError("GITHUB_AUTH_INVALID", "GitHub rejected that token.");
-    await storeProviderSecret(ctx, TOKEN_SECRET, token);
-    return { token, identity };
   },
 
   async provision(_ctx, auth, opts): Promise<Resource> {
@@ -91,13 +99,8 @@ const github: Provider = {
     };
   },
 
-  async healthcheck(ctx, _entry: ServiceEntry): Promise<HealthStatus> {
-    const token = await tryRevealSecret(TOKEN_SECRET, ctx);
-    if (!token) return { kind: "error", detail: `${TOKEN_SECRET} missing from vault` };
-    const start = Date.now();
-    const user = await fetchUser(token);
-    const latencyMs = Date.now() - start;
-    return user ? { kind: "ok", latencyMs } : { kind: "error", detail: "token invalid" };
+  healthcheck(ctx, _entry: ServiceEntry): Promise<HealthStatus> {
+    return credentialHealth(ctx, TOKEN_SECRET, fetchUser, "token invalid");
   },
 
   dashboardUrl(): string {

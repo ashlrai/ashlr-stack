@@ -1,6 +1,3 @@
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { hasConfig } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { intro, outroError } from "../ui.ts";
@@ -43,18 +40,10 @@ const initCommand = defineCommand({
     },
     json: jsonArg,
   },
-  async run({ args }) {
-    const json = args.json === true;
-    if (!hasConfig()) {
-      refuse("No .stack.toml found. Run `stack init` first.", json, "stack ci init");
-      return;
-    }
-    const path = join(resolve(join(process.cwd(), ".github", "workflows")), "stack-ci.yml");
-    if (existsSync(path) && !args.force) {
-      refuse(`${path} already exists. It was not changed.`, json, "stack ci init");
-      return;
-    }
-    refuse(CI_UNAVAILABLE, json, "stack ci init");
+  run({ args }) {
+    // No config or existing-file pre-checks: they sent people to `stack init`
+    // or `--force` only to reach this same refusal.
+    refuse(CI_UNAVAILABLE, args.json === true, "stack ci init");
   },
 });
 

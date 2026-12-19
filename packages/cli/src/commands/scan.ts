@@ -6,7 +6,7 @@ import { formatJson } from "@ashlr/stack-core/json-file";
 import { listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
-import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
+import { colors, confidenceDot, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
 /**
  * `stack scan` — look at the current repo's source (package.json, config files,
@@ -114,14 +114,8 @@ export const scanCommand = defineCommand({
       `  ${colors.bold(String(filtered.length))} provider(s) detected in ${colors.dim(requested)}:`,
     );
     for (const h of filtered) {
-      const dot =
-        h.confidence === "high"
-          ? colors.green("●")
-          : h.confidence === "medium"
-            ? colors.yellow("●")
-            : colors.dim("●");
       console.log(
-        `  ${dot} ${h.provider.padEnd(12)} ${colors.dim(h.sources.slice(0, 3).join("  "))}`,
+        `  ${confidenceDot(h.confidence)} ${h.provider.padEnd(12)} ${colors.dim(h.sources.slice(0, 3).join("  "))}`,
       );
     }
     console.log();

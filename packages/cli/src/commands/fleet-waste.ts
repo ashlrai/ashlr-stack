@@ -1,9 +1,14 @@
 import { createInterface } from "node:readline";
 import { isRecord } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import { type FleetRow, fleetRunsPath, openFleetFile } from "../lib/fleet-jsonl.ts";
+import {
+  type FleetRow,
+  fleetRunsPath,
+  fleetTime,
+  isFleetId,
+  openFleetFile,
+} from "../lib/fleet-jsonl.ts";
 
-const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
 interface Lane {
   lane: string;
   launches: number;
@@ -43,11 +48,9 @@ export async function collectFleetWaste(metrics: string, hours = 1, now = Date.n
               if (!isRecord(row)) throw new Error();
               if (typeof row.event !== "string") throw new Error();
               if (!["launch", "finish", "precheck_skip"].includes(row.event)) continue;
-              const ts = row.ts ?? row.timestamp;
-              const time = typeof ts === "string" ? Date.parse(ts) : Number.NaN;
-              if (!Number.isFinite(time) || typeof row.lane !== "string" || !ID.test(row.lane))
-                throw new Error();
-              if (typeof row.job !== "string" || !ID.test(row.job)) throw new Error();
+              const time = fleetTime(row.ts ?? row.timestamp);
+              if (!Number.isFinite(time) || !isFleetId(row.lane)) throw new Error();
+              if (!isFleetId(row.job)) throw new Error();
               if (time < start || time > now) continue;
               const lane: Lane = lanes.get(row.lane) ?? {
                 lane: row.lane,
@@ -61,7 +64,7 @@ export async function collectFleetWaste(metrics: string, hours = 1, now = Date.n
                 const code =
                   typeof row.code === "number" && Number.isSafeInteger(row.code)
                     ? String(row.code)
-                    : typeof row.code === "string" && ID.test(row.code)
+                    : isFleetId(row.code)
                       ? row.code
                       : "unknown";
                 lane.precheckSkip.set(code, (lane.precheckSkip.get(code) ?? 0) + 1);

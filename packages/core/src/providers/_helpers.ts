@@ -1,7 +1,7 @@
 import { StackError, apiError } from "../errors.ts";
 import { type RetryOptions, fetchWithRetry } from "../http.ts";
 import { revealSecret } from "../phantom.ts";
-import type { AuthHandle, ProviderContext } from "./_base.ts";
+import type { AuthHandle, HealthStatus, ProviderContext } from "./_base.ts";
 import {
   acceptVerifiedExisting,
   readProviderSecret,
@@ -169,7 +169,7 @@ export function generatedResourceName(): string {
   return `stack-${Date.now().toString(36)}`;
 }
 
-export interface PatLoginSpec {
+interface PastedLoginSpec {
   /** Vault key + canonical .env name for the pasted credential. */
   secretName: string;
   /** Provider API check: identity object on acceptance, undefined on rejection. */
@@ -177,20 +177,26 @@ export interface PatLoginSpec {
   /** `promptSecret` request for the fresh credential. */
   prompt: { message: string; howTo?: string };
   messages: {
-    /** Warn-level log when the cached credential fails verification. */
-    cachedInvalid: string;
     /** Error text when a headless session has no usable credential. */
     required: string;
     /** Error text when the freshly pasted credential is rejected. */
     invalid: string;
+    /** Error text when nothing was pasted; when unset, the empty value goes to `verify`. */
+    empty?: string;
+  };
+}
+
+interface PatLoginSpec extends PastedLoginSpec {
+  messages: PastedLoginSpec["messages"] & {
+    /** Warn-level log when the cached credential fails verification. */
+    cachedInvalid: string;
   };
 }
 
 /**
- * Shared login for the PAT providers (Neon, Vercel, Turso, Sentry, Cloudflare):
- * reuse a still-valid cached credential without prompting, otherwise prompt,
- * verify and stage the fresh one. OAuth/device-flow providers keep their own
- * login — this is only the paste-a-token path.
+ * Shared login for the PAT and API-key providers (Neon, Vercel, Turso, Sentry,
+ * Cloudflare, and every `makeApiKeyProvider`): reuse a still-valid cached
+ * credential without prompting, otherwise fall through to `pastedLogin`.
  */
 export async function patLogin(
   ctx: ProviderContext,
@@ -206,16 +212,48 @@ export async function patLogin(
     }
     ctx.log({ level: "warn", msg: spec.messages.cachedInvalid });
   }
-  if (!ctx.interactive) {
-    throw new StackError(`${provider.name.toUpperCase()}_AUTH_REQUIRED`, spec.messages.required);
-  }
+  return pastedLogin(ctx, provider, spec);
+}
+
+/**
+ * The paste-a-credential path: prompt, verify and stage a fresh credential.
+ * `patLogin` ends here; the OAuth providers (GitHub, Supabase) call it
+ * directly as their fallback when no OAuth client is configured.
+ */
+export async function pastedLogin(
+  ctx: ProviderContext,
+  provider: { name: string },
+  spec: PastedLoginSpec,
+): Promise<AuthHandle> {
+  const code = provider.name.toUpperCase();
+  if (!ctx.interactive) throw new StackError(`${code}_AUTH_REQUIRED`, spec.messages.required);
   const token = await promptSecret(ctx, spec.prompt);
-  const identity = await spec.verify(token);
-  if (!identity) {
-    throw new StackError(`${provider.name.toUpperCase()}_AUTH_INVALID`, spec.messages.invalid);
+  if (!token && spec.messages.empty !== undefined) {
+    throw new StackError(`${code}_AUTH_REQUIRED`, spec.messages.empty);
   }
+  const identity = await spec.verify(token);
+  if (!identity) throw new StackError(`${code}_AUTH_INVALID`, spec.messages.invalid);
+  // Explicit login writes now; addService owns deferred credential inputs.
   await storeProviderSecret(ctx, spec.secretName, token);
   return { token, identity };
+}
+
+/**
+ * Shared `healthcheck` for providers whose only health signal is the stored
+ * credential: re-run `verify` against it and time the call.
+ */
+export async function credentialHealth(
+  ctx: ProviderContext,
+  secretName: string,
+  verify: (credential: string) => Promise<unknown>,
+  invalidDetail: string,
+): Promise<HealthStatus> {
+  const credential = await tryRevealSecret(secretName, ctx);
+  if (!credential) return { kind: "error", detail: `${secretName} missing from vault` };
+  const start = Date.now();
+  const identity = await verify(credential);
+  const latencyMs = Date.now() - start;
+  return identity ? { kind: "ok", latencyMs } : { kind: "error", detail: invalidDetail };
 }
 
 /**

@@ -5,10 +5,11 @@ import {
   locusGh,
   warnIfGithubUnavailable,
 } from "../lib/doctor-repos.ts";
+import { fleetTime } from "../lib/fleet-jsonl.ts";
 import { percentile } from "./fleet-latency.ts";
 
 function timestamp(value: unknown): number {
-  const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  const time = fleetTime(value);
   if (!Number.isFinite(time)) throw new Error("Invalid timestamp");
   return time;
 }

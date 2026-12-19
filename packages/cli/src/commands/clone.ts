@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { hasConfig, scanSource } from "@ashlr/stack-core";
 import { defineCommand } from "citty";
-import { colors, intro, outro, outroError } from "../ui.ts";
+import { colors, confidenceDot, intro, outro, outroError } from "../ui.ts";
 
 /**
  * `stack clone <git-url> [dir]` — git clone the repo, then run `stack scan` in
@@ -88,13 +88,9 @@ export const cloneCommand = defineCommand({
           `  ${colors.bold(String(hits.length))} provider(s) detected in source (${highConfidence.length} high-confidence):`,
         );
         for (const h of hits) {
-          const dot =
-            h.confidence === "high"
-              ? colors.green("●")
-              : h.confidence === "medium"
-                ? colors.yellow("●")
-                : colors.dim("●");
-          console.log(`    ${dot} ${h.provider.padEnd(12)} ${colors.dim(h.signals[0] ?? "")}`);
+          console.log(
+            `    ${confidenceDot(h.confidence)} ${h.provider.padEnd(12)} ${colors.dim(h.signals[0] ?? "")}`,
+          );
         }
         console.log(colors.dim("\n  Next steps:"));
         console.log(colors.dim(`    cd ${target}`));
