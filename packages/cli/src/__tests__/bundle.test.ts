@@ -124,7 +124,9 @@ describe("@ashlr/stack-core imports", () => {
   });
 
   test("a fleet report command loads no provisioning code", () => {
-    const chunk = entry.match(/import\("\.\/(fleet-waste-[a-z0-9]+\.js)"\)/)?.[1];
+    // src/build.ts names chunks by hash only, so find the chunk through the
+    // command it exports.
+    const chunk = entry.match(/import\("\.\/([\w-]+\.js)"\)\.then\(\(m\) => m\.fleetWasteCommand\)/)?.[1];
     expect(chunk).toBeDefined();
     // Bun heads each bundled module with a `// <source path>` comment.
     const modules = [...staticClosure(chunk).values()].flatMap((text) =>
