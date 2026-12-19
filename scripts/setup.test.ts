@@ -65,6 +65,11 @@ describe("scripts/setup.mjs", () => {
     ).toBe(2);
   });
 
+  test("git treats bun.lockb as binary so line ending normalization cannot corrupt it", () => {
+    const attrs = readFileSync(join(root, ".gitattributes"), "utf8");
+    expect(attrs).toContain("bun.lockb -text");
+  });
+
   test("shell entry and node entry are idempotent and smoke-test the catalog", () => {
     const lockPath = join(root, "bun.lockb");
     const originalLock = readFileSync(lockPath);
