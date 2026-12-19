@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyConfig, readConfig, writeConfig } from "../config.ts";
+import { phantomInstallFix } from "../errors.ts";
 import { __armPhantomKill, addSecret } from "../phantom.ts";
 import { addService } from "../pipeline.ts";
 import type { Provider } from "../providers/_base.ts";
@@ -52,9 +53,14 @@ describe("project metadata before provider contact", () => {
 
   test("uninitialized config refuses login and provisioning without initializing a vault", async () => {
     const before = readFileSync(join(cwd, ".stack.toml"), "utf8");
-    await expect(addService({ providerName: "preflightfixture", cwd })).rejects.toMatchObject({
-      code: "PHANTOM_PROJECT_NOT_INITIALIZED",
-    });
+    const refusal = await addService({ providerName: "preflightfixture", cwd }).catch(
+      (err: Error) => err,
+    );
+    expect(refusal).toMatchObject({ code: "PHANTOM_PROJECT_NOT_INITIALIZED" });
+    // What happened, why, and the one command that fixes it, said once.
+    expect((refusal as Error).message).toBe(
+      "This project has no Phantom vault yet (`phantom status --json` reports it uninitialized), so there is nowhere to store secrets. Run `phantom init --empty` in your own terminal, then retry.",
+    );
     expect(contacts).toEqual({ login: 0, provision: 0, materialize: 0, deprovision: 0 });
     expect(h.callsTo("status")).toEqual([{ cmd: "status", args: ["--json"] }]);
     expect(h.callsTo("init")).toEqual([]);
@@ -74,9 +80,13 @@ describe("project metadata before provider contact", () => {
       join(h.dir, "phantom"),
       `#!/bin/sh\ncase "$1" in --version) echo fixture;; *) printf '%s' '${status}';; esac\n`,
     );
-    await expect(addService({ providerName: "preflightfixture", cwd })).rejects.toMatchObject({
-      code: "PHANTOM_METADATA_UNAVAILABLE",
-    });
+    const refusal = await addService({ providerName: "preflightfixture", cwd }).catch(
+      (err: Error) => err,
+    );
+    expect(refusal).toMatchObject({ code: "PHANTOM_METADATA_UNAVAILABLE" });
+    expect((refusal as Error).message).toBe(
+      `Stack could not tell whether this project's Phantom vault is set up: \`phantom status --json\` failed or answered in a format Stack does not know. ${phantomInstallFix("upgrade")} (Stack needs 0.7.9 or newer), then retry.`,
+    );
     expect(contacts).toEqual({ login: 0, provision: 0, materialize: 0, deprovision: 0 });
     expect((await readConfig(cwd)).services.preflightfixture).toBeUndefined();
   });
@@ -98,9 +108,11 @@ describe("project metadata before provider contact", () => {
       if (args[0] === "--version" || args[0] === "status") return;
       setImmediate(() => child.kill("SIGTERM"));
     });
-    await expect(addService({ providerName: "preflightfixture", cwd })).rejects.toMatchObject({
-      code: "ADD_SERVICE_ROLLED_BACK",
-    });
+    const rolledBack = await addService({ providerName: "preflightfixture", cwd }).catch(
+      (err: Error) => err,
+    );
+    expect(rolledBack).toMatchObject({ code: "ADD_SERVICE_ROLLED_BACK" });
+    expect((rolledBack as Error).message).toContain("`stack add preflightfixture` again.");
     expect(contacts).toEqual({ login: 1, provision: 1, materialize: 1, deprovision: 1 });
     expect((await readConfig(cwd)).services.preflightfixture).toBeUndefined();
   });

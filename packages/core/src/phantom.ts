@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { PhantomNotInstalledError, StackError, isEnoent } from "./errors.ts";
+import { PhantomNotInstalledError, StackError, isEnoent, phantomInstallFix } from "./errors.ts";
 import {
   nativeCwd,
   phantomEnv,
@@ -35,7 +35,7 @@ export class PhantomTimeoutError extends StackError {
       typeof timeoutMs === "number" && Number.isFinite(timeoutMs) ? ` after ${timeoutMs}ms` : "";
     super(
       "PHANTOM_TIMEOUT",
-      `phantom ${verb} timed out${elapsed}. Run \`phantom ${verb}\` yourself to see where it hangs; if it hangs there too, upgrade Phantom Secrets with \`brew upgrade ashlrai/phantom/phantom\`, then retry.`,
+      `phantom ${verb} timed out${elapsed}. Run \`phantom ${verb}\` yourself to see where it hangs. If it hangs there too: ${phantomInstallFix("upgrade")}, then retry.`,
       { hint: false },
     );
     this.name = "PhantomTimeoutError";
@@ -419,13 +419,13 @@ export async function assertProjectInitialized(cwd?: string): Promise<void> {
   ) {
     throw new StackError(
       "PHANTOM_METADATA_UNAVAILABLE",
-      "Phantom project initialization is unknown. Use Phantom Secrets 0.7.9 or newer and check its metadata status before retrying.",
+      "Stack could not tell whether this project's Phantom vault is set up: `phantom status --json` failed or answered in a format Stack does not know.",
     );
   }
   if (!parsed.initialized) {
     throw new StackError(
       "PHANTOM_PROJECT_NOT_INITIALIZED",
-      "Phantom project is not initialized or its configuration is unreadable. Review `phantom status --json`; for a new project run `phantom init --empty` in a trusted terminal, then retry.",
+      "This project has no Phantom vault yet (`phantom status --json` reports it uninitialized), so there is nowhere to store secrets.",
     );
   }
 }
@@ -444,7 +444,8 @@ export async function revealSecret(key: string, cwd?: string): Promise<string> {
   if (/terminal/i.test(detail)) {
     throw new StackError(
       "PHANTOM_TRUSTED_TERMINAL_REQUIRED",
-      `Phantom only reveals ${key} in an attached terminal after typed confirmation; Stack cannot read it.`,
+      `Phantom only reveals ${key} in an attached terminal after typed confirmation; Stack cannot read it. Run \`phantom reveal ${key}\` yourself in a terminal, or \`stack login <provider>\` to enter a fresh credential.`,
+      { hint: false },
     );
   }
   throw new StackError("PHANTOM_EXEC_FAILED", `phantom reveal ${key} failed (exit ${result.code})`);

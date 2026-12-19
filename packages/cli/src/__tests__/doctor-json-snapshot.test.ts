@@ -6,6 +6,7 @@ import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts"
 import { version } from "../../package.json";
 import { ECOSYSTEM_TOOLS, HANDSHAKE_CONTRACT } from "../lib/ecosystem.ts";
 import { checkDoctor } from "../lib/handshake-conformance.ts";
+import { INSTALL_STEP, type NextStep } from "../lib/next-step.ts";
 
 const entry = join(import.meta.dir, "..", "index.ts");
 let home: string;
@@ -70,6 +71,29 @@ function redactProject(output: string, project: string): string {
   return text.replaceAll("<project>\\\\", "<project>/").replaceAll("<project>\\", "<project>/");
 }
 
+// The Phantom install step differs by platform (brew, a curl script, or a
+// download page). The snapshots and expectations below record the macOS form.
+const MAC_INSTALL: NextStep = {
+  summary: "Install Phantom for secret storage.",
+  command: "brew install ashlrai/phantom/phantom",
+};
+const stepText = (step: NextStep) =>
+  `${step.summary}${step.command ? ` Run \`${step.command}\`.` : ""}`;
+
+function withMacInstallStep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withMacInstallStep);
+  if (!value || typeof value !== "object") return value;
+  const entries = Object.entries(value);
+  return entries.length === 2 &&
+    "summary" in value &&
+    "command" in value &&
+    value.summary === INSTALL_STEP.summary &&
+    value.command === INSTALL_STEP.command
+    ? // A copy: toMatchObject writes its matchers into the object it is given.
+      { ...MAC_INSTALL }
+    : Object.fromEntries(entries.map(([key, inner]) => [key, withMacInstallStep(inner)]));
+}
+
 function doctor(args: string[], code: number, json = true) {
   const result = Bun.spawnSync([process.execPath, entry, "doctor", ...args], {
     cwd: home,
@@ -92,10 +116,10 @@ function doctor(args: string[], code: number, json = true) {
   expect(result.stderr.toString()).toBe("");
   // Only the scratch project path varies. Preserve every output field and value.
   const output = redactProject(result.stdout.toString(), home);
-  if (!json) return output;
+  if (!json) return output.replaceAll(stepText(INSTALL_STEP), stepText(MAC_INSTALL));
   const parsed: unknown = JSON.parse(output);
   expect(checkDoctor(parsed, HANDSHAKE_CONTRACT)).toEqual([]);
-  return parsed;
+  return withMacInstallStep(parsed);
 }
 
 function ecosystem(healthy = false) {

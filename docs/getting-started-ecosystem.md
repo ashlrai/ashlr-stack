@@ -104,11 +104,13 @@ The `companions` section says `not installed` or `too old for --ashlr-handshake`
 
 ## 5. Phantom Secrets (vault)
 
-Every `stack add` records the secrets you select through the `phantom` CLI. When `phantom` is missing, `stack doctor --ecosystem` suggests:
+Every `stack add` records the secrets you select through the `phantom` CLI. When `phantom` is missing, `stack doctor --ecosystem` and every command that needs the vault suggest the install command for your platform. On macOS:
 
 ```bash
 brew install ashlrai/phantom/phantom
 ```
+
+On Linux the suggestion is `curl -fsSL https://phm.dev/install.sh | bash`. On Windows it is the release download at <https://github.com/ashlrai/phantom-secrets/releases>.
 
 The [install script](https://stack.ashlr.ai/install.sh) (`curl -fsSL stack.ashlr.ai/install.sh | bash`) tries the same Homebrew tap when `phantom` is missing and falls back to the one-liner from [phm.dev](https://phm.dev). How Stack calls the vault is in [phantom-locus.md](./phantom-locus.md) and [phantom-process.md](./phantom-process.md).
 

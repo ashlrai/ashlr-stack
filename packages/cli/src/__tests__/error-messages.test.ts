@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { phantomInstallCommand, phantomInstallFix } from "@ashlr/stack-core/errors";
 import { takeDebugFlag } from "../lib/run-cli.ts";
 import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 import { prependPath, writePhantomShim } from "./_phantom-shim.ts";
@@ -267,6 +268,55 @@ describe("actionable errors", () => {
     }
   });
 
+  test("sync: a missing --platform shows the command form", () => {
+    const r = stack(["sync"], project());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(
+      "Missing required argument: --platform. Usage: `stack sync --platform <platform>`.",
+    );
+  });
+
+  test("without Phantom, every surface gives the same install command for this platform", () => {
+    const dir = project();
+    const emptyBin = join(dir, "empty-bin");
+    mkdirSync(emptyBin);
+    // `stack exec` needs a POSIX toolchain on PATH but must not find phantom.
+    const env = { PATH: emptyBin };
+    const sentence = `Phantom Secrets is not installed (no \`phantom\` on PATH), and Stack keeps every secret in it. ${phantomInstallFix()}, then retry.`;
+    const command = phantomInstallCommand() ?? phantomInstallFix();
+    for (const args of [
+      ["exec", "--", "true"],
+      ["import", "--from", ".stack.toml"],
+    ]) {
+      const r = stack(args, dir, env);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(sentence);
+    }
+    for (const args of [["add", "openai"], ["doctor"], ["status"], ["env"]]) {
+      expect(stack(args, dir, env).out).toContain(command);
+    }
+  });
+
+  test("a project with no Phantom vault names `phantom init --empty` once", () => {
+    const bin = join(tmp(), "bin");
+    mkdirSync(bin);
+    writePhantomShim(
+      bin,
+      `#!/bin/sh
+case "$1" in
+  --version) echo "phantom 0.7.9";;
+  status) echo '{"schema_version":1,"inspection":"metadata-only","initialized":false}';;
+  *) exit 0;;
+esac
+`,
+    );
+    const r = stack(["add", "openai"], project(), { PATH: prependPath(bin) });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("This project has no Phantom vault yet");
+    expect(r.out.match(/phantom init --empty/g)).toHaveLength(1);
+    expect(r.out).toContain("Run `phantom init --empty` in your own terminal, then retry.");
+  });
+
   test("sync: an unsupported platform shows a working command", () => {
     const r = stack(["sync", "--platform", "heroku"], project());
     expect(r.code).toBe(1);
@@ -313,7 +363,7 @@ describe("actionable errors", () => {
       });
       expect(r.status).toBe(1);
       expect(JSON.parse(r.stdout).error).toBe(
-        "Phantom is not installed, so Stack cannot read the vault. Install it with `brew install ashlrai/phantom/phantom`, then retry.",
+        `Phantom Secrets is not installed (no \`phantom\` on PATH), and Stack keeps every secret in it. ${phantomInstallFix()}, then retry.`,
       );
     }
   });

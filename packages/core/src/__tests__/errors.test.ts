@@ -9,6 +9,7 @@ import {
   closestName,
   explainUnexpected,
   isEnoent,
+  phantomInstallFix,
 } from "../errors.ts";
 
 describe("StackError", () => {
@@ -83,8 +84,8 @@ describe("PhantomNotInstalledError", () => {
     const err = new PhantomNotInstalledError();
     expect(err).toBeInstanceOf(StackError);
     expect(err.code).toBe("PHANTOM_NOT_INSTALLED");
-    expect(err.message).toContain("not found on PATH");
-    expect(err.message).toContain("brew install ashlrai/phantom/phantom");
+    expect(err.message).toContain("no `phantom` on PATH");
+    expect(err.message).toContain(`${phantomInstallFix()}, then retry.`);
   });
 });
 
@@ -135,7 +136,7 @@ describe("PhantomTimeoutError", () => {
     expect(err.code).toBe("PHANTOM_TIMEOUT");
     expect(err.message).toContain("phantom list timed out after 2000ms");
     expect(err.message).toContain("`phantom list`");
-    expect(err.message).toContain("brew upgrade ashlrai/phantom/phantom");
+    expect(err.message).toContain(`${phantomInstallFix("upgrade")}, then retry.`);
     // A StackError's message already carries the fix, so it passes through.
     expect(explainUnexpected(err)).toBe(err.message);
   });

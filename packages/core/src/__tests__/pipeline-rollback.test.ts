@@ -174,6 +174,12 @@ describe("addService rollback", () => {
     expect(err?.message).toContain("Kept Secret");
     expect(err?.message).toContain("Upstream resource res-kept has been torn down");
     expect(err?.message).toMatch(/Phantom kept SECRET_ONE/);
+    // The retry command names this provider, not a `<provider>` placeholder,
+    // and comes after the cleanup it depends on.
+    expect(err?.message).toEndWith(
+      "Resolve that failure and any cleanup named here, then run `stack add keptsecret` again.",
+    );
+    expect(err?.message).not.toContain("<provider>");
     expect((await readVault(h.dir)).SECRET_ONE).toBe("val1");
     expect((await readVault(h.dir)).SECRET_TWO).toBe("someone-elses");
 

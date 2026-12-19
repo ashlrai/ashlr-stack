@@ -162,6 +162,7 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
         (keptCriticalCount > 0
           ? ` Phantom kept ${keptCriticalCount} resource credential(s); manual vault reconciliation is required before retrying.`
           : "");
+      const retryNote = `Resolve that failure and any cleanup named here, then run \`stack add ${provider.name}\` again.`;
       // 2. Remove the MCP entry if it was written.
       if (writtenMcp) {
         try {
@@ -200,7 +201,7 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
           partial ? "ADD_SERVICE_PARTIAL_FAILURE" : "ADD_SERVICE_ROLLED_BACK",
           `${partial ? "Failed to add" : "Rolled back"} ${provider.displayName} after failure at step "${failStep}". ` +
             `${teardownNote} ` +
-            `Original error: ${(err as Error).message}${cleanupNote}`,
+            `Original error: ${(err as Error).message}${cleanupNote} ${retryNote}`,
         );
       }
       // Some adapters attach to an account even without --use. Only the
@@ -213,7 +214,7 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
       });
       throw new StackError(
         "ADD_SERVICE_PARTIAL_FAILURE",
-        `Adding ${provider.displayName} failed at step "${failStep}". ${review}${cleanupNote}`,
+        `Adding ${provider.displayName} failed at step "${failStep}". ${review}${cleanupNote} ${retryNote}`,
       );
     }
   } finally {

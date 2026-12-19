@@ -5,6 +5,7 @@ import {
   isPhantomInstalled,
   listTemplates,
   loadTemplate,
+  phantomInstallFix,
   resolveConfigPath,
   writeConfig,
 } from "@ashlr/stack-core";
@@ -68,7 +69,7 @@ export const initCommand = defineCommand({
           "Phantom Secrets isn't on your PATH. Stack will create .stack.toml anyway, but `stack add` needs Phantom.",
         ),
       );
-      prompts.log.info("  Install: brew install ashlrai/phantom/phantom");
+      prompts.log.info(`  ${phantomInstallFix()}.`);
     }
 
     let templateName = args.template ? String(args.template) : undefined;
