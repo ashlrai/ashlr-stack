@@ -145,12 +145,18 @@ interface NeonProject {
 }
 
 function fetchIdentity(token: string): Promise<Record<string, string> | undefined> {
-  return verifyJson(`${API}/users/me`, { headers: jsonBearerHeaders(token, ACCEPT_JSON) }, stringFields);
+  return verifyJson(
+    `${API}/users/me`,
+    { headers: jsonBearerHeaders(token, ACCEPT_JSON) },
+    stringFields,
+  );
 }
 
 async function fetchProject(token: string, id: string): Promise<NeonProject | undefined> {
   // Idempotent GET — healthcheck + doctor both call this on every loop.
-  const res = await fetchWithRetry(`${API}/projects/${id}`, { headers: jsonBearerHeaders(token, ACCEPT_JSON) });
+  const res = await fetchWithRetry(`${API}/projects/${id}`, {
+    headers: jsonBearerHeaders(token, ACCEPT_JSON),
+  });
   if (res.status === 404) return undefined;
   if (!res.ok) return undefined;
   const body = (await res.json()) as { project: NeonProject };
