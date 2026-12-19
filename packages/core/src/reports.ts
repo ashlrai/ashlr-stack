@@ -370,14 +370,15 @@ export async function buildEnvJson(opts: {
 }): Promise<EnvJsonResult> {
   const fail = (error: string): EnvJsonResult => ({ payload: { error }, exitCode: 1 });
   try {
-    const { __resetPhantomCache, isPhantomInstalled, listSecrets } = await import("./phantom.ts");
+    const {
+      envReportSources: { __resetPhantomCache, isPhantomInstalled, listSecrets, readConfig },
+    } = await import("./env-report-sources.ts");
     if (!(await isPhantomInstalled())) {
       // The MCP server is long-lived: forget the negative answer so a Phantom
       // installed after this call is found by the retry (a CLI run exits anyway).
       __resetPhantomCache();
       return fail(new PhantomNotInstalledError().message);
     }
-    const { readConfig } = await import("./config.ts");
     const config = await readConfig(opts.cwd);
     const vaultKeys = new Set(await listSecrets(opts.cwd));
     const declared = [...new Set(Object.values(config.services).flatMap((e) => e.secrets))];
