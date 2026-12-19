@@ -34,7 +34,7 @@ import {
   runDoctorFix,
 } from "../lib/doctor-fix.ts";
 import { InstallUsageError, formatInstallReport, runDoctorInstall } from "../lib/doctor-install.ts";
-import { checkRepos } from "../lib/doctor-repos.ts";
+import { checkRepos, warnIfGithubUnavailable } from "../lib/doctor-repos.ts";
 import { checkEcosystem, ecosystemNextSteps, formatEcosystem } from "../lib/ecosystem.ts";
 import { INIT_STEP, INSTALL_STEP, formatNextStep } from "../lib/next-step.ts";
 import { colors, intro, logEvent, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
@@ -143,6 +143,10 @@ export const doctorCommand = defineCommand({
         return;
       }
       const report = await checkRepos();
+      warnIfGithubUnavailable(
+        report.repos.map((repo) => repo.default_branch === null),
+        "gh",
+      );
       if (json) process.stdout.write(formatJson(report));
       else
         for (const repo of report.repos)
@@ -536,14 +540,16 @@ async function runDoctor(
  * One service's doctor verdict. `inventory` is the set of names in the
  * Phantom vault, or undefined when it could not be read.
  */
-async function checkService(
+export async function checkService(
   name: string,
   entry: ServiceEntry,
   ctx: ProviderContext,
   inventory: Set<string> | undefined,
 ): Promise<ServiceCheck> {
   try {
-    const provider = await getProvider(name);
+    // The entry names its provider; a service can be called something else
+    // (`[services.web]` with `provider = "vercel"`).
+    const provider = await getProvider(entry.provider, name);
     if (!provider.healthcheck) {
       return { name, status: "unchecked", detail: "no healthcheck implemented" };
     }

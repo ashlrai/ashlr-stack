@@ -1,5 +1,10 @@
 import { defineCommand } from "citty";
-import { DOCTOR_REPOS, type GhRunner, locusGh } from "../lib/doctor-repos.ts";
+import {
+  DOCTOR_REPOS,
+  type GhRunner,
+  locusGh,
+  warnIfGithubUnavailable,
+} from "../lib/doctor-repos.ts";
 import { collectFleetLatency } from "./fleet-latency.ts";
 
 const PHANTOM_REPO = "ashlrai/phantom";
@@ -129,6 +134,10 @@ const sloArgs = {
 
 async function emitFleetSlo(json: boolean | undefined) {
   const report = await collectFleetSlo();
+  warnIfGithubUnavailable(
+    report.repos.map((r) => r.status === "unavailable"),
+    "locus",
+  );
   if (json) {
     console.log(JSON.stringify(report));
     return;

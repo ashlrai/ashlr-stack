@@ -64,10 +64,14 @@ export function listProviderNames(): string[] {
   return Object.keys(registry).sort();
 }
 
-export async function getProvider(name: string): Promise<Provider> {
+/**
+ * `service` is the `.stack.toml` entry whose `provider` is being resolved.
+ * Pass it when the name came from the config, not from the command line.
+ */
+export async function getProvider(name: string, service?: string): Promise<Provider> {
   // Own keys only: `registry` is a plain object, so a name like "constructor"
   // or "toString" would otherwise resolve to an Object.prototype member.
   const loader = Object.hasOwn(registry, name) ? registry[name] : undefined;
-  if (!loader) throw new ProviderNotFoundError(name, Object.keys(registry));
+  if (!loader) throw new ProviderNotFoundError(name, Object.keys(registry), service);
   return loader();
 }

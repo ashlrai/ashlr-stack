@@ -1,6 +1,11 @@
 import { stripVTControlCharacters } from "node:util";
 import { defineCommand } from "citty";
-import { DOCTOR_REPOS, type GhRunner, locusGh } from "../lib/doctor-repos.ts";
+import {
+  DOCTOR_REPOS,
+  type GhRunner,
+  locusGh,
+  warnIfGithubUnavailable,
+} from "../lib/doctor-repos.ts";
 
 /** Named failures in log order, minus TODO/SKIP-marked ones; raw logs and assertion bodies never enter the report. */
 export function failingTests(log: string): string[] {
@@ -175,6 +180,11 @@ export const fleetRedsCommand = defineCommand({
   },
   args: { json: { type: "boolean", description: "Emit schemaVersion 1 JSON (also the default)." } },
   async run() {
-    console.log(JSON.stringify(await collectFleetReds()));
+    const report = await collectFleetReds();
+    warnIfGithubUnavailable(
+      report.repos.map((r) => r.status === "unavailable"),
+      "locus",
+    );
+    console.log(JSON.stringify(report));
   },
 });

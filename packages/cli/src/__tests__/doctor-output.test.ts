@@ -57,7 +57,8 @@ describe("stack doctor output on a pipe", () => {
     writeProject(names);
     const { code, stdout } = doctor();
     expect(code).toBe(1);
-    for (const name of names) expect(stdout).toContain(`${name}: No provider registered`);
+    for (const name of names)
+      expect(stdout).toContain(`${name}: Service "${name}" in .stack.toml uses provider "${name}"`);
     expect(stdout).toContain("40 of 40 services failed; see the red lines above.");
     expect(stdout).toContain(
       "Next step: Try repairing the failed services. Run `stack doctor --fix`.",

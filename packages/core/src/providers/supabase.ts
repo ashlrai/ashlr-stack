@@ -19,9 +19,9 @@ import {
 } from "./_credential-stage.ts";
 import {
   bearerHeaders,
-  jsonBearerHeaders,
   deleteUpstreamResource,
   generatedResourceName,
+  jsonBearerHeaders,
   promptSecret,
   stringFields,
   tryRevealSecret,
@@ -263,7 +263,9 @@ function fetchIdentity(token: string): Promise<SupabaseIdentity | undefined> {
 
 async function fetchOrganizations(token: string): Promise<SupabaseOrg[]> {
   // Idempotent GET — retry transient 429/5xx.
-  const res = await fetchWithRetry(`${API}/v1/organizations`, { headers: jsonBearerHeaders(token) });
+  const res = await fetchWithRetry(`${API}/v1/organizations`, {
+    headers: jsonBearerHeaders(token),
+  });
   if (!res.ok)
     throw apiError(
       "SUPABASE_ORGS_FAILED",
@@ -276,7 +278,9 @@ async function fetchOrganizations(token: string): Promise<SupabaseOrg[]> {
 
 async function fetchProject(token: string, ref: string): Promise<SupabaseProject | undefined> {
   // Idempotent GET — retry transient failures before surfacing 404 vs. outage.
-  const res = await fetchWithRetry(`${API}/v1/projects/${ref}`, { headers: jsonBearerHeaders(token) });
+  const res = await fetchWithRetry(`${API}/v1/projects/${ref}`, {
+    headers: jsonBearerHeaders(token),
+  });
   if (res.status === 404) return undefined;
   if (!res.ok)
     throw apiError(

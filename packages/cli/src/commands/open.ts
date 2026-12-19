@@ -19,7 +19,7 @@ export const openCommand = defineCommand({
     }
     // A service can be named differently from its provider (`[services.web]`
     // with `provider = "vercel"`), so resolve the provider the entry names.
-    const provider = await getProvider(entry.provider);
+    const provider = await getProvider(entry.provider, args.service);
     const url = provider.dashboardUrl?.(entry);
     if (!url) {
       outroError(

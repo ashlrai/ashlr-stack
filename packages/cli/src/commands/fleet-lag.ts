@@ -1,5 +1,10 @@
 import { defineCommand } from "citty";
-import { DOCTOR_REPOS, type GhRunner, locusGh } from "../lib/doctor-repos.ts";
+import {
+  DOCTOR_REPOS,
+  type GhRunner,
+  locusGh,
+  warnIfGithubUnavailable,
+} from "../lib/doctor-repos.ts";
 import { percentile } from "./fleet-latency.ts";
 
 function timestamp(value: unknown): number {
@@ -123,6 +128,10 @@ export const fleetLagCommand = defineCommand({
   },
   async run({ args }) {
     const report = await collectFleetLag();
+    warnIfGithubUnavailable(
+      report.repos.map((r) => r.status === "unavailable"),
+      "locus",
+    );
     if (args.json) console.log(JSON.stringify(report));
     else
       for (const r of report.repos)

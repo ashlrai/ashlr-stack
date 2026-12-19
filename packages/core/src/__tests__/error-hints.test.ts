@@ -167,6 +167,23 @@ describe("errmsg round 3 — filesystem errors", () => {
     );
   });
 
+  test("fsError's chmod fix names the nearest directory that exists", async () => {
+    const { fsError } = await import("../errors.ts");
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const root = mkdtempSync(join(tmpdir(), "stack-fsfix-"));
+    try {
+      // `.stack/recipes` was never created: `chmod u+w` on it would fail too.
+      const target = join(root, ".stack", "recipes", "db.toml");
+      expect(fsError("RECIPE_UNWRITABLE", "write", target, errno("EACCES")).message).toBe(
+        `Cannot write ${target}: permission denied. Check that ${root} is writable (\`chmod u+w ${root}\`), then retry.`,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test("fsError translates directory, disk, and read-only filesystem errors", async () => {
     const { fsError } = await import("../errors.ts");
     expect(fsError("SOURCE_FILE_UNREADABLE", "read", "/p/go.mod", errno("EISDIR")).message).toBe(

@@ -12,9 +12,9 @@ import type {
 } from "./_base.ts";
 import {
   bearerHeaders,
-  jsonBearerHeaders,
   deleteUpstreamResource,
   generatedResourceName,
+  jsonBearerHeaders,
   patLogin,
   stringFields,
   tryRevealSecret,

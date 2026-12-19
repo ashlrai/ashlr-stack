@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 
 /** `err.message` for an Error, otherwise `String(err)`. The one place this is spelled out. */
@@ -226,14 +227,19 @@ export function closestName(name: string, candidates: string[], max = 2): string
 }
 
 export class ProviderNotFoundError extends StackError {
-  /** `known`: registered names, used to suggest the one a typo meant. */
-  constructor(name: string, known: string[] = []) {
+  /**
+   * `known`: registered names, used to suggest the one a typo meant.
+   * `service`: the `.stack.toml` entry that names the provider. With it the
+   * message points at the line to fix instead of at a name the user never typed.
+   */
+  constructor(name: string, known: string[] = [], service?: string) {
     const near = closestName(name, known);
+    const meant = near ? ` Did you mean ${near}?` : "";
     super(
       "PROVIDER_NOT_FOUND",
-      near
-        ? `No provider registered for "${name}". Did you mean ${near}? Run \`stack providers\` to list them.`
-        : `No provider registered for "${name}". Run \`stack providers\` to list them.`,
+      service === undefined
+        ? `No provider registered for "${name}".${meant} Run \`stack providers\` to list them.`
+        : `Service "${service}" in .stack.toml uses provider "${name}", which Stack does not know.${meant} Set \`provider\` under [services.${service}] to a name from \`stack providers\`, or drop the entry with \`stack remove ${service}\`.`,
     );
   }
 }
@@ -315,13 +321,28 @@ export function describeFsFailure(cause: unknown): string | undefined {
   }
 }
 
+/**
+ * The closest ancestor of `path` that exists. A write under a directory Stack
+ * was still creating (`.stack/recipes/x.toml`) fails on that ancestor, so it is
+ * the one to make writable; `chmod` on the missing parent would fail too.
+ * Never the filesystem root: when only the root exists, keep the direct parent.
+ */
+function nearestExistingDir(path: string): string {
+  const parent = dirname(path);
+  let dir = parent;
+  while (!existsSync(dir)) dir = dirname(dir);
+  return dirname(dir) === dir ? parent : dir;
+}
+
 function fsFixFor(code: string | undefined, action: "read" | "write", path: string): string {
   switch (code) {
     case "EACCES":
-    case "EPERM":
-      return action === "write"
-        ? `Check that ${dirname(path)} is writable (\`chmod u+w ${dirname(path)}\`), then retry.`
-        : `Check the file's permissions (\`chmod u+r ${path}\`), then retry.`;
+    case "EPERM": {
+      if (action === "read")
+        return `Check the file's permissions (\`chmod u+r ${path}\`), then retry.`;
+      const dir = nearestExistingDir(path);
+      return `Check that ${dir} is writable (\`chmod u+w ${dir}\`), then retry.`;
+    }
     case "EISDIR":
     case "ENOTDIR":
     case "EEXIST":
