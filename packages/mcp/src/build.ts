@@ -21,7 +21,8 @@
  */
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { lazyNodeBuiltins } from "../../../scripts/lazy-node-builtins.ts";
+// biome-ignore lint: diagnostic
+import { lazyNodeBuiltins as _unused } from "../../../scripts/lazy-node-builtins.ts";
 
 const packageDir = join(import.meta.dir, "..");
 const outdir = join(packageDir, "dist");
@@ -42,7 +43,7 @@ const result = await Bun.build({
   // server start parses and links them even when no catalog tool is called.
   splitting: true,
   plugins: [
-    lazyNodeBuiltins,
+    // DIAGNOSTIC BRANCH ONLY (never merged): build without the plugin.
     {
       name: "no-ajv",
       setup(build) {

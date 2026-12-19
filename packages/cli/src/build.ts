@@ -13,7 +13,8 @@
  */
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { lazyNodeBuiltins } from "../../../scripts/lazy-node-builtins.ts";
+// biome-ignore lint: diagnostic
+import { lazyNodeBuiltins as _unused } from "../../../scripts/lazy-node-builtins.ts";
 
 const packageDir = join(import.meta.dir, "..");
 const outdir = join(packageDir, "dist");
@@ -28,7 +29,8 @@ const result = await Bun.build({
   target: "node",
   format: "esm",
   splitting: true,
-  plugins: [lazyNodeBuiltins],
+  // DIAGNOSTIC BRANCH ONLY (never merged): build without the plugin.
+  plugins: [],
 });
 
 if (!result.success) {
