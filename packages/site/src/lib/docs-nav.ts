@@ -54,6 +54,11 @@ export const DOCS_NAV: DocsNavGroup[] = [
         blurb:
           "Retrieve provider suggestions, save a recipe, then review setup and optional wiring.",
       },
+      {
+        label: "Saved recipes",
+        href: "/docs/recipes/",
+        blurb: "Save a recommendation in your project, preview it, then apply it.",
+      },
     ],
   },
   {
