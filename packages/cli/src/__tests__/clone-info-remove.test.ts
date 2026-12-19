@@ -247,3 +247,40 @@ describe("stack remove (human output, no terminal)", () => {
     expect(readFileSync(join(dir, ".stack.toml"), "utf8")).toBe(STACK_TOML);
   });
 });
+
+describe("stack remove --all-orphans (human output, no terminal)", () => {
+  test("removes only services the source no longer uses", () => {
+    const dir = project();
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ dependencies: { openai: "latest" } }),
+    );
+    const r = run(dir, ["remove", "--all-orphans"], {
+      phantom: { removable: ["SUPABASE_URL", "SUPABASE_ANON_KEY"] },
+    });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("Orphaned services (configured but not found in source)");
+    expect(r.out).toContain("Removed 1 orphaned local service(s), 2 Phantom secret(s).");
+    const toml = readFileSync(join(dir, ".stack.toml"), "utf8");
+    expect(toml).not.toContain("[services.supabase]");
+    expect(toml).toContain("[services.openai]");
+  });
+
+  test("changes nothing when every configured service is still used", () => {
+    const dir = project();
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ dependencies: { openai: "latest", "@supabase/supabase-js": "latest" } }),
+    );
+    const r = run(dir, ["remove", "--all-orphans"], { phantom: { removable: [] } });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("No orphans found");
+    expect(readFileSync(join(dir, ".stack.toml"), "utf8")).toBe(STACK_TOML);
+  });
+
+  test("outside a project it points at the project root instead of crashing", () => {
+    const r = run(tmp("stack-cmd-empty-"), ["remove", "--all-orphans"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("No .stack.toml in the current directory");
+  });
+});
