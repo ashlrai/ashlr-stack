@@ -1,11 +1,11 @@
 import { resolve } from "node:path";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import {
   findProjectByName,
   listProjects,
   registerProject,
   unregisterProject,
-} from "@ashlr/stack-core";
-import { formatJson } from "@ashlr/stack-core/json-file";
+} from "@ashlr/stack-core/registry";
 import { buildProjectsReport } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";

@@ -1,5 +1,6 @@
-import { readConfig, syncToPlatform } from "@ashlr/stack-core";
+import { readConfig } from "@ashlr/stack-core/config";
 import { closestName } from "@ashlr/stack-core/errors";
+import { syncToPlatform } from "@ashlr/stack-core/phantom";
 import { defineCommand } from "citty";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError } from "../ui.ts";

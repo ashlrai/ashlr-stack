@@ -5,7 +5,7 @@ import {
   applyOnboarding,
   planOnboarding,
   undoOnboarding,
-} from "@ashlr/stack-core";
+} from "@ashlr/stack-core/agent-onboard";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";

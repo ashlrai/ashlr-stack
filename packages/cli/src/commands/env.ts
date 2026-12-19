@@ -1,9 +1,12 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { describeFsFailure, findProviderRef, listSecrets, readConfig } from "@ashlr/stack-core";
+import { findProviderRef } from "@ashlr/stack-core/catalog";
+import { readConfig } from "@ashlr/stack-core/config";
+import { describeFsFailure } from "@ashlr/stack-core/errors";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
+import { listSecrets } from "@ashlr/stack-core/phantom";
 import { buildEnvJson } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";

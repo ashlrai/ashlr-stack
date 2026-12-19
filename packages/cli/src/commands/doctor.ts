@@ -1,20 +1,19 @@
 import {
-  ConfigNotFoundError,
-  type ProviderContext,
   type ServiceEntry,
-  addService,
-  getProvider,
   hasConfig,
-  isPhantomInstalled,
-  listProjects,
-  listSecrets,
   readConfig,
   resolveConfigPath,
-  scanSource,
-  takeRevealRefusals,
-} from "@ashlr/stack-core";
+} from "@ashlr/stack-core/config";
+import { scanSource } from "@ashlr/stack-core/detect-source";
+import { ConfigNotFoundError } from "@ashlr/stack-core/errors";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
+import { isPhantomInstalled, listSecrets } from "@ashlr/stack-core/phantom";
+import { addService } from "@ashlr/stack-core/pipeline";
+import { getProvider } from "@ashlr/stack-core/providers";
+import type { ProviderContext } from "@ashlr/stack-core/providers/_base";
+import { takeRevealRefusals } from "@ashlr/stack-core/providers/_helpers";
+import { listProjects } from "@ashlr/stack-core/registry";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { runAgentPreflight } from "../lib/agent-preflight.ts";

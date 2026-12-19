@@ -1,5 +1,5 @@
-import type { LogEvent, PromptRequest } from "@ashlr/stack-core";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
+import type { LogEvent, PromptRequest } from "@ashlr/stack-core/providers/_base";
 import type * as Clack from "@clack/prompts";
 import pc from "picocolors";
 import { EXIT_CODES } from "./exit-codes.ts";

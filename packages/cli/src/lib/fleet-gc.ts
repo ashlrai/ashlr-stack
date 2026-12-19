@@ -4,7 +4,9 @@ import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
-import { isEnoent, isRecord, sha256Hex } from "@ashlr/stack-core";
+import { isEnoent } from "@ashlr/stack-core/errors";
+import { isRecord } from "@ashlr/stack-core/fleet/is-record";
+import { sha256Hex } from "@ashlr/stack-core/hash";
 import { pickEnv, windowsScriptLaunch } from "../../../core/src/phantom-process.ts";
 import {
   type FleetSourceStatus,

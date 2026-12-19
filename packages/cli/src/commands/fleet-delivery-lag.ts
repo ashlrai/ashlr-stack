@@ -1,4 +1,4 @@
-import { isRecord } from "@ashlr/stack-core";
+import { isRecord } from "@ashlr/stack-core/fleet/is-record";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { readFleetJson } from "../lib/fleet-jsonl.ts";

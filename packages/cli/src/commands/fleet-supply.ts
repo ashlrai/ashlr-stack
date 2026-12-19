@@ -1,5 +1,5 @@
 import { dirname, join } from "node:path";
-import { parseJsonRecord } from "@ashlr/stack-core";
+import { parseJsonRecord } from "@ashlr/stack-core/fleet/is-record";
 import { defineCommand } from "citty";
 import { fleetRunsPath, readFleetJson, readFleetText } from "../lib/fleet-jsonl.ts";
 

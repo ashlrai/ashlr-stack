@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
-import { assertPhantomInstalled, hasConfig } from "@ashlr/stack-core";
+import { hasConfig } from "@ashlr/stack-core/config";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
+import { assertPhantomInstalled } from "@ashlr/stack-core/phantom";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { runAgentPreflight } from "../lib/agent-preflight.ts";

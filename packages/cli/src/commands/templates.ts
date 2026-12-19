@@ -1,16 +1,11 @@
-import {
-  addService,
-  assertPhantomInstalled,
-  hasConfig,
-  listProviderNames,
-  listTemplates,
-  loadTemplate,
-  readConfig,
-  writeConfig,
-} from "@ashlr/stack-core";
+import { hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
+import { assertPhantomInstalled } from "@ashlr/stack-core/phantom";
+import { addService } from "@ashlr/stack-core/pipeline";
+import { listProviderNames } from "@ashlr/stack-core/providers";
 import { buildTemplatesReport } from "@ashlr/stack-core/reports";
+import { listTemplates, loadTemplate } from "@ashlr/stack-core/templates";
 import { defineCommand, runCommand } from "citty";
 import { unknownTemplateMessage } from "../lib/not-in-stack.ts";
 import { colors, intro, outro, outroError, outroErrorFrom, prompts, spinnerBridge } from "../ui.ts";

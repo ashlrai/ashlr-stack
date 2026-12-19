@@ -47,16 +47,21 @@ function definitions(kind: "function" | "const", name: string): number {
   return bundle.match(new RegExp(pattern, "gm"))?.length ?? 0;
 }
 
-/** Files index.js loads before argv is read: itself plus its static imports, transitively. */
-function eagerClosure(): Map<string, string> {
+/**
+ * `file` plus its static imports, transitively. For index.js that is what
+ * loads before argv is read; for a command chunk, what dispatching it loads.
+ */
+function staticClosure(entryFile = "index.js"): Map<string, string> {
   const files = new Map<string, string>();
-  const queue = ["index.js"];
+  const queue = [entryFile];
   while (queue.length > 0) {
     const file = queue.pop() as string;
     if (files.has(file)) continue;
     const text = readFileSync(join(distDir, file), "utf8");
     files.set(file, text);
-    for (const match of text.matchAll(/from "\.\/([^"]+)"/g)) queue.push(match[1]);
+    // `import { a } from "./x.js"` and the bare `import"./x.js"` Bun emits for
+    // a chunk whose bindings are unused; `import("./x.js")` stays lazy.
+    for (const match of text.matchAll(/(?:from|^import)\s*"\.\/([^"]+)"/gm)) queue.push(match[1]);
   }
   return files;
 }
@@ -79,7 +84,7 @@ describe("dist/index.js", () => {
     // module loads; their cost is the entry's static-import closure. The
     // single-file bundle put ~800 KB on this path; keep it under 64 KB.
     let bytes = 0;
-    for (const text of eagerClosure().values()) bytes += text.length;
+    for (const text of staticClosure().values()) bytes += text.length;
     expect(bytes).toBeLessThan(64 * 1024);
   });
 
@@ -93,6 +98,44 @@ describe("dist/index.js", () => {
   test("source entry has no shebang", () => {
     const source = readFileSync(join(packageDir, "src", "index.ts"), "utf8");
     expect(source.startsWith("#!")).toBe(false);
+  });
+});
+
+describe("@ashlr/stack-core imports", () => {
+  /** Shipped CLI sources: everything under src/ except tests and their helpers. */
+  function shippedSources(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === "__tests__" ? [] : shippedSources(path);
+      return entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") ? [path] : [];
+    });
+  }
+
+  test("name the module, not the package barrel", () => {
+    // The barrel re-exports all of core, and the split build keeps every
+    // module a chunk imports: `stack fleet-waste` loaded 300 KB in 31 files
+    // (pipeline, AI recipes, TOML, the Phantom client) to reach `isRecord`.
+    // Import `@ashlr/stack-core/<module>` so a command loads what it uses.
+    const barrel = /(?:from|import\()\s*"@ashlr\/stack-core"/;
+    const offenders = shippedSources(join(packageDir, "src")).filter((file) =>
+      barrel.test(readFileSync(file, "utf8")),
+    );
+    expect(offenders.map((file) => file.slice(packageDir.length + 1))).toEqual([]);
+  });
+
+  test("a fleet report command loads no provisioning code", () => {
+    // src/build.ts names chunks by hash only, so find the chunk through the
+    // command it exports.
+    const chunk = entry.match(/import\("\.\/([\w-]+\.js)"\)\.then\(\(m\) => m\.fleetWasteCommand\)/)?.[1];
+    expect(chunk).toBeDefined();
+    // Bun heads each bundled module with a `// <source path>` comment.
+    const modules = [...staticClosure(chunk).values()].flatMap((text) =>
+      [...text.matchAll(/^\/\/ (\S+\.[cm]?[jt]s)$/gm)].map((match) => match[1]),
+    );
+    expect(modules).toContain("../core/src/fleet/is-record.ts");
+    for (const heavy of ["core/src/pipeline.ts", "core/src/phantom.ts", "smol-toml/"]) {
+      expect(modules.filter((module) => module.includes(heavy))).toEqual([]);
+    }
   });
 });
 

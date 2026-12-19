@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { hasConfig, scanSource } from "@ashlr/stack-core";
+import { hasConfig } from "@ashlr/stack-core/config";
+import { scanSource } from "@ashlr/stack-core/detect-source";
 import { defineCommand } from "citty";
 import { colors, confidenceDot, intro, outro, outroError } from "../ui.ts";
 

@@ -2,7 +2,8 @@ import { constants } from "node:fs";
 import { type FileHandle, lstat, open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { isEnoent, isRecord, parseJsonRecord } from "@ashlr/stack-core";
+import { isEnoent } from "@ashlr/stack-core/errors";
+import { isRecord, parseJsonRecord } from "@ashlr/stack-core/fleet/is-record";
 
 /** A path under the fleet runs root, `~/.ashlr-runs`; the default source for every `stack fleet` reader. */
 export const fleetRunsPath = (...parts: string[]): string =>

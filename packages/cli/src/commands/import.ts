@@ -1,23 +1,18 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
+import { groupByProvider, parseEnv, toServiceEntry } from "@ashlr/stack-core/detect";
+import { describeFsFailure } from "@ashlr/stack-core/errors";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
+import { formatJson } from "@ashlr/stack-core/json-file";
 import {
   addSecret,
   assertPhantomInstalled,
   assertProjectInitialized,
-  describeFsFailure,
-  emptyConfig,
-  groupByProvider,
-  hasConfig,
-  listProviderNames,
   listSecrets,
-  parseEnv,
-  readConfig,
-  toServiceEntry,
-  writeConfig,
-} from "@ashlr/stack-core";
-import { explainUnexpected } from "@ashlr/stack-core/errors";
-import { formatJson } from "@ashlr/stack-core/json-file";
+} from "@ashlr/stack-core/phantom";
+import { listProviderNames } from "@ashlr/stack-core/providers";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors, intro, outro, outroError, outroErrorFrom, prompts } from "../ui.ts";

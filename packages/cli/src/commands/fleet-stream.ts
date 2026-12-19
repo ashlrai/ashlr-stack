@@ -1,8 +1,8 @@
 import { type FileHandle, open } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { parseJsonRecord } from "@ashlr/stack-core";
 import { isEnoent } from "@ashlr/stack-core/errors";
+import { parseJsonRecord } from "@ashlr/stack-core/fleet/is-record";
 import { defineCommand } from "citty";
 import { fleetRunsPath } from "../lib/fleet-jsonl.ts";
 
