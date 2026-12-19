@@ -105,7 +105,7 @@ import {
       ))}. Check the installed plugin interface separately.
     </li>
     <li>
-      <strong>CI availability</strong> — <code>stack ci init</code> preserves its config and existing-file guards, then refuses generation with exit 1 before creating a workflow directory or writing a file. <code>stack ci init --force</code> still refuses and does not overwrite. Unattended Cloud pull is unsupported by Phantom Secrets 0.7.9; this source does not provide a CI health workflow.
+      <strong>CI availability</strong> — <code>stack ci init</code> refuses generation with exit 1 before creating a workflow directory or writing a file, with or without a <code>.stack.toml</code>. <code>stack ci init --force</code> still refuses and does not overwrite. Unattended Cloud pull is unsupported by Phantom Secrets 0.7.9; this source does not provide a CI health workflow.
     </li>
     <li>
       <strong>Cross-project registry</strong> — <code>~/.stack/projects.json</code>
