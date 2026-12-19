@@ -28,7 +28,7 @@ export function validateFleetAction(input: Record<string, unknown>): Action {
     typeof verb === "string" && Object.hasOwn(fields, verb) ? fields[verb] : undefined;
   if (!allowed)
     throw new Error(
-      `Expected a fleet action verb — pause, resume, kill, reassign, slots or steer — for example \`stack fleet-act slots --lane devin --slots 2\`.`,
+      "Expected a fleet action verb — pause, resume, kill, reassign, slots or steer — for example `stack fleet-act slots --lane devin --slots 2`.",
     );
   const extra = Object.keys(input).filter((key) => key !== "verb" && !allowed.includes(key));
   if (extra.length > 0)
@@ -48,7 +48,7 @@ export function validateFleetAction(input: Record<string, unknown>): Action {
         [...value].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
       )
         throw new Error(
-          "message must contain 1–4096 characters without control characters. Pass it with `--message \"...\"`.",
+          'message must contain 1–4096 characters without control characters. Pass it with `--message "..."`.',
         );
     } else if (typeof value !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(value)) {
       throw new Error(
@@ -66,7 +66,9 @@ export async function requestFleetAction(
 ) {
   const action = validateFleetAction(input);
   if (options.apply && options.dryRun)
-    throw new Error("Use either --apply or --dry-run, not both (dry-run previews; --apply writes the request).");
+    throw new Error(
+      "Use either --apply or --dry-run, not both (dry-run previews; --apply writes the request).",
+    );
   const record = {
     schemaVersion: 1,
     requestId: randomUUID(),
