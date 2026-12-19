@@ -208,7 +208,7 @@ phantom --help`}
 
   <p>
     <code>stack ci init</code> (see <a href="/docs/ci/">CI integration</a>)
-    now refuses workflow generation with exit 1 before creating a workflow directory or writing a file. Its config and existing-file guards remain; <code>stack ci init --force</code> also refuses without overwriting. Phantom Secrets 0.7.9 requires a trusted terminal for Cloud pull; <code>--force</code> does not bypass it, and <code>PHANTOM_CLOUD_TOKEN</code> is not a supported bearer-token input. The local vault passphrase is separate from the Cloud encryption key. No unattended Cloud bootstrap is provided.
+    now refuses workflow generation with exit 1 before creating a workflow directory or writing a file. It refuses the same way with or without a <code>.stack.toml</code> or an existing workflow; <code>stack ci init --force</code> also refuses without overwriting. Phantom Secrets 0.7.9 requires a trusted terminal for Cloud pull; <code>--force</code> does not bypass it, and <code>PHANTOM_CLOUD_TOKEN</code> is not a supported bearer-token input. The local vault passphrase is separate from the Cloud encryption key. No unattended Cloud bootstrap is provided.
   </p>
 
   <h2>Which Stack commands talk to Phantom</h2>

@@ -23,6 +23,7 @@ import { defineCommand } from "citty";
 import {
   type FleetRow,
   fleetRunsPath,
+  latestFleetJobs,
   readFleetJson,
   readFleetJsonl,
   readFleetText,
@@ -32,16 +33,6 @@ const FLEET_ROLES_HINT = "planner, implementer, reviewer, release-verifier";
 
 const numOrNull = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) ? v : null;
-
-/** Latest journal row per job id; jobs rows override queue rows on shared fields. */
-function latestJobRows(rows: FleetRow[]): Map<string, FleetRow> {
-  const latest = new Map<string, FleetRow>();
-  for (const row of rows) {
-    const id = row.id ?? row.job_id;
-    if (typeof id === "string") latest.set(id, { ...latest.get(id), ...row });
-  }
-  return latest;
-}
 
 /**
  * Per-pool running/queued counts from each job's LATEST journal row — a job
@@ -195,7 +186,7 @@ export async function collectFleetMatch(queue: string, options: FleetMatchOption
   ]);
 
   const journalsKnown = queueJournal.status === "ok" && jobsJournal.status === "ok";
-  const latest = latestJobRows([...queueJournal.rows, ...jobsJournal.rows]);
+  const latest = latestFleetJobs([...queueJournal.rows, ...jobsJournal.rows]);
   const counts = journalsKnown
     ? poolCounts(latest)
     : new Map<string, { running: number; queued: number }>();

@@ -12,6 +12,30 @@ export const fleetRunsPath = (...parts: string[]): string =>
 /** One journal row; prompts, tokens and error bodies never qualify as one. */
 export type FleetRow = Record<string, unknown>;
 
+/** A public fleet lane, job or code id: at most 200 characters, starting with a letter or digit. */
+export const isFleetId = (value: unknown): value is string =>
+  typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(value);
+
+/** Epoch milliseconds of a timestamp string; NaN for a non-string or one `Date.parse` rejects. */
+export const fleetTime = (value: unknown): number =>
+  typeof value === "string" ? Date.parse(value) : Number.NaN;
+
+/**
+ * Latest journal row per job id (`id`, else `job_id`). Later rows override
+ * earlier ones field by field, so pass queue rows before jobs rows.
+ */
+export function latestFleetJobs(
+  rows: Iterable<FleetRow>,
+  isId: (id: unknown) => id is string = (id): id is string => typeof id === "string",
+): Map<string, FleetRow> {
+  const latest = new Map<string, FleetRow>();
+  for (const row of rows) {
+    const id = row.id ?? row.job_id;
+    if (isId(id)) latest.set(id, { ...latest.get(id), ...row });
+  }
+  return latest;
+}
+
 /** "missing" is ENOENT only; every other read failure is unreadable input. */
 export type FleetSourceStatus = "ok" | "missing" | "invalid" | "unavailable";
 

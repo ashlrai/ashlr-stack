@@ -13,7 +13,8 @@
  */
 import { beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const packageDir = join(import.meta.dir, "..", "..");
@@ -132,6 +133,62 @@ describe("@ashlr/stack-core imports", () => {
     expect(modules).toContain("../core/src/fleet/is-record.ts");
     for (const heavy of ["core/src/pipeline.ts", "core/src/phantom.ts", "smol-toml/"]) {
       expect(modules.filter((module) => module.includes(heavy))).toEqual([]);
+    }
+  });
+});
+
+/**
+ * Node's ESM loader reads every export of a builtin it imports, which runs
+ * the lazy getters: `node:fs` brings fs.promises, readline and the REPL
+ * history module, `node:util` brings worker_threads. src/build.ts loads those
+ * builtins through `require()` instead (scripts/lazy-node-builtins.ts), and
+ * bin/stack.mjs does the same by hand. These checks keep the common paths
+ * from loading modules they never use.
+ */
+describe("builtin loading under node", () => {
+  test("dist/ has no static import of node:fs, node:util or node:process", () => {
+    expect(bundle).not.toMatch(/^import [^;]*from "(?:node:)?(?:fs|util|process)";$/m);
+    expect(bundle).not.toMatch(/^} from "(?:node:)?(?:fs|util|process)";$/m);
+  });
+
+  test("bin/stack.mjs imports neither node:fs nor node:child_process statically", () => {
+    const launcher = readFileSync(join(packageDir, "bin", "stack.mjs"), "utf8");
+    expect(launcher).not.toMatch(/^import [^;]*from "node:(?:fs|child_process)";$/m);
+  });
+
+  test("`stack --help` loads no child_process, fs.promises, readline or worker_threads", () => {
+    const dir = mkdtempSync(join(tmpdir(), "stack-builtins-"));
+    try {
+      // CommonJS on purpose: require() reads no lazy getters, so the probe
+      // itself loads nothing it then reports.
+      const probe = join(dir, "probe.cjs");
+      writeFileSync(
+        probe,
+        "process.on('exit', () => require('fs').writeSync(2, '\\n@@' + JSON.stringify(process.moduleLoadList) + '\\n'));\n",
+      );
+      const run = spawnSync(
+        "node",
+        ["--require", probe, join(packageDir, "bin", "stack.mjs"), "--help"],
+        {
+          encoding: "utf8",
+          env: { ...process.env, NO_COLOR: "1" },
+        },
+      );
+      expect(run.status, run.stderr).toBe(0);
+      const line = run.stderr.split("\n").find((l) => l.startsWith("@@")) ?? "@@[]";
+      const loaded = new Set(JSON.parse(line.slice(2)) as string[]);
+      expect(loaded.size).toBeGreaterThan(0);
+      for (const name of [
+        "child_process",
+        "internal/fs/promises",
+        "internal/repl/history",
+        "internal/readline/interface",
+        "worker_threads",
+      ]) {
+        expect(loaded.has(`NativeModule ${name}`)).toBe(false);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

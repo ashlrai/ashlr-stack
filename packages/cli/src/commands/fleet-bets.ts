@@ -1,8 +1,7 @@
 import { dirname, join } from "node:path";
 import { defineCommand } from "citty";
-import { fleetRunsPath, readFleetJsonl, readFleetText } from "../lib/fleet-jsonl.ts";
+import { fleetRunsPath, isFleetId, readFleetJsonl, readFleetText } from "../lib/fleet-jsonl.ts";
 
-const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
 const URL = /^https:\/\/[\w./%+-]{1,300}$/;
 /** `- STATUS [hh:mm] [lane] JOBID [r<n>] (attrs): text` — the same shape restock.py reads. */
 const HEAD =
@@ -17,7 +16,7 @@ export function leaderBets(ledger: string, src: string) {
   const bets = new Map<string, { status: string; pool: string | null }>();
   for (const line of ledger.split("\n")) {
     const m = HEAD.exec(line);
-    if (!m || !ID.test(m[2]!)) continue;
+    if (!m || !isFleetId(m[2])) continue;
     if (/\bsrc=([^\s,)]+)/.exec(m[3]!)?.[1] !== src) continue;
     bets.set(m[2]!, { status: m[1]!, pool: /\bpool=([a-z-]+)/.exec(m[3]!)?.[1] ?? null });
   }
@@ -81,7 +80,7 @@ export async function collectFleetBets(
   for (const row of metrics.rows) {
     if (row.event === "outcome" && typeof row.url === "string")
       outcomeByUrl.set(row.url, typeof row.state === "string" ? row.state : "");
-    const job = typeof row.job === "string" && ID.test(row.job) ? row.job : null;
+    const job = isFleetId(row.job) ? row.job : null;
     if (!job || !ledger.has(job)) continue;
     const e = evidence.get(job) ?? blank();
     evidence.set(job, e);
@@ -99,7 +98,7 @@ export async function collectFleetBets(
   }
   for (const line of ready.text.split("\n")) {
     const fields = line.split("\t");
-    if (!ID.test(fields[0] ?? "") || !ledger.has(fields[0]!)) continue;
+    if (!isFleetId(fields[0]) || !ledger.has(fields[0])) continue;
     const e = evidence.get(fields[0]!) ?? blank();
     evidence.set(fields[0]!, e);
     e.queued = true;

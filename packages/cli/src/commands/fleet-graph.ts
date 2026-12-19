@@ -2,7 +2,13 @@ import { join } from "node:path";
 import { isRecord } from "@ashlr/stack-core/fleet/is-record";
 import { nonNegInt } from "@ashlr/stack-core/fleet/non-neg-int";
 import { defineCommand } from "citty";
-import { type FleetRow, fleetRunsPath, readFleetJson, readFleetJsonl } from "../lib/fleet-jsonl.ts";
+import {
+  type FleetRow,
+  fleetRunsPath,
+  latestFleetJobs,
+  readFleetJson,
+  readFleetJsonl,
+} from "../lib/fleet-jsonl.ts";
 
 const identifier = (value: unknown): value is string =>
   typeof value === "string" && /^[\w./-]{1,200}$/.test(value);
@@ -39,12 +45,7 @@ export async function collectFleetGraph(
     if (!identifier(row.pool)) continue;
     node("pool", row.pool, { target: nonNegInt(row.target) });
   }
-  const latest = new Map<string, FleetRow>();
-  for (const row of [...queue.rows, ...jobs.rows]) {
-    const id = row.id ?? row.job_id;
-    if (identifier(id)) latest.set(id, { ...latest.get(id), ...row });
-  }
-  for (const [id, row] of latest) {
+  for (const [id, row] of latestFleetJobs([...queue.rows, ...jobs.rows], identifier)) {
     const job = node("job", id, { status: identifier(row.status) ? row.status : null });
     for (const [field, type] of [
       ["pool", "runs-in"],

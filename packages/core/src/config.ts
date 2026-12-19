@@ -77,9 +77,18 @@ export function emptyConfig(template?: string): StackConfig {
   };
 }
 
+/**
+ * Mint a project id (`stk_` + 12 hex). The id is a non-secret label, so it uses
+ * Math.random: the first `crypto.getRandomValues` call initialises WebCrypto,
+ * which costs ~4 ms on Node, and readConfig mints a fallback id on every read
+ * of a project that has no .stack.local.toml (list, status, env, ...).
+ */
 export function randomProjectId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  let hex = "";
+  for (let i = 0; i < 6; i++)
+    hex += Math.floor(Math.random() * 256)
+      .toString(16)
+      .padStart(2, "0");
   return `stk_${hex}`;
 }
 

@@ -1,10 +1,14 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import module from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { binaryTarget, selectLaunch } from "./binary-target.mjs";
+
+// `require` rather than `import` for node:fs: Node's ESM loader reads every
+// export of a builtin, and fs's lazy getters (`promises`, the streams) load
+// about 30 internal modules this launcher never uses. child_process (plus
+// net and the streams) loads only on the native-binary path below.
+const { existsSync } = module.createRequire(import.meta.url)("node:fs");
 
 // Persist V8's compiled bytecode for dist/index.js (Node ≥22.1; no-ops on
 // older runtimes). Re-parsing the bundle is the largest slice of cold start.
@@ -37,6 +41,7 @@ if (decided.kind === "javascript") {
   // which is the same argv here, and sets process.exitCode or exits itself.
   await import(pathToFileURL(jsPath).href);
 } else {
+  const { spawn } = await import("node:child_process");
   const child = spawn(nativePath, process.argv.slice(2), {
     stdio: "inherit",
     windowsHide: true,

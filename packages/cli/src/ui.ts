@@ -7,6 +7,12 @@ import { takeDebugFlag } from "./lib/option-args.ts";
 
 export const colors = pc;
 
+/** Detection-confidence marker for `stack scan` and `stack clone`: green high, yellow medium, dim low. */
+export function confidenceDot(confidence: "high" | "medium" | "low"): string {
+  if (confidence === "high") return pc.green("●");
+  return confidence === "medium" ? pc.yellow("●") : pc.dim("●");
+}
+
 // @clack/prompts costs ~20 ms to evaluate and every command imports this file
 // for `colors`, so load it on first use. `require` is synchronous under Bun and
 // in the bundled build, which keeps the many sync `prompts.log.*` call sites.
