@@ -1,5 +1,4 @@
 import type { ServiceEntry } from "../config.ts";
-import { StackError } from "../errors.ts";
 import type {
   AuthHandle,
   HealthStatus,
@@ -10,8 +9,8 @@ import type {
   ProviderContext,
   Resource,
 } from "./_base.ts";
-import { acceptVerifiedExisting, storeProviderSecret } from "./_credential-stage.ts";
-import { promptSecret, tryRevealSecret, verifyJson } from "./_helpers.ts";
+import { storeProviderSecret } from "./_credential-stage.ts";
+import { credentialHealth, patLogin, verifyJson } from "./_helpers.ts";
 
 /**
  * Factory for API-key-paste providers (OpenAI, Anthropic, xAI, DeepSeek, Resend,
@@ -70,40 +69,18 @@ export function makeApiKeyProvider(spec: ApiKeyProviderSpec): Provider {
     authKind: "api_key",
     docs: spec.docs,
 
-    async login(ctx: ProviderContext): Promise<AuthHandle> {
-      const cached = await tryRevealSecret(spec.secretName, ctx);
-      if (cached) {
-        const identity = await spec.verify(cached);
-        if (identity) {
-          acceptVerifiedExisting(ctx, spec.secretName, cached);
-          return { token: cached, identity };
-        }
-        ctx.log({ level: "warn", msg: `Cached ${spec.displayName} key invalid; re-entering.` });
-      }
-      if (!ctx.interactive) {
-        throw new StackError(
-          `${spec.name.toUpperCase()}_AUTH_REQUIRED`,
-          `${spec.displayName}: no valid key in vault and session is non-interactive.`,
-        );
-      }
-      const key = await promptSecret(ctx, {
-        message: `Paste your ${spec.displayName} API key`,
-        howTo: spec.howTo,
+    login(ctx: ProviderContext): Promise<AuthHandle> {
+      return patLogin(ctx, spec, {
+        secretName: spec.secretName,
+        verify: spec.verify,
+        prompt: { message: `Paste your ${spec.displayName} API key`, howTo: spec.howTo },
+        messages: {
+          cachedInvalid: `Cached ${spec.displayName} key invalid; re-entering.`,
+          required: `${spec.displayName}: no valid key in vault and session is non-interactive.`,
+          empty: `No ${spec.displayName} key was entered.`,
+          invalid: `${spec.displayName} rejected that key.`,
+        },
       });
-      if (!key)
-        throw new StackError(
-          `${spec.name.toUpperCase()}_AUTH_REQUIRED`,
-          `No ${spec.displayName} key was entered.`,
-        );
-      const identity = await spec.verify(key);
-      if (!identity)
-        throw new StackError(
-          `${spec.name.toUpperCase()}_AUTH_INVALID`,
-          `${spec.displayName} rejected that key.`,
-        );
-      // Explicit login writes now; addService owns deferred credential inputs.
-      await storeProviderSecret(ctx, spec.secretName, key);
-      return { token: key, identity };
     },
 
     async provision(_ctx, auth, opts): Promise<Resource> {
@@ -127,13 +104,9 @@ export function makeApiKeyProvider(spec: ApiKeyProviderSpec): Provider {
     },
 
     async healthcheck(ctx, entry) {
-      if (spec.healthcheck) return spec.healthcheck(ctx, entry);
-      const key = await tryRevealSecret(spec.secretName, ctx);
-      if (!key) return { kind: "error", detail: `${spec.secretName} missing from vault` };
-      const start = Date.now();
-      const identity = await spec.verify(key);
-      const latencyMs = Date.now() - start;
-      return identity ? { kind: "ok", latencyMs } : { kind: "error", detail: "key invalid" };
+      return spec.healthcheck
+        ? spec.healthcheck(ctx, entry)
+        : credentialHealth(ctx, spec.secretName, spec.verify, "key invalid");
     },
 
     dashboardUrl() {
