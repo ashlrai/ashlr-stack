@@ -1,8 +1,8 @@
 /**
  * Bundle src/server.ts into dist/server.js for Node (`bun run build`).
  *
- * This is the plain `bun build src/server.ts --target node --format esm` with
- * one change. The MCP SDK's `validation/ajv-provider.js` is replaced by
+ * This is the plain `bun build src/server.ts --target node --format esm
+ * --splitting` with one change. The MCP SDK's `validation/ajv-provider.js` is replaced by
  * NoJsonSchemaValidator (see no-schema-validator.ts). The server never uses
  * Ajv, but the SDK's Server and Client import it statically, so a plain build
  * ships Ajv, ajv-formats and fast-uri: about 240 KB of the 730 KB bundle,
@@ -13,16 +13,27 @@
  *
  * The package.json build script then adds the node shebang and the exec bit.
  */
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 const packageDir = join(import.meta.dir, "..");
+const outdir = join(packageDir, "dist");
 const validator = join(import.meta.dir, "no-schema-validator.ts");
+
+// Chunk names are content hashes, so a rebuild into a used dist/ would leave
+// the previous build's chunks behind for `npm pack` to ship.
+rmSync(outdir, { recursive: true, force: true });
 
 const result = await Bun.build({
   entrypoints: [join(packageDir, "src", "server.ts")],
-  outdir: join(packageDir, "dist"),
+  outdir,
   target: "node",
   format: "esm",
+  // Keep local-tools.ts's `await import()`s lazy in dist/. Without splitting
+  // Bun inlines @ashlr/stack-core's reports and scan pipeline (all 45
+  // provider adapters, node:crypto, node:os) into server.js, and every
+  // server start parses and links them even when no catalog tool is called.
+  splitting: true,
   plugins: [
     {
       name: "no-ajv",
