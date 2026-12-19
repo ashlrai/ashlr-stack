@@ -85,6 +85,14 @@ describe("Phantom wire verification comment context", () => {
           // security TODO itself must remain an inner comment in the handler.
           const activated = handler.text.replace(/^\/\/ ?/gm, "");
           expect(activated).toContain(`  // ${SECURITY_TODO}`);
+
+          const lines = activated.split("\n");
+          const reminderStart = lines.findIndex((line) => line.startsWith(`  // ${SECURITY_TODO}`));
+          const reminderEnd = lines.indexOf("  // parse, trust, or act on the body.");
+          const placeholderResponse = lines.indexOf('  return new Response("ok", { status: 200 });');
+          expect(reminderStart).toBeGreaterThanOrEqual(0);
+          expect(reminderEnd).toBeGreaterThan(reminderStart);
+          expect(placeholderResponse).toBeGreaterThan(reminderEnd);
         }
         expect(todoInsideEveryCommentedHandler(stub)).toBe(true);
       }
