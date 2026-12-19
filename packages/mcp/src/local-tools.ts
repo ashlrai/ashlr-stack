@@ -16,7 +16,6 @@
  * into the project `cwd`) still spawns the CLI unchanged, and non-JSON
  * invocations spawn too so human-formatted output stays the CLI's alone.
  */
-import { formatJson } from "@ashlr/stack-core/json-file";
 
 interface StackResult {
   stdout: string;
@@ -36,6 +35,10 @@ export async function runCatalogTool(
   input: Record<string, unknown>,
   cwd?: string,
 ): Promise<StackResult | undefined> {
+  // Loaded per call, not at server start: json-file also holds the config
+  // read/write helpers, whose node:fs/promises import loads readline and
+  // the fs watchers (about 11 internal modules) before any tool is called.
+  const { formatJson } = await import("@ashlr/stack-core/json-file");
   switch (name) {
     case "stack_scan": {
       // Every stack_scan call is `scan --json` — a pure read with no prompts.

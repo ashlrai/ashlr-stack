@@ -11,7 +11,6 @@
  * the source; the build script gives dist/server.js its node shebang.
  */
 
-import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -36,12 +35,15 @@ import { TOOLS } from "./tools.ts";
 // only lists tools or calls the in-process catalog tools never spawns `stack`.
 let stackCommand: ReturnType<typeof resolveStackCommand> | undefined;
 
-function runStack(
+async function runStack(
   args: string[],
   cwd: string | undefined,
 ): Promise<{ stdout: string; stderr: string; code: number }> {
   stackCommand ??= resolveStackCommand();
   const stack = stackCommand;
+  // Loaded here, not at startup: child_process (with net, dgram and the
+  // streams) is only needed once a tool call falls back to the CLI.
+  const { spawn } = await import("node:child_process");
   return new Promise((resolve) => {
     const launch = planStackLaunch(stack, {
       platform: process.platform,
