@@ -11,14 +11,16 @@ import type {
   Resource,
 } from "./_base.ts";
 import {
-  bearerHeaders,
   deleteUpstreamResource,
   generatedResourceName,
+  jsonBearerHeaders,
   patLogin,
   stringFields,
   tryRevealSecret,
   verifyJson,
 } from "./_helpers.ts";
+
+const ACCEPT_JSON = { Accept: "application/json" };
 
 /**
  * Neon — serverless Postgres. v1 uses a Neon API key (users create one at
@@ -69,7 +71,7 @@ const neon: Provider = {
     const region = (opts.hints?.region as string | undefined) ?? "aws-us-east-2";
     const res = await fetchWithRetry(`${API}/projects`, {
       method: "POST",
-      headers: authHeaders(auth.token),
+      headers: jsonBearerHeaders(auth.token, ACCEPT_JSON),
       body: JSON.stringify({ project: { name, region_id: region } }),
     });
     if (!res.ok)
@@ -126,7 +128,7 @@ const neon: Provider = {
   async deprovision(_ctx: ProviderContext, auth: AuthHandle, resourceId: string): Promise<void> {
     await deleteUpstreamResource(
       `${API}/projects/${resourceId}`,
-      authHeaders(auth.token),
+      jsonBearerHeaders(auth.token, ACCEPT_JSON),
       neon,
       (status) => status === 404 || (status >= 200 && status < 300),
       "Neon refused to delete the project",
@@ -142,20 +144,13 @@ interface NeonProject {
   region_id: string;
 }
 
-function authHeaders(token: string): NonNullable<RequestInit["headers"]> {
-  return bearerHeaders(token, {
-    "content-type": "application/json",
-    Accept: "application/json",
-  });
-}
-
 function fetchIdentity(token: string): Promise<Record<string, string> | undefined> {
-  return verifyJson(`${API}/users/me`, { headers: authHeaders(token) }, stringFields);
+  return verifyJson(`${API}/users/me`, { headers: jsonBearerHeaders(token, ACCEPT_JSON) }, stringFields);
 }
 
 async function fetchProject(token: string, id: string): Promise<NeonProject | undefined> {
   // Idempotent GET — healthcheck + doctor both call this on every loop.
-  const res = await fetchWithRetry(`${API}/projects/${id}`, { headers: authHeaders(token) });
+  const res = await fetchWithRetry(`${API}/projects/${id}`, { headers: jsonBearerHeaders(token, ACCEPT_JSON) });
   if (res.status === 404) return undefined;
   if (!res.ok) return undefined;
   const body = (await res.json()) as { project: NeonProject };
@@ -166,7 +161,7 @@ async function fetchConnectionUri(token: string, projectId: string): Promise<str
   // Idempotent GET — retry transient failures so healthcheck + materialize
   // don't flap on a single flaky Neon gateway response.
   const res = await fetchWithRetry(`${API}/projects/${projectId}/connection_uri`, {
-    headers: authHeaders(token),
+    headers: jsonBearerHeaders(token, ACCEPT_JSON),
   });
   if (!res.ok) return undefined;
   const body = (await res.json()) as { uri?: string };

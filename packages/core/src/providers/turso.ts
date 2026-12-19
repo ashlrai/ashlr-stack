@@ -12,6 +12,7 @@ import type {
 } from "./_base.ts";
 import {
   bearerHeaders,
+  jsonBearerHeaders,
   deleteUpstreamResource,
   generatedResourceName,
   patLogin,
@@ -71,7 +72,7 @@ const turso: Provider = {
     const group = (opts.hints?.group as string | undefined) ?? "default";
     const res = await fetchWithRetry(`${API}/organizations/${orgSlug}/databases`, {
       method: "POST",
-      headers: bearerHeaders(auth.token, { "content-type": "application/json" }),
+      headers: jsonBearerHeaders(auth.token),
       body: JSON.stringify({ name: dbName, group }),
     });
     if (!res.ok)
@@ -173,7 +174,7 @@ async function mintDbToken(
 ): Promise<string> {
   const res = await fetch(`${API}/organizations/${orgSlug}/databases/${dbName}/auth/tokens`, {
     method: "POST",
-    headers: bearerHeaders(platformToken, { "content-type": "application/json" }),
+    headers: jsonBearerHeaders(platformToken),
     body: JSON.stringify({ expiration: "never", authorization: "full-access" }),
   });
   if (!res.ok)
