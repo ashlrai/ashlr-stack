@@ -31,16 +31,21 @@ import { resolveResource } from "./resources.ts";
 import { planStackLaunch, readServerVersion, resolveStackCommand } from "./stack-bin.ts";
 import { TOOLS } from "./tools.ts";
 
-const STACK = resolveStackCommand();
+// Resolved on the first spawn, not at startup: the lookup is a sync
+// require.resolve walk plus a package.json read and stat, and a session that
+// only lists tools or calls the in-process catalog tools never spawns `stack`.
+let stackCommand: ReturnType<typeof resolveStackCommand> | undefined;
 
 function runStack(
   args: string[],
   cwd: string | undefined,
 ): Promise<{ stdout: string; stderr: string; code: number }> {
+  stackCommand ??= resolveStackCommand();
+  const stack = stackCommand;
   return new Promise((resolve) => {
-    const launch = planStackLaunch(STACK, {
+    const launch = planStackLaunch(stack, {
       platform: process.platform,
-      commandExists: existsSync(STACK.command),
+      commandExists: existsSync(stack.command),
       bash: windowsGitBash(),
     });
     const child = spawn(launch.command, [...launch.argsPrefix, ...args], {
@@ -67,8 +72,8 @@ function runStack(
       // hint instead of an opaque tool-execution error.
       const reason = describeFsFailure(err);
       const hint = isEnoent(err)
-        ? `Could not run the 'stack' CLI (${STACK.command}). Reinstall ashlr-stack-mcp (it depends on @ashlr/stack), install @ashlr/stack globally, or set STACK_BIN to an absolute path.`
-        : `Could not run the 'stack' CLI at ${STACK.command} (${(err as NodeJS.ErrnoException).code ?? "unknown error"}${reason ? `: ${reason}` : ""}). Check that it is executable, or set STACK_BIN to a working stack binary.`;
+        ? `Could not run the 'stack' CLI (${stack.command}). Reinstall ashlr-stack-mcp (it depends on @ashlr/stack), install @ashlr/stack globally, or set STACK_BIN to an absolute path.`
+        : `Could not run the 'stack' CLI at ${stack.command} (${(err as NodeJS.ErrnoException).code ?? "unknown error"}${reason ? `: ${reason}` : ""}). Check that it is executable, or set STACK_BIN to a working stack binary.`;
       resolve({ stdout: "", stderr: hint, code: 127 });
     });
     child.on("close", (code, signal) =>

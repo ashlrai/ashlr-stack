@@ -6,7 +6,7 @@
  */
 import { beforeAll, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { AjvJsonSchemaValidator, NoJsonSchemaValidator } from "../src/no-schema-validator.ts";
 // The release scripts' shared stdio JSON-RPC client (untyped .mjs — annotate below).
@@ -36,11 +36,32 @@ describe("dist/server.js", () => {
     // With a `#!` line on src/server.ts, Bun 1.3 emitted the SDK's types.js
     // twice (a second set of zod schemas built on every start, named
     // `JSONRPC_VERSION2` and so on) plus a second core/phantom-process.ts.
-    const bundle = readFileSync(bundlePath, "utf8");
+    // The build splits, so count across the entry and every chunk.
+    const dist = join(packageDir, "dist");
+    const bundle = readdirSync(dist)
+      .filter((f) => f.endsWith(".js"))
+      .map((f) => readFileSync(join(dist, f), "utf8"))
+      .join("\n");
     expect(bundle.match(/^var JSONRPC_VERSION\d* =/gm)?.length).toBe(1);
     expect(bundle.match(/^function windowsGitBash\d*\(/gm)?.length).toBe(1);
     const source = readFileSync(join(packageDir, "src", "server.ts"), "utf8");
     expect(source.startsWith("#!")).toBe(false);
+  });
+
+  test("leaves the in-process catalog tools' core modules out of the entry", () => {
+    // build.ts splits, so local-tools.ts's `await import()`s of
+    // @ashlr/stack-core (reports, scan, config and every provider adapter)
+    // become chunks loaded on the first catalog call. Unsplit, server.js
+    // inlined 64 core modules (549 KB) and every start parsed them.
+    const bundle = readFileSync(bundlePath, "utf8");
+    const coreModules = bundle.match(/^\/\/ \.\.\/core\/src\/\S+/gm) ?? [];
+    expect(coreModules.filter((m) => /providers\/|reports|detect-source|config/.test(m))).toEqual(
+      [],
+    );
+    // Every chunk the entry links at startup ships next to it in dist/.
+    for (const [, chunk] of bundle.matchAll(/^} from "\.\/(chunk-[\w-]+\.js)";$/gm)) {
+      expect(statSync(join(packageDir, "dist", chunk!)).isFile()).toBe(true);
+    }
   });
 
   test("answers initialize and tools/list under node", async () => {
