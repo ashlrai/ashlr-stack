@@ -89,7 +89,7 @@ function producedByBuildScript(packageDir: string, build: string, binPath: strin
   if (!script) return false;
   const text = readFileSync(join(packageDir, script), { encoding: "utf8", flag: "r" });
   const output = posix.normalize(binPath);
-  if (posix.dirname(output) !== "dist" || !/outdir:.*"dist"/.test(text)) return false;
+  if (posix.dirname(output) !== "dist" || !/\boutdir\b/.test(text) || !/\bjoin\([^)]*"dist"\)|outdir:\s*"dist"/.test(text)) return false;
   const entry = `src/${basename(output, extname(output))}.ts`;
   return statSync(join(packageDir, entry), { throwIfNoEntry: false })?.isFile() === true && text.includes(basename(entry));
 }
@@ -126,6 +126,11 @@ test("bin target check accepts files and rejects directories and missing paths",
     writeFileSync(join(dir, "src", "server.ts"), "");
     const wrapped: Manifest = { scripts: { build: "NODE_ENV=production bun src/build.ts && node -e x" } };
     expect(binTargetIsFile(dir, wrapped, "dist/server.js")).toBe(true);
+    // Shorthand `outdir` bound earlier via join(..., "dist"), as packages/mcp does.
+    writeFileSync(join(dir, "src", "build.ts"), 'const outdir = join(dir, "dist");\nawait Bun.build({ entrypoints: [join(dir, "src", "server.ts")], outdir });');
+    expect(binTargetIsFile(dir, wrapped, "dist/server.js")).toBe(true);
+    expect(binTargetIsFile(dir, wrapped, "dist/other.js")).toBe(false);
+    writeFileSync(join(dir, "src", "build.ts"), 'await Bun.build({ entrypoints: ["src/server.ts"], outdir: "dist" });');
     expect(binTargetIsFile(dir, wrapped, "dist/other.js")).toBe(false);
     expect(binTargetIsFile(dir, wrapped, "out/server.js")).toBe(false);
     expect(binTargetIsFile(dir, built, "src")).toBe(false);
