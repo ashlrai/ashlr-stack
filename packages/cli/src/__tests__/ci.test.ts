@@ -60,11 +60,12 @@ describe("stack ci is an honest refusal, not a help dead end", () => {
     expect(r.stdout + r.stderr).toContain("stack doctor --reconcile --json");
   });
 
-  test("`stack ci init --json` without config still reports JSON", () => {
+  test("`stack ci init` without config gives the same refusal, not `stack init` advice", () => {
     const r = runCli(["ci", "init", "--json"]);
     expect(r.code).toBe(1);
-    expect(JSON.parse(r.stdout.trim())).toEqual({
-      error: "No .stack.toml found. Run `stack init` first.",
-    });
+    const parsed = JSON.parse(r.stdout.trim()) as { error: string };
+    expect(parsed.error).toContain("CI health workflow unavailable");
+    expect(parsed.error).not.toContain("stack init");
+    expect(r.wroteGithub).toBe(false);
   });
 });

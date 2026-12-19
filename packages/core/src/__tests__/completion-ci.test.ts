@@ -240,13 +240,11 @@ async function expectUnavailable(fixture: CiFixture, args: string[] = []): Promi
 }
 
 describe("stack ci init", () => {
-  test("preserves missing-config refusal without creating workflow parents", async () => {
+  test("refuses without config and never suggests `stack init`", async () => {
     await withCiFixture(false, async (fixture) => {
-      const before = projectSnapshot(fixture.cwd);
-      const { result, output } = await runCi(fixture);
-      expect(result.status).toBe(1);
-      expect(output).toContain("No .stack.toml found. Run `stack init` first.");
-      expect(projectSnapshot(fixture.cwd)).toEqual(before);
+      const { output } = await runCi(fixture);
+      expect(output).not.toContain("stack init");
+      await expectUnavailable(fixture);
       expect(existsSync(join(fixture.cwd, ".github"))).toBe(false);
     });
   });
@@ -267,16 +265,14 @@ describe("stack ci init", () => {
     });
   });
 
-  test("preserves the existing-file guard without force", async () => {
+  test("leaves an existing stack-ci.yml unchanged without hinting at force", async () => {
     await withCiFixture(true, async (fixture) => {
       const dir = join(fixture.cwd, ".github", "workflows");
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "stack-ci.yml"), "owner sentinel\n");
-      const before = projectSnapshot(fixture.cwd);
-      const { result, output } = await runCi(fixture);
-      expect(result.status).toBe(1);
-      expect(output).toContain("already exists. It was not changed.");
-      expect(projectSnapshot(fixture.cwd)).toEqual(before);
+      const { output } = await runCi(fixture);
+      expect(output).not.toContain("already exists");
+      await expectUnavailable(fixture);
     });
   });
 
