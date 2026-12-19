@@ -32,9 +32,7 @@ export class PhantomTimeoutError extends StackError {
   constructor(args: string[], timeoutMs: number | undefined) {
     const verb = args[0] ?? "";
     const elapsed =
-      typeof timeoutMs === "number" && Number.isFinite(timeoutMs)
-        ? ` after ${timeoutMs}ms`
-        : "";
+      typeof timeoutMs === "number" && Number.isFinite(timeoutMs) ? ` after ${timeoutMs}ms` : "";
     super(
       "PHANTOM_TIMEOUT",
       `phantom ${verb} timed out${elapsed}. Run \`phantom ${verb}\` yourself to see where it hangs; if it hangs there too, upgrade Phantom Secrets with \`brew upgrade ashlrai/phantom/phantom\`, then retry.`,
