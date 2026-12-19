@@ -182,7 +182,10 @@ test("the offline guide link check resolves encoded and duplicate headings in th
 });
 
 test("the offline guide link check rejects a relative link outside the checkout", () => {
-  const directory = mkdtempSync(join(tmpdir(), "stack-reader-guide-"));
+  const tempParent = isAbsolute(relative(dirname(docPath), tmpdir()))
+    ? dirname(realpathSync(root))
+    : tmpdir();
+  const directory = mkdtempSync(join(tempParent, "stack-reader-guide-"));
   try {
     const file = join(directory, "outside.md");
     writeFileSync(file, "# Outside\n");
