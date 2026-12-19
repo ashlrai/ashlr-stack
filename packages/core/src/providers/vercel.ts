@@ -11,9 +11,9 @@ import type {
   Resource,
 } from "./_base.ts";
 import {
-  bearerHeaders,
   deleteUpstreamResource,
   generatedResourceName,
+  jsonBearerHeaders,
   patLogin,
   stringFields,
   tryRevealSecret,
@@ -74,7 +74,7 @@ const vercel: Provider = {
     const name = generatedResourceName();
     const res = await fetchWithRetry(`${API}/v11/projects`, {
       method: "POST",
-      headers: authHeaders(auth.token),
+      headers: jsonBearerHeaders(auth.token),
       body: JSON.stringify({ name, framework: null }),
     });
     if (!res.ok) {
@@ -120,7 +120,7 @@ const vercel: Provider = {
     // https://vercel.com/docs/rest-api/projects/delete-a-project
     await deleteUpstreamResource(
       projectUrl(resourceId),
-      authHeaders(auth.token),
+      jsonBearerHeaders(auth.token),
       vercel,
       (status) => status === 204,
       "Vercel refused to delete the project",
@@ -130,14 +130,10 @@ const vercel: Provider = {
 
 export default vercel;
 
-function authHeaders(token: string): NonNullable<RequestInit["headers"]> {
-  return bearerHeaders(token, { "content-type": "application/json" });
-}
-
 function fetchUser(token: string): Promise<Record<string, string> | undefined> {
   return verifyJson(
     `${API}/v2/user`,
-    { headers: authHeaders(token) },
+    { headers: jsonBearerHeaders(token) },
     (body: { user?: Record<string, unknown> }) => (body.user ? stringFields(body.user) : undefined),
   );
 }
@@ -154,7 +150,7 @@ async function fetchProject(
   token: string,
   idOrName: string,
 ): Promise<{ project: { id: string; name: string } } | { status: number }> {
-  const res = await fetchWithRetry(projectUrl(idOrName), { headers: authHeaders(token) });
+  const res = await fetchWithRetry(projectUrl(idOrName), { headers: jsonBearerHeaders(token) });
   if (!res.ok) return { status: res.status };
   return { project: (await res.json()) as { id: string; name: string } };
 }

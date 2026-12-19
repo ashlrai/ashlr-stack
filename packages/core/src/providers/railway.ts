@@ -1,5 +1,5 @@
 import { makeApiKeyProvider } from "./_api-key.ts";
-import { bearerHeaders, verifyJson } from "./_helpers.ts";
+import { jsonBearerHeaders, verifyJson } from "./_helpers.ts";
 
 export default makeApiKeyProvider({
   name: "railway",
@@ -16,7 +16,7 @@ export default makeApiKeyProvider({
       "https://backboard.railway.app/graphql/v2",
       {
         method: "POST",
-        headers: bearerHeaders(key, { "content-type": "application/json" }),
+        headers: jsonBearerHeaders(key),
         body: JSON.stringify({ query: "{ me { id email } }" }),
       },
       (body: { data?: { me?: { id?: string; email?: string } } }) => {

@@ -149,6 +149,14 @@ export function bearerHeaders(
   return { Authorization: `Bearer ${token}`, ...extra };
 }
 
+/** `bearerHeaders` plus a JSON `content-type`, for providers that POST/PATCH JSON. */
+export function jsonBearerHeaders(
+  token: string,
+  extra?: Record<string, string>,
+): Record<string, string> {
+  return bearerHeaders(token, { "content-type": "application/json", ...extra });
+}
+
 /** String-valued entries of a provider identity payload (other types dropped). */
 export function stringFields(body: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};

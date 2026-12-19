@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { verifyListCount } from "../providers/_api-key.ts";
-import { bearerHeaders, verifyJson } from "../providers/_helpers.ts";
+import { bearerHeaders, jsonBearerHeaders, verifyJson } from "../providers/_helpers.ts";
 
 /**
  * `verifyJson` is the one credential-check body behind every provider
@@ -110,5 +110,19 @@ describe("verifyListCount", () => {
   test("a rejected key is undefined", async () => {
     stubFetch(() => json({ error: "bad key" }, 403));
     expect(await verifyListCount("https://api.example.test/x", {}, "x", "x")).toBeUndefined();
+  });
+});
+
+describe("jsonBearerHeaders", () => {
+  test("adds a JSON content-type to the bearer header and lets extras win", () => {
+    expect(jsonBearerHeaders("tok")).toEqual({
+      Authorization: "Bearer tok",
+      "content-type": "application/json",
+    });
+    expect(jsonBearerHeaders("tok", { Accept: "application/json" })).toEqual({
+      Authorization: "Bearer tok",
+      "content-type": "application/json",
+      Accept: "application/json",
+    });
   });
 });
