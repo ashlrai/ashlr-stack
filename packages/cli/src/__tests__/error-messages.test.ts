@@ -684,6 +684,27 @@ describe("--debug", () => {
     expect(r.out).toContain("Run `stack providers`");
   });
 
+  test.each([
+    ["help", "stack --help"],
+    ["create", "stack init"],
+    ["connect", "stack add <provider>"],
+    ["whoami", "stack status"],
+    ["verify", "stack doctor"],
+    ["config", "stack status"],
+  ])("a verb from another CLI (%s) points at `%s`", (verb, command) => {
+    const r = stack([verb], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`Unknown command \`${verb}\`. Did you mean \`${command}\`?`);
+  });
+
+  test("an option missing its value shows the form to type", () => {
+    const r = stack(["add", "vercel", "--use"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(
+      "Option --use for `stack add` requires a value, for example `stack add --use <value>`.",
+    );
+  });
+
   test("takeDebugFlag leaves wrapped commands' own --debug alone", () => {
     expect(takeDebugFlag(["list", "--debug"])).toEqual({ argv: ["list"], debug: true });
     expect(takeDebugFlag(["--debug", "list"])).toEqual({ argv: ["list"], debug: true });
