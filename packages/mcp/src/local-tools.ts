@@ -5,7 +5,8 @@
  * CLI (~200 ms). The `--json` forms of `stack_providers`,
  * `stack_templates_list`, `stack_recommend`, `stack_list`, `stack_deps` and
  * `stack_projects_list` read only the embedded provider catalog, the
- * project config and the local registry — no Phantom, no network — so the
+ * project config and the local registry — no Phantom, no network — and
+ * `stack_env_show` / `stack_env_diff` add one `phantom list --json` read — so the
  * server builds the same report in-process through
  * `@ashlr/stack-core/reports`, the module the CLI commands themselves use.
  * `stack_scan` is always a `scan --json` call — its only argv is the path and
@@ -158,6 +159,20 @@ export async function runCatalogTool(
         stdout: formatJson(await buildProjectsReport()),
         stderr: "",
         code: 0,
+      };
+    }
+    case "stack_env_show":
+    case "stack_env_diff": {
+      if (input.json !== true) return undefined;
+      const { buildEnvJson } = await import("@ashlr/stack-core/reports");
+      const { payload, exitCode } = await buildEnvJson({
+        kind: name === "stack_env_show" ? "show" : "diff",
+        cwd,
+      });
+      return {
+        stdout: "error" in payload ? `${JSON.stringify(payload)}\n` : formatJson(payload),
+        stderr: "",
+        code: exitCode,
       };
     }
     default:

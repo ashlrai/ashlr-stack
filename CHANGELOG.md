@@ -6,6 +6,7 @@
 
 **Changed**
 
+- `stack_env_show` and `stack_env_diff` with `json: true` run inside the MCP server, so each call skips a ~170 ms CLI boot. The CLI and the server build the same payload from one function in core.
 - The Stack site shares the Ashlr and Phantom obsidian palette, serves its fonts and provider logos locally, and links to the ecosystem from every page.
 - An unknown option nothing is close to now lists what the command accepts (`Unknown option --yes for `stack remove`. It accepts --env, --json.`). "Did you mean" also accepts an unambiguous prefix of three or more letters, so `stack add ver` suggests `vercel`.
 - A stray positional now says where the value goes: `stack scan ./app` suggests `stack scan --path ./app`, and likewise for `--from`, `--dir`, `--file` and `--platform`. A bare group (`stack env`, `stack templates`) lists its subcommands on the error line. "Did you mean" suggestions allow one edit per three letters of a short name, so `mcp` no longer suggests `ci`. `stack providers --category` with a mistyped category suggests the nearest one. A failed `npm` step in `stack upgrade` names the exact `npm` command to run to see its error.
