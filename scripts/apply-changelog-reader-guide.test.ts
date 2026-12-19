@@ -798,6 +798,67 @@ describe("term citations by entry", () => {
 // Folded in from the former apply-changelog-reader-faq doc and test.
 const heading = "- **`stack apply` stops attempting to write placeholder secrets.**";
 
+function unclosedFences(markdown: string): string[] {
+  const unclosed: string[] = [];
+  marked.walkTokens(marked.lexer(markdown), (token) => {
+    if (token.type !== "code" || token.codeBlockStyle === "indented") return;
+
+    // Markdown permits an implicit close at the end of a block. Require an
+    // explicit matching delimiter so subsequent prose cannot be swallowed.
+    const lines = token.raw.replace(/\n+$/, "").split("\n");
+    const opener = lines[0].match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+    const closer = lines.at(-1)?.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/)?.[1];
+    if (
+      !opener ||
+      lines.length < 2 ||
+      !closer ||
+      closer[0] !== opener[0] ||
+      closer.length < opener.length
+    ) {
+      unclosed.push(lines[0]);
+    }
+  });
+  return unclosed;
+}
+
+test("every fenced block in the reader guide, including the former FAQ, closes explicitly", () => {
+  expect(unclosedFences(doc), docPath).toEqual([]);
+});
+
+test("the fence check accepts matching or longer delimiters and ignores literal code", () => {
+  const fixture = [
+    "Use ` ``` ` inline.",
+    "",
+    "````markdown",
+    "```sh",
+    "echo example",
+    "```",
+    "~~~~",
+    "`````",
+    "",
+    "> ~~~text",
+    "> example",
+    "> ~~~~ ",
+    "",
+    "    ```",
+  ].join("\r\n");
+  expect(unclosedFences(fixture)).toEqual([]);
+  expect(unclosedFences("```\n```")).toEqual([]);
+});
+
+test("the fence check rejects missing, mismatched, short and annotated closing delimiters", () => {
+  for (const [fixture, opener] of [
+    ["```", "```"],
+    ["```sh\nexample\n", "```sh"],
+    ["```sh\nexample\n~~~", "```sh"],
+    ["~~~~text\nexample\n~~~", "~~~~text"],
+    ["```sh\nexample\n```sh", "```sh"],
+    ["> ~~~text\n> example\n\nOutside the quote.", "~~~text"],
+  ]) {
+    expect(unclosedFences(fixture), fixture).toEqual([opener]);
+  }
+});
+
 test("the former reader FAQ separates the historical placeholder command from current instructions", () => {
   const upgrade = docSection("Upgrading from the old wiring");
   const subsection = (title: string) =>
