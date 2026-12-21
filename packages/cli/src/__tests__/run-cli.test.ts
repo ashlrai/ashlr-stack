@@ -55,6 +55,30 @@ describe("command errors", () => {
     expect(`${r.stdout}${r.stderr}`).toContain("USAGE stack info");
   });
 
+  test("the one-line error prints before the usage block, not buried under it", async () => {
+    const root = defineCommand({
+      meta: { name: "stack" },
+      subCommands: { list: defineCommand({ meta: { name: "list" }, run() {} }) },
+    });
+    const prior = process.exitCode;
+    const events: string[] = [];
+    const log = console.log;
+    console.log = (...a: unknown[]) => void events.push(`usage:${a.join(" ")}`);
+    try {
+      await runCli(root, ["lst"], {
+        stderr: (line) => void events.push(`error:${line}`),
+        env: {},
+      });
+    } finally {
+      console.log = log;
+      process.exitCode = prior;
+    }
+    expect(events[0]).toContain("error:");
+    expect(events[0]).toMatch(/Did you mean `?stack list`?\?/);
+    expect(events.slice(1).every((e) => e.startsWith("usage:"))).toBe(true);
+    expect(events.length).toBeGreaterThan(1);
+  });
+
   test("an unknown nested command exits 1 and identifies the command", () => {
     const r = stack(["templates", "definitely-not-a-stack-command"]);
     expect(r.code).toBe(1);

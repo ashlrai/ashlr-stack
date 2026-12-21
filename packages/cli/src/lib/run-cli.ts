@@ -103,8 +103,9 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
         io.stdout?.(JSON.stringify({ error: message }));
         io.stderr(`  ${pc.red("✗")} ${message}`);
       } else {
-        await showUsage(chain.target, chain.parent);
+        // Error first: the usage block is ~50 lines and buried the one-line cause.
         io.stderr(formatUsageError(message, io.env));
+        await showUsage(chain.target, chain.parent);
       }
       process.exitCode = EXIT_CODES.ERROR;
       return EXIT_CODES.ERROR;
@@ -132,11 +133,11 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
           return EXIT_CODES.ERROR;
         }
         const resolved = await resolveSubCommandChain(cmd, withoutDebug);
-        await showUsage(resolved.target, resolved.parent);
         const path = await commandPath(cmd, withoutDebug);
         io.stderr(
           formatUsageError(await describeUsageError(error.message, resolved.target, path), io.env),
         );
+        await showUsage(resolved.target, resolved.parent);
         process.exitCode = EXIT_CODES.ERROR;
         return EXIT_CODES.ERROR;
       } catch {
