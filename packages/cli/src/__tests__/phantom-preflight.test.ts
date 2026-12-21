@@ -137,10 +137,10 @@ describe("requirePhantom", () => {
     expect(r.status).toBe(1);
     expect(r.stdout).not.toContain("UNREACHABLE");
     const out = plain(r.stdout);
-    expect(out).toContain("Phantom Secrets isn't installed");
+    // The same sentence as `--json` and every other surface: what, why, the command.
+    expect(out).toContain(new PhantomNotInstalledError().message);
     expect(out).toContain(phantomInstallCommand() ?? phantomInstallFix());
-    if (phantomInstallCommand()) expect(out).toContain("phm.dev");
-    expect(out).toContain("re-run this command");
+    expect(out).toContain("then retry.");
     // Human output, not a JSON envelope.
     expect(out.trim().startsWith("{")).toBe(false);
   }, 25_000);

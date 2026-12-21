@@ -94,7 +94,7 @@ describe("stack sync", () => {
     const { stdout, stderr, code } = sync(f, "vercel");
     const output = stdout + stderr;
     expect(code).toBe(1);
-    expect(output).toContain("Phantom Secrets isn't installed");
+    expect(output).toContain("Phantom Secrets is not installed");
     expect(output).not.toContain("Secrets synced");
   });
 
