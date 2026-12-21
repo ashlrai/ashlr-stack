@@ -5,7 +5,7 @@ import { expect } from "bun:test";
 import { marked, type Token, type Tokens } from "marked";
 
 /** A released `##` heading: `0.1.0 (date)` or `[0.1.0] — date`, never `Unreleased`. */
-export const RELEASE_HEADING = /^(?:\[\d+\.\d+\.\d+\]|\d+\.\d+\.\d+)(?:\s|$)/;
+const RELEASE_HEADING = /^(?:\[\d+\.\d+\.\d+\]|\d+\.\d+\.\d+)(?:\s|$)/;
 
 export type Version = { heading: string; body: Token[]; raw: string };
 

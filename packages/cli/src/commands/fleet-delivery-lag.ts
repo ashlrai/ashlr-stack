@@ -97,7 +97,7 @@ const FIXTURE_SHAPE =
  * Why the report is not "ok" and what to change, for stderr. It names the
  * kind of failure only: no path and no file content, as the report requires.
  */
-export function fixtureProblem(
+function fixtureProblem(
   source: "ok" | "missing" | "invalid" | "unavailable",
   status: string,
   malformed: number,

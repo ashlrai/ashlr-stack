@@ -34,35 +34,24 @@
   --color-ink-200: #c5ccda;
   --color-ink-100: #e3e7f0;
   --color-ink-50: #F4F6FB;
-  --color-muted: #64708C;
   --color-cyan: #38BDF8;
-  --color-steel-900: var(--color-ink-900);
-  --color-steel-700: var(--color-ink-700);
   --color-steel-500: #47526b;
   --color-steel-300: var(--color-ink-300);
-  --color-steel-100: var(--color-ink-200);
   --color-blade-600: #4d50d1;
   --color-blade-500: #6366F1;
   --color-blade-400: #818CF8;
   --color-blade-300: #a6b0ff;
-  --color-blade-100: #e4e7ff;
-  --color-paper: var(--color-ink-50);
   --color-signal-ok: #7edbab;
   --color-signal-warn: #e4bf74;
   --color-signal-err: #f38c92;
   /* Existing docs and terminal utilities reference the original accent scale. */
-  --color-magenta-50: var(--color-blade-100);
-  --color-magenta-100: var(--color-blade-100);
   --color-magenta-200: var(--color-blade-300);
   --color-magenta-300: var(--color-blade-300);
   --color-magenta-400: var(--color-blade-400);
   --color-magenta-500: var(--color-blade-500);
-  --color-magenta-600: var(--color-blade-600);
-  --color-magenta-700: var(--color-blade-600);
   --font-display: "Inter Tight", Inter, system-ui, sans-serif;
   --font-sans: Inter, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --ease-industrial: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @layer base {
