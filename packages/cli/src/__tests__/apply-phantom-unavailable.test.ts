@@ -19,7 +19,7 @@ import { writePhantomShim } from "./_phantom-shim.ts";
  */
 
 const MARKER = "TODO_STACK_APPLY";
-const INSTALL_HINT = "Phantom Secrets isn't installed";
+const INSTALL_HINT = "Phantom Secrets is not installed";
 
 const newTmp = tmpDirs();
 
@@ -76,7 +76,7 @@ describe("stack apply without Phantom", () => {
     expect(code).toBe(1);
     expect(out).toContain(INSTALL_HINT);
     expect(out).toContain(phantomInstallCommand() ?? phantomInstallFix());
-    expect(out).toContain("Then re-run this command.");
+    expect(out).toContain("then retry.");
 
     // It happened at the preflight: no auto-init, no provisioning, no wiring,
     // no success outro — and no placeholder anywhere in the output.

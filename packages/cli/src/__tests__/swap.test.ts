@@ -237,7 +237,7 @@ describe("stack swap validates provider names before the Phantom preflight", () 
     const { out, code } = runWithoutPhantom(["swap", "clerkk", "auth0"], dir);
     expect(code).toBe(1);
     expect(out).toContain('Unknown provider "clerkk". Did you mean `stack swap clerk auth0`?');
-    expect(out).not.toContain("Phantom Secrets isn't installed");
+    expect(out).not.toContain("Phantom Secrets is not installed");
   });
 
   it("reports an unknown `to` provider, not the install hint", () => {
@@ -246,7 +246,7 @@ describe("stack swap validates provider names before the Phantom preflight", () 
     const { out, code } = runWithoutPhantom(["swap", "clerk", "auth00"], dir);
     expect(code).toBe(1);
     expect(out).toContain('Unknown provider "auth00". Did you mean `stack swap clerk auth0`?');
-    expect(out).not.toContain("Phantom Secrets isn't installed");
+    expect(out).not.toContain("Phantom Secrets is not installed");
   });
 
   it("still asks for Phantom once both names are valid", () => {
@@ -254,6 +254,6 @@ describe("stack swap validates provider names before the Phantom preflight", () 
     seedConfig(dir, "clerk");
     const { out, code } = runWithoutPhantom(["swap", "clerk", "auth0"], dir);
     expect(code).toBe(1);
-    expect(out).toContain("Phantom Secrets isn't installed");
+    expect(out).toContain("Phantom Secrets is not installed");
   });
 });

@@ -65,6 +65,6 @@ describe("stack add with an unknown provider", () => {
     });
     expect(r.code).toBe(1);
     expect(r.stdout).toContain("Unknown provider");
-    expect(r.stdout).not.toContain("Phantom Secrets isn't installed");
+    expect(r.stdout).not.toContain("Phantom Secrets is not installed");
   });
 });

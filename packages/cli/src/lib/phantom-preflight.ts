@@ -1,9 +1,4 @@
-import {
-  PhantomNotInstalledError,
-  jsonError,
-  phantomInstallCommand,
-  phantomInstallFix,
-} from "@ashlr/stack-core/errors";
+import { PhantomNotInstalledError, jsonError } from "@ashlr/stack-core/errors";
 import { isPhantomInstalled, removeSecret } from "@ashlr/stack-core/phantom";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors } from "../ui.ts";
@@ -14,36 +9,23 @@ import { colors } from "../ui.ts";
  * Usage:
  *   await requirePhantom();
  *
- * Returns when Phantom is installed. Otherwise prints an install hint (one
+ * Returns when Phantom is installed. Otherwise prints the install fix (one
  * JSON `{ error }` object under `json`) and exits 1, so the command body
  * never runs against a missing vault.
  */
 export async function requirePhantom(opts: { json?: boolean } = {}): Promise<void> {
   if (await isPhantomInstalled()) return;
 
+  // One sentence for every surface (`--json`, MCP, apply summaries, here):
+  // what is missing, why Stack needs it, the exact install command.
+  const error = new PhantomNotInstalledError();
   if (opts.json) {
-    // `--json` callers promise one JSON object on stdout, so the install hint
-    // goes in the error field instead of a decorated block.
-    process.stdout.write(`${JSON.stringify(jsonError(new PhantomNotInstalledError()))}\n`);
+    // `--json` callers promise one JSON object on stdout.
+    process.stdout.write(`${JSON.stringify(jsonError(error))}\n`);
     process.exit(EXIT_CODES.ERROR);
   }
-
   console.log();
-  console.log(`  ${colors.red("✗")} Phantom Secrets isn't installed.`);
-  console.log();
-  // Windows has no install command, only a release download.
-  const command = phantomInstallCommand();
-  if (command) {
-    console.log("  Stack uses Phantom for secret storage. Install it:");
-    console.log();
-    console.log(`      ${colors.bold(command)}`);
-    console.log();
-    console.log("  Or visit phm.dev for other install options.");
-  } else {
-    console.log(`  Stack uses Phantom for secret storage. ${phantomInstallFix()}.`);
-  }
-  console.log();
-  console.log("  Then re-run this command.");
+  console.log(`  ${colors.red("✗")} ${error.message}`);
   console.log();
   process.exit(EXIT_CODES.ERROR);
 }
