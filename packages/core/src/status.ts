@@ -1,7 +1,7 @@
 import { type StackConfig, hasConfig, readConfig } from "./config.ts";
+import { type ServiceReportEntry, serviceReportEntries } from "./list.ts";
 import { INIT_STEP, INSTALL_STEP, type NextStep, PROVIDERS_STEP } from "./next-step.ts";
 import { PhantomTimeoutError, listSecrets, probePhantomInstalled } from "./phantom.ts";
-import { type ServiceReportEntry, serviceReportEntries } from "./reports.ts";
 
 /**
  * Run independent `stack status` probes together.

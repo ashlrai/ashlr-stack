@@ -1,32 +1,14 @@
 /**
- * Human-formatted `stack list` and `stack status` text, shared by the CLI
- * commands and the MCP server. The MCP server used to spawn the CLI (a fresh
+ * Human-formatted `stack status` text, shared by the CLI commands and the MCP
+ * server (`stack list` lives in list.ts). The MCP server used to spawn the CLI (a fresh
  * Node boot, ~200 ms) for every non-JSON call; with the renderers here it
  * serves them in-process. The CLI passes its picocolors; the server passes
  * `plain`, which matches what a piped child printed.
  */
 
-import type { StackConfig } from "./config.ts";
+import { type Paint, plain } from "./list.ts";
 import { formatNextStep } from "./next-step.ts";
 import { type LoadedStatus, STATUS_CHECK_TIMEOUT_MS, buildStatusReport } from "./status.ts";
-
-/** The subset of picocolors the renderers use. */
-export interface Paint {
-  bold(s: string): string;
-  dim(s: string): string;
-  green(s: string): string;
-  red(s: string): string;
-  cyan(s: string): string;
-}
-
-const identity = (s: string): string => s;
-export const plain: Paint = {
-  bold: identity,
-  dim: identity,
-  green: identity,
-  red: identity,
-  cyan: identity,
-};
 
 const TIMED_OUT = `(timed out after ${STATUS_CHECK_TIMEOUT_MS / 1000}s)`;
 
@@ -58,26 +40,5 @@ export function statusLines(loaded: LoadedStatus, c: Paint = plain): string[] {
     lines.push("");
   }
   lines.push(`  ${formatNextStep(buildStatusReport(loaded).next_step)}`, "");
-  return lines;
-}
-
-/** Human lines for `stack list`, one `console.log` each. */
-export function listLines(config: StackConfig, c: Paint = plain): string[] {
-  const entries = Object.entries(config.services);
-  if (entries.length === 0) return [c.dim("No services yet. Try `stack add supabase`.")];
-  const lines = [
-    "",
-    c.bold(`  ${config.stack.project_id}  `) + c.dim(`(${entries.length} services)`),
-    "",
-  ];
-  for (const [name, entry] of entries) {
-    const mcp = entry.mcp ? c.cyan(` mcp:${entry.mcp}`) : "";
-    const region = entry.region ? c.dim(` @${entry.region}`) : "";
-    lines.push(
-      `  ${c.green("●")} ${c.bold(name)}${region}${mcp}`,
-      `    ${c.dim("resource:")} ${entry.resource_id ?? "-"}   ${c.dim("secrets:")} ${entry.secrets.join(", ") || "-"}`,
-    );
-  }
-  lines.push("");
   return lines;
 }
