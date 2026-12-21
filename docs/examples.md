@@ -1,6 +1,6 @@
 # Copy-paste examples
 
-These `stack` commands exit 0 with no account on the published CLI: `stack providers --json`, `stack recommend "B2B SaaS with auth, AI, and payments" --json`, `stack scan --json`, `stack onboard --json`, and `stack doctor --ecosystem --json`. Verified December 18, 2026: the published 0.3.19 CLI and MCP manifests declare Node.js 20 or newer, and `stack templates list --json` exits 0 and lists the bundled starter templates. Check `stack <command> --help` on your install before you rely on a flag.
+These `stack` commands exit 0 with no account on the published CLI: `stack providers --json`, `stack recommend "B2B SaaS with auth, AI, and payments" --json`, `stack scan --json`, `stack onboard --json`, and `stack doctor --ecosystem --json`. Verified December 21, 2026: the published 0.3.21 CLI and MCP manifests declare Node.js 20 or newer, and `stack templates list --json` exits 0 and lists the bundled starter templates. Check `stack <command> --help` on your install before you rely on a flag.
 
 Agent indexes: [llms.txt](https://stack.ashlr.ai/llms.txt) and [llms-full.txt](https://stack.ashlr.ai/llms-full.txt).
 

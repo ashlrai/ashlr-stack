@@ -160,7 +160,7 @@ describe("site facts: sources of truth agree", () => {
       );
     }
   });
-  test("a later public pointer does not extend the verified 0.3.19 runtime claim", async () => {
+  test("a later public pointer does not extend the verified 0.3.21 runtime claim", async () => {
     // The public pointer records a version, not that release's engines metadata.
     const later = { ...facts, publishedVersion: "0.4.0" };
     const mcp = JSON.parse(await renderMcpJson(later));
@@ -172,7 +172,7 @@ describe("site facts: sources of truth agree", () => {
       openapi.info.description,
     ]) {
       expect(description).toContain(
-        "0.3.19 CLI and MCP packages declare Node.js 20 or newer; inspect other releases’ engines.",
+        "0.3.21 CLI and MCP packages declare Node.js 20 or newer; inspect other releases’ engines.",
       );
       expect(description).not.toContain("0.4.0 CLI and MCP packages declare Node.js");
       expect(description).toContain("is 0.4.0.");

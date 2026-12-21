@@ -6,7 +6,7 @@
  * See scripts/gen-site-facts.ts for the source of each value.
  */
 export const SOURCE_VERSION = "0.3.21";
-export const PUBLISHED_VERSION = "0.3.19";
+export const PUBLISHED_VERSION = "0.3.21";
 export const PROVIDER_COUNT = 39;
 export const PROVIDER_CATEGORY_COUNT = 13;
 export const TEMPLATE_COUNT = 7;
@@ -22,9 +22,9 @@ export const PLUGIN_SLASH_COMMANDS: string[] = [
 ];
 export const INSTALL_CMD = "curl -fsSL stack.ashlr.ai/install.sh | bash";
 export const INSTALL_CMD_HTTPS = "curl -fsSL https://stack.ashlr.ai/install.sh | bash";
-export const INSTALL_BUN_ALL = "bun add -g @ashlr/stack@0.3.19 ashlr-stack-mcp@0.3.19";
-export const INSTALL_NPM_ALL = "npm i -g @ashlr/stack@0.3.19 ashlr-stack-mcp@0.3.19";
+export const INSTALL_BUN_ALL = "bun add -g @ashlr/stack@0.3.21 ashlr-stack-mcp@0.3.21";
+export const INSTALL_NPM_ALL = "npm i -g @ashlr/stack@0.3.21 ashlr-stack-mcp@0.3.21";
 export const PHANTOM_BREW = "brew install ashlrai/phantom/phantom";
 export const PHANTOM_NPM = "npm i -g phantom-secrets";
 export const MCP_STDIO_CONFIG =
-  '{\n  "mcpServers": {\n    "ashlr-stack": {\n      "command": "npx",\n      "args": [\n        "-y",\n        "-p",\n        "@ashlr/stack@0.3.19",\n        "-p",\n        "ashlr-stack-mcp@0.3.19",\n        "ashlr-stack-mcp"\n      ]\n    }\n  }\n}';
+  '{\n  "mcpServers": {\n    "ashlr-stack": {\n      "command": "npx",\n      "args": [\n        "-y",\n        "-p",\n        "@ashlr/stack@0.3.21",\n        "-p",\n        "ashlr-stack-mcp@0.3.21",\n        "ashlr-stack-mcp"\n      ]\n    }\n  }\n}';

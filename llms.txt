@@ -22,7 +22,7 @@ Agents (Phantom and other coding agents) work on this repo through branches and 
 
 ## Read-only commands
 
-No account. These print JSON and write nothing. Node.js 20 or newer matches the engines field of the published 0.3.19 packages.
+No account. These print JSON and write nothing. Node.js 20 or newer matches the engines field of the published 0.3.21 packages.
 
 ```bash
 npx -y -p @ashlr/stack stack providers --json
