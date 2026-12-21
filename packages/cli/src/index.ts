@@ -192,6 +192,14 @@ const mainDef: CommandDef = {
       },
       () => import("./commands/fleet-lanes.ts").then((m) => m.fleetLanesCommand),
     ),
+    "fleet-freshness": lazyCommand(
+      {
+        name: "fleet-freshness",
+        description:
+          "Report guardian status age, last job event age and oldest queued work per lane.",
+      },
+      () => import("./commands/fleet-freshness.ts").then((m) => m.fleetFreshnessCommand),
+    ),
     "fleet-supply": lazyCommand(
       {
         name: "fleet-supply",

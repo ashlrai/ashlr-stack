@@ -24,6 +24,7 @@ listed here too, but that test only checks the `fleet-*.ts` files.
 | `fleet-bets` | Score leader bets by joining queue ledger ids with dispatch state and job outcomes. |
 | `fleet-collisions` | Rank touched files by open conflicting PR count from one repository's gh JSON. |
 | `fleet-delivery-lag` | Report undeployed merged commits and merge wait from a read-only JSON fixture. |
+| `fleet-freshness` | Report guardian status age, last job event age and oldest waiting job per lane. |
 | `fleet-graph` | Emit schema-versioned fleet pool, job, and repository nodes and edges. |
 | `fleet-gc` | Dry-run report classifying fleet worktrees as preserved or collect-candidates. |
 | `fleet-lag` | Report per-repo commits since latest tag, tag age and median merge time for the last 20 PRs. |
@@ -53,6 +54,7 @@ listed here too, but that test only checks the `fleet-*.ts` files.
 - **fleet-collisions** — `--file` (JSON input; omit or `-` for stdin),
   `--json`.
 - **fleet-delivery-lag** — `--fixture` (required JSON snapshot), `--json`.
+- **fleet-freshness** — `--runs` (default `~/.ashlr-runs`), `--json`.
 - **fleet-graph** — `--json`, `--queue`, `--router`.
 - **fleet-gc** — `--json`, `--root`, `--runs`, `--queue`, `--reapIdleHours`,
   `--emptyIdleHours`, `--budgetSeconds`, `--ghBin`, `--lsofBin`, `--ghMax`,
@@ -123,5 +125,20 @@ Stacksync writes — one record per execution, with per-stage timings, row
 counts and the last error. `JOB_RUN_SCHEMA` in
 `packages/core/src/fleet/sheet-status.ts` is the schema tag every record
 carries. This repo only reads the table; nothing here writes records.
+
+## Fleet freshness
+
+Run `stack fleet-freshness` for a plain-language status view or add `--json`
+for the typed, schemaVersion 1 report. It reads the guardian heading in
+`supervisor/status-main-guardian.md` in the local host's time zone, job-scoped
+events in the last 32 MiB of `metrics/jobs.jsonl`, and waiting jobs from
+`queue/ready.tsv` with lane names from `queue/slots.json`.
+Guardian and job event ages over 30 minutes are stale. For each lane, the
+oldest waiting job's observed enqueue age is stale after six hours.
+Parked jobs are excluded. Missing enqueue evidence, including a launch
+since the last enqueue, produces an unknown age. If any queued job's age
+is unknown, the lane's oldest age is unknown too. A known empty lane
+has `queued: 0` and `oldest: null`. Unreadable queue data has `queued: null`.
+The report includes source read status and never substitutes file modification times.
 
 For authoring and reviewing fleet jobs, see [Fleet job prompts](fleet-job-prompts.md).

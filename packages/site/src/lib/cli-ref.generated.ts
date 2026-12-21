@@ -563,6 +563,28 @@ export const CLI_COMMANDS: CliCommand[] = [
     ],
   },
   {
+    name: "stack fleet-freshness",
+    description: "Report guardian status age, last job event age and oldest queued work per lane.",
+    synopsis: "stack fleet-freshness [--runs <runs>] [--json]",
+    flags: [
+      {
+        name: "runs",
+        synopsis: "--runs <runs>",
+        type: "string",
+        description: "Fleet runs directory (default: ~/.ashlr-runs).",
+      },
+      {
+        name: "json",
+        synopsis: "--json",
+        type: "boolean",
+        description: "Emit schemaVersion 1 JSON.",
+      },
+    ],
+    examples: [{ command: "stack fleet-freshness" }, { command: "stack fleet-freshness --json" }],
+    notes:
+      "Read-only. Reports guardian and latest job event age (stale after 30 minutes), and oldest observed enqueue age for waiting jobs per lane (stale after six hours). Uses the guardian status heading, the last 32 MiB of metrics/jobs.jsonl, queue/ready.tsv and queue/slots.json. Unknown inputs or missing enqueue evidence are explicit. Empty lanes have no oldest age.",
+  },
+  {
     name: "stack fleet-supply",
     description:
       "Report hourly launches, observed lane idle minutes, restock errors and UTF-8 queue splits.",
