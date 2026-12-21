@@ -56,18 +56,25 @@ const turso: Provider = {
   },
 
   async provision(ctx, auth, opts: ProvisionOpts): Promise<Resource> {
-    const orgs = await fetchOrganizations(auth.token);
-    if (orgs.length === 0)
-      throw new StackError("TURSO_NO_ORGS", "The Turso token cannot see any organization.");
-    const orgSlug = (opts.hints?.orgSlug as string | undefined) ?? orgs[0].slug;
     if (opts.existingResourceId) {
+      // Adopting a database needs no organization lookup, and a bare name has no org to adopt from.
       const [existingOrg, dbName] = opts.existingResourceId.split("/");
+      if (!existingOrg || !dbName) {
+        throw new StackError(
+          "TURSO_RESOURCE_ID_INVALID",
+          `Turso database ids look like <organization>/<database>; got "${opts.existingResourceId}".`,
+        );
+      }
       return {
         id: opts.existingResourceId,
         displayName: dbName,
         meta: { org_slug: existingOrg, db_name: dbName },
       };
     }
+    const orgs = await fetchOrganizations(auth.token);
+    if (orgs.length === 0)
+      throw new StackError("TURSO_NO_ORGS", "The Turso token cannot see any organization.");
+    const orgSlug = (opts.hints?.orgSlug as string | undefined) ?? orgs[0].slug;
     const dbName = generatedResourceName();
     const group = (opts.hints?.group as string | undefined) ?? "default";
     const res = await fetchWithRetry(`${API}/organizations/${orgSlug}/databases`, {
