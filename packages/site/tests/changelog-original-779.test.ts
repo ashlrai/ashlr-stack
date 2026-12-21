@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { marked, type Tokens } from "marked";
+import { listItems } from "./changelog-markdown";
 
 // The "directory-valued" entry excerpted from packages/site/src/data/CHANGELOG.md, release 0.3.0.
 const fixture = readFileSync(join(import.meta.dir, "__fixtures__/changelog-original-779.md"), "utf8");
@@ -9,22 +10,15 @@ const published = readFileSync(join(import.meta.dir, "../src/data/CHANGELOG.md")
 
 const ENTRY = "MCP binary resolution ignores directory-valued package binaries and falls back to PATH (#306).";
 
-function entries(markdown: string): Tokens.ListItem[] {
-  return marked
-    .lexer(markdown)
-    .filter((t): t is Tokens.List => t.type === "list")
-    .flatMap((list) => list.items);
-}
-
 test("the parsed entry keeps its internal hyphen and full text", () => {
-  const found = entries(fixture);
+  const found = listItems(fixture);
   expect(found).toHaveLength(1);
   expect(found[0].text).toBe(ENTRY);
   expect(found[0].text).toContain("directory-valued");
 });
 
 test("a hyphen inside the text does not split the entry or add a heading", () => {
-  expect(entries(fixture)).toHaveLength(1);
+  expect(listItems(fixture)).toHaveLength(1);
   expect(
     marked
       .lexer(fixture)
@@ -39,5 +33,5 @@ test("the rendered entry keeps the hyphenated word and the issue reference", asy
 });
 
 test("the fixture entry is still present verbatim in the published changelog", () => {
-  expect(entries(published).map((e) => e.text)).toContain(ENTRY);
+  expect(listItems(published).map((e) => e.text)).toContain(ENTRY);
 });

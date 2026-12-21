@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { marked, type Token, type Tokens } from "marked";
+import { marked, type Token } from "marked";
+import { listItems, findTokens } from "./changelog-markdown";
 
 const fixture = readFileSync(join(import.meta.dir, "__fixtures__/changelog-link-wrapped.md"), "utf8");
 
@@ -9,16 +10,10 @@ type Link = { text: string; href: string };
 
 /** Links found anywhere inside one token tree, in source order. */
 function links(tokens: Token[]): Link[] {
-  return tokens.flatMap((t) => {
-    const children = (t as { tokens?: Token[] }).tokens ?? [];
-    return [...(t.type === "link" ? [{ text: t.text, href: t.href }] : []), ...children.length ? links(children) : []];
-  });
+  return findTokens(tokens, "link").map((t) => ({ text: t.text, href: t.href }));
 }
 
-const items = marked
-  .lexer(fixture)
-  .filter((t): t is Tokens.List => t.type === "list")
-  .flatMap((list) => list.items);
+const items = listItems(fixture);
 
 test("a link whose label wraps across lines keeps its text and destination", () => {
   expect(links(items[0].tokens)).toEqual([

@@ -1,30 +1,13 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { marked, type Token } from "marked";
+import { marked } from "marked";
 import { latestReleaseFromChangelog } from "../scripts/gen-site-facts";
+import { parseVersions } from "./changelog-markdown";
 
 const fixture = readFileSync(join(import.meta.dir, "__fixtures__/changelog-final-entry-no-newline.md"), "utf8");
 // The same H1 strip the /docs/changelog page applies before rendering.
 const render = (md: string) => marked.parse(md.replace(/^#\s+Changelog\s*\n+/, ""), { gfm: true, breaks: false }) as string;
-
-const VERSION = /^(?:\[\d+\.\d+\.\d+\]|\d+\.\d+\.\d+)(?:\s|$)/;
-
-/** Released versions in source order; `raw` is the body's exact source text. */
-function parseVersions(markdown: string): { heading: string; body: Token[]; raw: string }[] {
-  const versions: { heading: string; body: Token[]; raw: string }[] = [];
-  let current: { heading: string; body: Token[]; raw: string } | null = null;
-  for (const token of marked.lexer(markdown)) {
-    if (token.type === "heading" && token.depth <= 2) {
-      current = token.depth === 2 && VERSION.test(token.text) ? { heading: token.text, body: [], raw: "" } : null;
-      if (current) versions.push(current);
-    } else if (current) {
-      current.body.push(token);
-      current.raw += token.raw;
-    }
-  }
-  return versions;
-}
 
 test("fixture really ends mid-line, inside the final entry", () => {
   expect(fixture.endsWith("\n")).toBe(false);

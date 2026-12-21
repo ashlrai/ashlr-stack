@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { stripMarkdownCode } from "./repo-hygiene.ts";
 
 const root = join(import.meta.dir, "..");
 const docUrl = new URL("../docs/apply-changelog-reader-glossary.md", import.meta.url);
@@ -13,13 +14,6 @@ const glossaryRows = () =>
   section("Other words in the entries")
     .split("\n")
     .filter((line) => line.startsWith("| ") && !line.startsWith("| Word ") && !line.startsWith("| --- "));
-
-function stripMarkdownCode(markdown: string): string {
-  return markdown
-    .replace(/```[\s\S]*?(?:```|$)/g, " ")
-    .replace(/~~~[\s\S]*?(?:~~~|$)/g, " ")
-    .replace(/`[^`\n]*`/g, " ");
-}
 
 function githubSlug(heading: string): string {
   return heading

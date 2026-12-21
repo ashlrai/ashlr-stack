@@ -1,20 +1,13 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { marked, type Tokens } from "marked";
+import { marked } from "marked";
+import { listItems } from "./changelog-markdown";
 
 const siteChangelog = readFileSync(join(import.meta.dir, "../src/data/CHANGELOG.md"), "utf8");
 
-/** All list items from the Markdown, with their raw and parsed text. */
-function allItems(markdown: string): Tokens.ListItem[] {
-  return marked
-    .lexer(markdown)
-    .filter((t): t is Tokens.List => t.type === "list")
-    .flatMap((list) => list.items);
-}
-
 test("site changelog entry with a colon retains the colon and text on both sides", () => {
-  const items = allItems(siteChangelog);
+  const items = listItems(siteChangelog);
   const fleetDiagnostics = items.find((item) => item.text.startsWith("Fleet diagnostics:"));
   expect(fleetDiagnostics).toBeDefined();
 
@@ -34,7 +27,7 @@ test("site changelog entry with a colon retains the colon and text on both sides
 });
 
 test("site changelog entry with a mid-sentence colon preserves surrounding text", () => {
-  const items = allItems(siteChangelog);
+  const items = listItems(siteChangelog);
   const fleetJsonl = items.find((item) => item.text.startsWith("Fleet JSONL reads"));
   expect(fleetJsonl).toBeDefined();
 
@@ -57,7 +50,7 @@ test("colons in the site changelog do not produce heading or definition tokens",
   expect(definitions).toEqual([]);
 
   // Every "Fleet diagnostics:" style entry stays as a list item, not a heading.
-  const items = allItems(siteChangelog);
+  const items = listItems(siteChangelog);
   const withColon = items.filter((item) => item.text.includes(":"));
   expect(withColon.length).toBeGreaterThan(0);
 });
