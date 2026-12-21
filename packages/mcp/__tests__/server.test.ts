@@ -303,7 +303,7 @@ describe("MCP CLI completion", () => {
     });
     try {
       await fixtureClient.connect(fixtureTransport);
-      const result = await fixtureClient.callTool({ name: "stack_providers", arguments: {} });
+      const result = await fixtureClient.callTool({ name: "stack_projects_list", arguments: {} });
       expect(result.isError).toBe(isError);
       expect(result.content).toEqual([{ type: "text", text: "inert" }]);
     } finally {
@@ -334,7 +334,7 @@ describe("MCP spawn failure hints", () => {
       try {
         await fixtureClient.connect(fixtureTransport);
         const result = (await fixtureClient.callTool({
-          name: "stack_providers",
+          name: "stack_projects_list",
           arguments: {},
         })) as { isError?: boolean; content: Array<{ text: string }> };
         expect(result.isError).toBe(true);

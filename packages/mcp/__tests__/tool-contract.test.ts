@@ -101,7 +101,11 @@ test("live tools reject missing required fields and every wrong field type witho
 // CLI: their result is the real report, and the fixture marker stays absent.
 const IN_PROCESS = new Set(["stack_scan"]);
 // Human-text reads answered in-process: no JSON, no dispatch.
-const IN_PROCESS_TEXT = new Map([["stack_status", "Ashlr Stack"]]);
+const IN_PROCESS_TEXT = new Map([
+  ["stack_status", "Ashlr Stack"],
+  ["stack_providers", "providers total. Add one with: stack add <name>"],
+  ["stack_templates_list", "· nextjs-supabase-posthog"],
+]);
 
 test("omitting optional arguments remains valid for every live tool without required fields", async () => {
   for (const tool of tools.filter((tool) => !tool.inputSchema.required?.length)) {

@@ -14,8 +14,10 @@
  * the same pipeline the CLI runs.
  * Anything stateful (`recommend` with `save: true`, which writes a recipe
  * into the project `cwd`) still spawns the CLI unchanged. Non-JSON
- * `stack_list` and `stack_status` render the CLI's text in-process through
- * `@ashlr/stack-core/human`; other non-JSON invocations spawn.
+ * `stack_list`, `stack_status`, `stack_providers` and `stack_templates_list`
+ * render the CLI's text in-process through the renderers the commands use
+ * (`@ashlr/stack-core/list`, `/human`, `/reports`); other non-JSON
+ * invocations spawn.
  */
 
 // Static, not `await import()`: cwd.ts already loads errors.ts on the server's
@@ -29,6 +31,14 @@ interface StackResult {
   stdout: string;
   stderr: string;
   code: number;
+}
+
+/**
+ * A command's human text as the spawned CLI printed it on a pipe: the intro
+ * banner (clack's `intro` with colors off), then one line per `console.log`.
+ */
+function humanText(title: string, lines: string[]): string {
+  return `┌   ${title} \n${lines.join("\n")}\n`;
 }
 
 /**
@@ -64,13 +74,18 @@ export async function runCatalogTool(
       };
     }
     case "stack_providers": {
-      if (input.json !== true) return undefined;
-      const { buildProvidersReport, resolveProviderCategory, unknownCategoryMessage } =
-        await import("@ashlr/stack-core/reports");
+      const {
+        buildProvidersReport,
+        providersLines,
+        resolveProviderCategory,
+        unknownCategoryMessage,
+      } = await import("@ashlr/stack-core/reports");
       let category: string | undefined;
       if (typeof input.category === "string" && input.category.trim()) {
         const match = resolveProviderCategory(input.category);
         if (!match) {
+          // Human text: the CLI owns its error rendering and exit code.
+          if (input.json !== true) return undefined;
           return {
             stdout: `${JSON.stringify({ error: unknownCategoryMessage(input.category) })}\n`,
             stderr: "",
@@ -79,17 +94,24 @@ export async function runCatalogTool(
         }
         category = match;
       }
+      const report = await buildProvidersReport(category);
       return {
-        stdout: formatJson(await buildProvidersReport(category)),
+        stdout:
+          input.json === true
+            ? formatJson(report)
+            : humanText("stack providers", providersLines(report)),
         stderr: "",
         code: 0,
       };
     }
     case "stack_templates_list": {
-      if (input.json !== true) return undefined;
-      const { buildTemplatesReport } = await import("@ashlr/stack-core/reports");
+      const { buildTemplatesReport, templatesLines } = await import("@ashlr/stack-core/reports");
+      const report = await buildTemplatesReport();
+      if (input.json === true) return { stdout: formatJson(report), stderr: "", code: 0 };
+      // An empty catalog is the CLI's own closing line; a bundle always has templates.
+      if (report.total === 0) return undefined;
       return {
-        stdout: formatJson(await buildTemplatesReport()),
+        stdout: humanText("stack templates", templatesLines(report.templates.map((t) => t.name))),
         stderr: "",
         code: 0,
       };

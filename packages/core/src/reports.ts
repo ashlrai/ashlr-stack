@@ -12,6 +12,7 @@ import { type RecommendOutput, formatRecommendOutput } from "./ai/recommend-outp
 import { PROVIDERS_REF, PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
 import type { StackConfig } from "./config.ts";
 import { PhantomNotInstalledError, closestName, explainUnexpected } from "./errors.ts";
+import { type Paint, plain } from "./list.ts";
 import { getProvider, listProviderNames } from "./providers/index.ts";
 
 // ── providers ────────────────────────────────────────────────────────────────
@@ -121,6 +122,38 @@ export async function buildTemplatesReport(): Promise<TemplatesReport> {
     });
   }
   return { schema: "ashlr.stack.templates/v1", total: templates.length, templates };
+}
+
+/**
+ * Human lines for `stack providers`, one `console.log` each, after the
+ * command's intro banner. Shared with the MCP server, which serves the
+ * default (non-JSON) `stack_providers` call in-process with `plain`.
+ */
+export function providersLines(report: ProvidersReport, c: Paint = plain): string[] {
+  const byCategory = new Map<string, ProviderRow[]>();
+  for (const p of report.providers) {
+    const rows = byCategory.get(p.category);
+    if (rows) rows.push(p);
+    else byCategory.set(p.category, [p]);
+  }
+  const lines = [""];
+  for (const category of [...byCategory.keys()].sort()) {
+    lines.push(`  ${c.bold(category)}`);
+    for (const p of byCategory.get(category) ?? []) {
+      lines.push(
+        `    ${c.cyan("·")} ${p.name.padEnd(12)} ${c.dim(`(${p.authKind})`)}  ${p.displayName}`,
+      );
+    }
+    lines.push("");
+  }
+  const scope = report.category ? `in ${report.category}` : "total";
+  lines.push(c.dim(`  ${report.total} providers ${scope}. Add one with: stack add <name>`), "");
+  return lines;
+}
+
+/** Human lines for `stack templates list`, after the intro banner. */
+export function templatesLines(names: string[], c: Paint = plain): string[] {
+  return ["", ...names.map((name) => `  ${c.cyan("·")} ${c.bold(name)}`), ""];
 }
 
 // ── recommend ────────────────────────────────────────────────────────────────

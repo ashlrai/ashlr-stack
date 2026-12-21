@@ -4,11 +4,14 @@
  * stack_projects_list / stack_scan) are served in-process instead of spawning
  * the CLI: they read only the embedded provider catalog, the project config,
  * the local registry and the project directory listing. A marker file written
- * by a fake STACK_BIN proves no dispatch happened; the same tools' non-JSON
- * and stateful (`save`) forms still reach the CLI.
+ * by a fake STACK_BIN proves no dispatch happened. The human text of
+ * stack_list, stack_status, stack_providers and stack_templates_list is
+ * rendered in-process too and must equal what the CLI prints; the other
+ * tools' non-JSON and stateful (`save`) forms still reach the CLI.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,6 +25,21 @@ let client: Client;
 
 function text(res: { content: unknown }): string {
   return (res.content as Array<{ type: string; text: string }>)[0]?.text ?? "";
+}
+
+// What the server's spawned CLI printed for the same call: no colors, on a pipe.
+function cliText(args: string[]): string {
+  const run = spawnSync(
+    process.execPath,
+    ["run", join(import.meta.dir, "../../cli/src/index.ts"), ...args],
+    {
+      cwd: root,
+      env: { HOME: root, USERPROFILE: root, PATH: process.env.PATH ?? "", NO_COLOR: "1", CI: "1" },
+      encoding: "utf-8",
+    },
+  );
+  expect(run.status).toBe(0);
+  return run.stdout;
 }
 
 beforeAll(async () => {
@@ -103,9 +121,43 @@ describe("catalog tools served in-process", () => {
     expect(existsSync(marker)).toBe(true);
   }, 15_000);
 
-  test("stack_providers without json still invokes the CLI", async () => {
+  test("stack_providers without json renders the CLI's text in-process", async () => {
     rmSync(marker, { force: true });
     const res = await client.callTool({ name: "stack_providers", arguments: {} });
+    expect(res.isError).toBe(false);
+    expect(text(res)).toBe(cliText(["providers"]).trim());
+    expect(text(res)).toContain("providers total. Add one with: stack add <name>");
+    expect(existsSync(marker)).toBe(false);
+  }, 30_000);
+
+  test("stack_providers with a category renders that category's text in-process", async () => {
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_providers", arguments: { category: "AI" } });
+    expect(res.isError).toBe(false);
+    expect(text(res)).toBe(cliText(["providers", "--category", "AI"]).trim());
+    expect(text(res)).toContain("providers in ai.");
+    expect(existsSync(marker)).toBe(false);
+  }, 30_000);
+
+  test("stack_providers with an unknown category and no json still invokes the CLI", async () => {
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_providers", arguments: { category: "nope" } });
+    expect(text(res)).toBe("contract fixture");
+    expect(existsSync(marker)).toBe(true);
+  }, 15_000);
+
+  test("stack_templates_list without json renders the CLI's text in-process", async () => {
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_templates_list", arguments: {} });
+    expect(res.isError).toBe(false);
+    expect(text(res)).toBe(cliText(["templates", "list"]).trim());
+    expect(text(res)).toContain("· nextjs-supabase-posthog");
+    expect(existsSync(marker)).toBe(false);
+  }, 30_000);
+
+  test("stack_projects_list without json still invokes the CLI", async () => {
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_projects_list", arguments: {} });
     expect(res.isError).toBe(false);
     expect(text(res)).toBe("contract fixture");
     expect(existsSync(marker)).toBe(true);
@@ -244,10 +296,28 @@ describe("catalog tools served in-process", () => {
 });
 
 describe("runCatalogTool", () => {
+  test("human providers and templates text is byte-identical to the CLI's stdout", async () => {
+    for (const json of [undefined, false]) {
+      expect(await runCatalogTool("stack_providers", { json })).toEqual({
+        stdout: cliText(["providers"]),
+        stderr: "",
+        code: 0,
+      });
+    }
+    expect(await runCatalogTool("stack_providers", { category: " Database " })).toEqual({
+      stdout: cliText(["providers", "--category", " Database "]),
+      stderr: "",
+      code: 0,
+    });
+    expect(await runCatalogTool("stack_templates_list", {})).toEqual({
+      stdout: cliText(["templates", "list"]),
+      stderr: "",
+      code: 0,
+    });
+  }, 30_000);
+
   test("returns undefined for non-catalog tools and non-JSON catalog calls", async () => {
-    await expect(runCatalogTool("stack_providers", {})).resolves.toBeUndefined();
-    await expect(runCatalogTool("stack_providers", { json: false })).resolves.toBeUndefined();
-    await expect(runCatalogTool("stack_templates_list", {})).resolves.toBeUndefined();
+    await expect(runCatalogTool("stack_providers", { category: "nope" })).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_list", {}, "/nonexistent-stack-dir")).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_deps", {})).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_projects_list", {})).resolves.toBeUndefined();
