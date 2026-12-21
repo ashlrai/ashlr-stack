@@ -79,7 +79,7 @@ describe("supabase provider contract (mocked fetch)", () => {
 
   test("several organizations default to the first, say so, and honour the region hint", async () => {
     let created: Record<string, string> | undefined;
-    respond((u, init) => {
+    respond((_u, init) => {
       if (init?.method === "POST") {
         created = JSON.parse(String(init.body));
         return json({ id: "newref", name: "n", region: "ap-southeast-1", organization_id: "o1" });
