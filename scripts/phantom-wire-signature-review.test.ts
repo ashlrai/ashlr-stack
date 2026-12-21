@@ -1,25 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
-import { extractMarkdownLinks, stripMarkdownCode } from "./repo-hygiene.ts";
+import { relativeLinkTargets } from "./markdown-test-helpers.ts";
+import { stripMarkdownCode } from "./repo-hygiene.ts";
 
 const docUrl = new URL("../docs/phantom-wire-signature-review.md", import.meta.url);
-
-function relativeLinks(markdown: string): string[] {
-  const stripped = stripMarkdownCode(markdown);
-  const links = extractMarkdownLinks(stripped);
-  const referenceDefinitions = new Map<string, string>();
-
-  for (const match of stripped.matchAll(/^\[([^\]]+)\]:\s*(\S+)$/gm)) {
-    referenceDefinitions.set(match[1]!.trim().toLowerCase(), match[2]!);
-  }
-
-  for (const match of stripped.matchAll(/\[[^\]]+\]\[([^\]]+)\]/g)) {
-    const target = referenceDefinitions.get(match[1]!.trim().toLowerCase());
-    if (target) links.push(target);
-  }
-
-  return links.filter((target) => !/^(?:[/\\?])/i.test(target));
-}
 
 function markdownHeadingSlugs(markdown: string): Set<string> {
   const headings = new Set<string>();
@@ -37,7 +21,7 @@ function resolves(destination: string): boolean {
 }
 
 test("Phantom signature review links resolve to local files and headings offline", () => {
-  const links = relativeLinks(readFileSync(docUrl, "utf8"));
+  const links = relativeLinkTargets(readFileSync(docUrl, "utf8"));
   expect(links.length).toBeGreaterThan(0);
   for (const destination of links) {
     expect(resolves(destination), `Broken link in Phantom signature review: ${destination}`).toBe(
@@ -77,7 +61,7 @@ test("signature review link check detects missing files, directories and heading
     `[release]: ${valid[1]}`,
   ].join("\n");
 
-  const links = relativeLinks(fixture);
+  const links = relativeLinkTargets(fixture);
   expect(links).toEqual([valid[0], valid[2], ...broken, valid[1]]);
   expect(links.filter((destination) => !resolves(destination))).toEqual(broken);
 });

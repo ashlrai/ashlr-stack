@@ -1,15 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { WEBHOOK_PROVIDERS, verificationHintFor, webhookStubFor } from "../packages/core/src/ai/phantom-wire.ts";
+import { occurrenceCount } from "./markdown-test-helpers.ts";
 
 const VERIFICATION_REMINDER = "TODO(security): signature verification is NOT implemented here.";
 const BODY_READ_LINE = "const body = await req.text();";
 const SUCCESS_RESPONSE_LINE = 'return new Response("ok", { status: 200 });';
 const DOCUMENTED_REMINDER_LINE = `//   // ${VERIFICATION_REMINDER}`;
-
-function occurrenceCount(text: string, needle: string): number {
-  return text.split(needle).length - 1;
-}
 
 function expectDocumentedReminderOccursOnce(inventory: string): void {
   expect(occurrenceCount(inventory, DOCUMENTED_REMINDER_LINE)).toBe(1);

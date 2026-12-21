@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { releaseSection } from "./markdown-test-helpers.ts";
 
 const root = join(import.meta.dir, "..");
 const docPath = join(root, "docs/changelog-placeholder-timeline.md");
@@ -16,14 +17,6 @@ const ORIGINAL_ENTRY_START = "- **`stack apply [recipe-id]`**";
 const PLACEHOLDER_REFERENCE = "Historically, wiring attempted to write a `TODO_STACK_APPLY` placeholder";
 
 // The text of one `## ` release section, heading included.
-function releaseSection(text: string, heading: string): string {
-  const start = text.indexOf(`\n${heading}\n`);
-  expect(start, `missing heading: ${heading}`).toBeGreaterThanOrEqual(0);
-  const rest = text.slice(start + 1);
-  const end = rest.slice(heading.length).search(/^## /m);
-  return end === -1 ? rest : rest.slice(0, heading.length + end);
-}
-
 // The text of one list entry in a release section, including any continuation lines.
 function changeEntry(section: string, entryStart: string): string {
   const lines = section.split("\n");

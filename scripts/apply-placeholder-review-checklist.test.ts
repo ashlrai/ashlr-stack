@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { marked } from "marked";
+import { localLinks } from "./markdown-test-helpers.ts";
 
 const docUrl = new URL("../docs/apply-placeholder-review-checklist.md", import.meta.url);
 const doc = readFileSync(docUrl, "utf8");
@@ -59,16 +60,6 @@ test("review and replacement protect values and avoid treating presence as proof
   ]) expect(doc).toContain(text);
   expect(doc).not.toMatch(/phantom add[^\n`]*TODO_STACK_APPLY/);
 });
-
-function localLinks(markdown: string): string[] {
-  const targets: string[] = [];
-  marked.walkTokens(marked.lexer(markdown), (token) => {
-    if (token.type === "link" && !/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(token.href)) {
-      targets.push(token.href);
-    }
-  });
-  return targets;
-}
 
 function resolves(target: string): boolean {
   const file = new URL(target, docUrl);

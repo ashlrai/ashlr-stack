@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { WEBHOOK_PROVIDERS, webhookStubFor } from "../packages/core/src/ai/phantom-wire.ts";
-import { extractMarkdownLinks, stripMarkdownCode } from "./repo-hygiene.ts";
+import { occurrenceCount, relativeLinkTargets } from "./markdown-test-helpers.ts";
 
 const sourceMapUrl = new URL("../docs/phantom-wire-example-source-map.md", import.meta.url);
 const wiringGuide = readFileSync(
@@ -9,23 +9,6 @@ const wiringGuide = readFileSync(
   "utf8",
 );
 const COMMENTED_HANDLER_PATTERN = /^\/\/ export async function [\s\S]*?^\/\/ \}$/m;
-
-function localMarkdownLinks(markdown: string): string[] {
-  const stripped = stripMarkdownCode(markdown);
-  const links = extractMarkdownLinks(stripped);
-  const referenceDefinitions = new Map<string, string>();
-
-  for (const match of stripped.matchAll(/^\[([^\]]+)\]:\s*(\S+)$/gm)) {
-    referenceDefinitions.set(match[1]!.trim().toLowerCase(), match[2]!);
-  }
-
-  for (const match of stripped.matchAll(/\[[^\]]+\]\[([^\]]+)\]/g)) {
-    const target = referenceDefinitions.get(match[1]!.trim().toLowerCase());
-    if (target) links.push(target);
-  }
-
-  return links.filter((target) => !/^(?:[/\\?])/i.test(target));
-}
 
 function lineFragmentResolves(source: string, fragment: string): boolean {
   const match = /^L(\d+)(?:-L?(\d+))?$/.exec(fragment);
@@ -50,7 +33,7 @@ function requireLocalSourceFiles(markdown: string): void {
 }
 
 function requireEveryLocalMarkdownTargetResolves(markdown: string): void {
-  const links = localMarkdownLinks(markdown);
+  const links = relativeLinkTargets(markdown);
   if (links.length === 0) throw new Error("The source map contains no local Markdown file targets");
   for (const destination of links) {
     const target = new URL(destination, sourceMapUrl);
@@ -71,10 +54,6 @@ function documentedSecurityTodo(markdown: string): string {
 }
 
 const DOCUMENTED_SECURITY_TODO = documentedSecurityTodo(wiringGuide);
-
-function occurrenceCount(text: string, needle: string): number {
-  return text.split(needle).length - 1;
-}
 
 function commentedExampleFor(stub: string, label: string): string {
   const example = stub.match(COMMENTED_HANDLER_PATTERN)?.[0];
@@ -175,7 +154,7 @@ describe("Phantom wire example source map", () => {
       "",
       `[source]: ${source}#L1`,
     ].join("\n");
-    expect(localMarkdownLinks(markdown)).toEqual([
+    expect(relativeLinkTargets(markdown)).toEqual([
       `${source}#L1-L2`,
       "phantom-wiring-status.md#webhook-examples",
       `${source}#L1`,

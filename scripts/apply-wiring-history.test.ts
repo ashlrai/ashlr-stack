@@ -3,6 +3,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { marked } from "marked";
+import { localLinks } from "./markdown-test-helpers.ts";
 
 const root = join(import.meta.dir, "..");
 const docPath = join(root, "docs/apply-wiring-history.md");
@@ -117,16 +118,6 @@ test("history identifies the marker and records the zero-success count", () => {
   expect(doc).toMatch(/`TODO_STACK_APPLY` was a dummy\s+value/);
   expect(doc).toMatch(/Both attempts failed, so the old `envelopes`\s+count was always zero/);
 });
-
-function localLinks(markdown: string): string[] {
-  const links: string[] = [];
-  marked.walkTokens(marked.lexer(markdown), (token) => {
-    if (token.type === "link" && !/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(token.href)) {
-      links.push(token.href);
-    }
-  });
-  return links;
-}
 
 function headingAnchors(markdown: string): Set<string> {
   const anchors = new Set<string>();

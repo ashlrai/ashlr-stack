@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
 import { setupFakePhantom } from "../packages/core/src/__tests__/_harness.ts";
 import { wirePhantomForRecipe } from "../packages/core/src/ai/phantom-wire.ts";
-import { extractMarkdownLinks, stripMarkdownCode } from "./repo-hygiene.ts";
+import { occurrenceCount, relativeLinkTargets } from "./markdown-test-helpers.ts";
 
 setDefaultTimeout(30_000);
 
@@ -14,21 +14,9 @@ const REPO_ROOT = realpathSync(new URL("../", import.meta.url));
 const BODY_READ_LINE = "//   const body = await req.text();";
 const SUCCESS_LINE = '//   return new Response("ok", { status: 200 });';
 
+/** Links to other files: same-page `#anchor` links are left out. */
 function relativeFileLinks(markdown: string): string[] {
-  const stripped = stripMarkdownCode(markdown);
-  const links = extractMarkdownLinks(stripped);
-  const referenceDefinitions = new Map<string, string>();
-
-  for (const match of stripped.matchAll(/^\[([^\]]+)\]:\s*(\S+)$/gm)) {
-    referenceDefinitions.set(match[1]!.trim().toLowerCase(), match[2]!);
-  }
-
-  for (const match of stripped.matchAll(/\[[^\]]+\]\[([^\]]+)\]/g)) {
-    const target = referenceDefinitions.get(match[1]!.trim().toLowerCase());
-    if (target) links.push(target);
-  }
-
-  return links.filter((target) => !/^(?:[/\\#?])/i.test(target));
+  return relativeLinkTargets(markdown).filter((target) => !target.startsWith("#"));
 }
 
 function resolvesInsideRepository(link: string, document: URL, root = REPO_ROOT): boolean {
@@ -36,10 +24,6 @@ function resolvesInsideRepository(link: string, document: URL, root = REPO_ROOT)
   if (!statSync(target, { throwIfNoEntry: false })?.isFile()) return false;
   const path = relative(root, realpathSync(target));
   return !isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`);
-}
-
-function occurrenceCount(text: string, needle: string): number {
-  return text.split(needle).length - 1;
 }
 
 function markdownSection(doc: string, heading: string): string {
