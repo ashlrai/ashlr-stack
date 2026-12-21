@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { INSTALL_STEP, formatNextStep } from "@ashlr/stack-core/next-step";
 import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_harness.ts";
-import { INSTALL_STEP, formatNextStep } from "../lib/next-step.ts";
 import { CLI_ENTRY } from "./_cli.ts";
 
 /**

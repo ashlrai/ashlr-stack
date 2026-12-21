@@ -219,7 +219,7 @@ describe("catalog tools served in-process", () => {
 
 describe("runCatalogTool", () => {
   test("returns undefined for non-catalog tools and non-JSON catalog calls", async () => {
-    await expect(runCatalogTool("stack_status", { json: true })).resolves.toBeUndefined();
+    await expect(runCatalogTool("stack_status", {})).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_providers", {})).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_providers", { json: false })).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_templates_list", {})).resolves.toBeUndefined();

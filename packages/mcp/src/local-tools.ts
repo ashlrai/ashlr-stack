@@ -6,9 +6,9 @@
  * `stack_templates_list`, `stack_recommend`, `stack_list`, `stack_deps` and
  * `stack_projects_list` read only the embedded provider catalog, the
  * project config and the local registry — no Phantom, no network — and
- * `stack_env_show` / `stack_env_diff` add one `phantom list --json` read — so the
+ * `stack_env_show` / `stack_env_diff` / `stack_status` add `phantom` reads — so the
  * server builds the same report in-process through
- * `@ashlr/stack-core/reports`, the module the CLI commands themselves use.
+ * `@ashlr/stack-core/reports` (and `/status`), the modules the CLI commands use.
  * `stack_scan` is always a `scan --json` call — its only argv is the path and
  * confidence, and `buildScanReport` in `@ashlr/stack-core/detect-source` is
  * the same pipeline the CLI runs.
@@ -168,6 +168,33 @@ export async function runCatalogTool(
         stderr: "",
         code: 0,
       };
+    }
+    case "stack_status": {
+      if (input.json !== true) return undefined;
+      // The same load and report the CLI's `status --json` builds, minus a
+      // Node boot per call. Phantom probes still spawn `phantom`, as before.
+      const { buildStatusReport, defaultStatusDeps, loadStatus } = await import(
+        "@ashlr/stack-core/status"
+      );
+      try {
+        const loaded = await loadStatus(defaultStatusDeps(cwd));
+        return {
+          stdout: formatJson(
+            buildStatusReport({
+              config: loaded.config,
+              phantomInstalled: loaded.phantomInstalled,
+              secretCount: loaded.secretCount,
+              ...(loaded.secretCountError ? { secretCountError: loaded.secretCountError } : {}),
+              ...(loaded.installedError ? { installedError: loaded.installedError } : {}),
+            }),
+          ),
+          stderr: "",
+          code: 0,
+        };
+      } catch (err) {
+        // status.ts's --json read failure: ashlr.stack.error/v1 on stdout, exit 1.
+        return { stdout: `${JSON.stringify(jsonError(err))}\n`, stderr: "", code: 1 };
+      }
     }
     case "stack_env_show":
     case "stack_env_diff": {

@@ -1,3 +1,4 @@
+import { type NextStep, PROVIDERS_STEP } from "@ashlr/stack-core/next-step";
 /**
  * `ashlr.doctor` v1 wrapper for `stack doctor --json` (docs/ashlr-handshake.md,
  * "Doctor JSON"). Additive: the object Stack printed before keeps every field;
@@ -6,7 +7,6 @@
  */
 import { version } from "../../package.json";
 import { type EcosystemEntry, ecosystemFix } from "./ecosystem.ts";
-import { type NextStep, PROVIDERS_STEP } from "./next-step.ts";
 
 type DoctorStatus = "ok" | "warn" | "fail";
 interface DoctorCheck {
