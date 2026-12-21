@@ -89,15 +89,15 @@ Every tool runs `stack` in the server's working directory by default. When your 
 
 Provisioning: `stack_init`, `stack_add`, `stack_remove`, `stack_import`, `stack_scan`.
 
-Inspection: `stack_list`, `stack_info`, `stack_status`, `stack_providers`, `stack_templates_list`, `stack_deps`, `stack_doctor`. `stack_list`, `stack_providers`, `stack_deps`, `stack_templates_list` and `stack_projects_list` take `json: true` to return the CLI's `--json` object instead of human text.
+Inspection: `stack_list`, `stack_info`, `stack_status`, `stack_providers`, `stack_templates_list`, `stack_deps`, `stack_doctor`.
 
 Env: `stack_env_show`, `stack_env_diff`, `stack_sync`.
 
-`stack_info` and `stack_env_show` take `json: true` to return `stack info --json` (`ashlr.stack.info/v1`) and `stack env show --json` (`ashlr.stack.env/v1`) instead of human text.
-
 Planning: `stack_recommend`, `stack_apply`.
 
-Project registry: `stack_projects_list` (`json: true` returns `stack projects list --json`), `stack_upgrade`.
+Project registry: `stack_projects_list`, `stack_upgrade`.
+
+`json: true` returns the CLI's `--json` object instead of human text. These tools take it: `stack_list`, `stack_info`, `stack_status`, `stack_env_show`, `stack_env_diff`, `stack_doctor`, `stack_providers`, `stack_projects_list`, `stack_deps` and `stack_templates_list`.
 
 Every tool rejects an argument name its input schema does not declare, and lists the accepted ones, rather than running without it. A blank string (`"  "`) counts as missing for a required argument and is rejected for an optional one.
 
