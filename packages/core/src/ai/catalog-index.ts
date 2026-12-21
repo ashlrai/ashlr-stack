@@ -4,7 +4,7 @@
  * Given a free-text query (e.g. "B2B SaaS with auth + payments + AI"), return
  * the most relevant providers ranked by a BM25-like score over weighted fields.
  *
- * Deliberately zero-dep — 27 curated providers is small enough that a naive
+ * Deliberately zero-dep — the curated catalog is small enough that a naive
  * in-memory scorer is faster and simpler than bringing in an embedding store.
  * If relevance quality becomes a bottleneck, swap `scoreProvider` for a
  * vector-based retriever; the index/retrieve surface stays the same.
