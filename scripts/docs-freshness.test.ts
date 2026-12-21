@@ -109,18 +109,23 @@ function examples(document: string): { text: string; runnable: boolean }[] {
     text: m[1]!,
     runnable: false,
   }));
+  const decode = (text: string) =>
+    text
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&");
   // README illustrations ship command examples too. Decode XML entities so
   // quoted queries and escaped shell characters use the same validation.
   for (const [, text] of document.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)) {
-    code.push({
-      text: text!
-        .replace(/&quot;/g, '"')
-        .replace(/&apos;/g, "'")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&amp;/g, "&"),
-      runnable: true,
-    });
+    code.push({ text: decode(text!), runnable: true });
+  }
+  // Site pages (.astro) quote commands in inline <code> elements rather than
+  // backticks. Only plain-text elements count: markup inside means the
+  // element is a styled snippet, not a single command.
+  for (const [, text] of document.matchAll(/<code\b[^>]*>([^<{}]+)<\/code>/g)) {
+    code.push({ text: decode(text!), runnable: false });
   }
   for (const [, block] of document.matchAll(
     /```(?:bash|sh|shell|console|powershell)\n([\s\S]*?)```/g,
@@ -135,6 +140,9 @@ function examples(document: string): { text: string; runnable: boolean }[] {
   return code.flatMap(({ text, runnable }) => {
     const match = text
       .trim()
+      // An escaped backtick inside an .astro template literal (\`stack add\`)
+      // leaves its backslash on the captured command.
+      .replace(/\\$/, "")
       .match(
         /^(?:\$ )?(?:stack|npx -y -p @ashlr\/stack stack|bun (?:run )?packages\/cli\/src\/index\.ts)(?:\s+(.+))?$/,
       );
@@ -360,7 +368,7 @@ describe("source documentation freshness", () => {
       readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap((entry) => {
         const path = `${dir}/${entry.name}`;
         if (entry.isDirectory()) return entry.name === "node_modules" ? [] : walk(path);
-        return /\.(md|txt)$/.test(entry.name) ? [path] : [];
+        return /\.(md|mdx|txt|astro)$/.test(entry.name) ? [path] : [];
       });
     const files = [
       "README.md",
@@ -383,8 +391,8 @@ describe("source documentation freshness", () => {
       "packages/plugin/README.md",
       "packages/telemetry-worker/README.md",
       "packages/site/README.md",
-      "packages/site/src/pages/docs/_AI_DISCOVERABILITY.md",
-      "packages/site/src/pages/docs/_README.md",
+      ...walk("packages/site/src/pages"),
+      ...walk("packages/site/src/components"),
       ...readdirSync(resolve(root, "docs/assets"))
         .filter((name) => name.endsWith(".svg"))
         .map((name) => `docs/assets/${name}`),
@@ -408,6 +416,16 @@ describe("source documentation freshness", () => {
           text === "statu"
         ) {
           await expect(validate(text)).rejects.toThrow("Unknown command: statu");
+          continue;
+        }
+        // The launch copy states that no rollback command exists, and the
+        // roadmap's "Considering" list names commands that are not built yet.
+        const absent =
+          (path.startsWith("packages/site/src/pages/launch/") && text === "rollback") ||
+          (path === "packages/site/src/pages/docs/roadmap.astro" &&
+            (text === "dash" || text === "costs"));
+        if (absent) {
+          await expect(validate(text)).rejects.toThrow(`Unknown command: ${text}`);
           continue;
         }
         try {
@@ -452,6 +470,17 @@ describe("source documentation freshness", () => {
     const [illustratedTypo] = examples('<text x="10">stack providers --jsn</text>');
     expect(illustratedTypo).toBeDefined();
     await expect(validate(illustratedTypo!.text, illustratedTypo!.runnable)).rejects.toThrow();
+    // Site pages: inline <code> commands and escaped template-literal backticks.
+    expect(examples("<code>stack env show / diff</code>")).toEqual([
+      { text: "env show / diff", runnable: false },
+    ]);
+    await expect(validate("env show / diff", false)).rejects.toThrow();
+    expect(examples("<code>stack add <em>x</em></code>")).toEqual([]);
+    // Shape from quickstart.astro's sample output: "missing — run \`stack init\`".
+    expect(examples("missing — run \\`stack init\\`")).toContainEqual({
+      text: "init",
+      runnable: false,
+    });
   }, 120_000);
 
   // README.md promises "Every doc in `docs/` is listed by topic in docs/README.md".
