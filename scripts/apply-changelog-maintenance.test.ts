@@ -1,30 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { marked, type Token } from "marked";
+import { marked } from "marked";
+import { headingAnchors } from "./markdown-test-helpers.ts";
 
 const root = join(import.meta.dir, "..");
 const docPath = join(root, "docs/apply-changelog-reader-guide.md");
 const doc = readFileSync(docPath, "utf8");
 const maintenance = doc.split("\n## Maintaining these notes\n")[1]?.split("\n## ")[0] ?? "";
-
-function headingIds(tokens: Token[]): Set<string> {
-  const ids = new Set<string>();
-  marked.walkTokens(tokens, (token) => {
-    if (token.type !== "heading") return;
-    const base = token.text
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/<[^>]+>/g, "")
-      .trim()
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N} _-]/gu, "")
-      .replace(/ /g, "-");
-    let id = base;
-    for (let suffix = 1; ids.has(id); suffix++) id = `${base}-${suffix}`;
-    ids.add(id);
-  });
-  return ids;
-}
 
 function localMarkdownLinks(markdown: string): string[] {
   const links: string[] = [];
@@ -46,7 +29,7 @@ function brokenLocalMarkdownLinks(markdown: string): string[] {
       continue;
     }
     if (!fragment) continue;
-    const headings = headingIds(new marked.Lexer().blockTokens(readFileSync(target, "utf8")));
+    const headings = headingAnchors(new marked.Lexer().blockTokens(readFileSync(target, "utf8")));
     if (!headings.has(decodeURIComponent(fragment))) broken.push(`missing heading: ${href}`);
   }
   return broken;

@@ -11,7 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { marked, type Token } from "marked";
+import { marked } from "marked";
+import { headingAnchors } from "./markdown-test-helpers.ts";
 
 const root = join(import.meta.dir, "..");
 // The former docs/changelog-apply-reader-guide.md is part of this guide.
@@ -65,31 +66,11 @@ test("the changelogs are identical and the guide's claims match the entries", ()
   expect(section(repository, "0.2.1 (2026-10-16)")).toContain("### Earlier 0.2.1 notes (2026-10-12)");
 });
 
-function headingIds(tokens: Token[]): Set<string> {
-  const ids = new Set<string>();
-  marked.walkTokens(tokens, (token) => {
-    if (token.type !== "heading") return;
-    // GitHub preserves hyphens and spaces in release headings, including the
-    // double hyphen around the em dash in the original 0.1.0 entry.
-    const base = token.text
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/<[^>]+>/g, "")
-      .trim()
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N} _-]/gu, "")
-      .replace(/ /g, "-");
-    let id = base;
-    for (let suffix = 1; ids.has(id); suffix++) id = `${base}-${suffix}`;
-    ids.add(id);
-  });
-  return ids;
-}
-
 function checkGuideLinks(markdown: string): { count: number; broken: string[] } {
   const source = pathToFileURL(docPath);
   const repo = realpathSync(root);
   const tokens = marked.lexer(markdown);
-  const headingsByContents = new Map([[markdown, headingIds(tokens)]]);
+  const headingsByContents = new Map([[markdown, headingAnchors(tokens)]]);
   const broken: string[] = [];
   let count = 0;
   marked.walkTokens(tokens, (token) => {
@@ -112,7 +93,7 @@ function checkGuideLinks(markdown: string): { count: number; broken: string[] } 
       if (!headingsByContents.has(contents)) {
         // Target files only need heading blocks. Skip their inline tokenization.
         const blocks = new marked.Lexer().blockTokens(contents);
-        headingsByContents.set(contents, headingIds(blocks));
+        headingsByContents.set(contents, headingAnchors(blocks));
       }
       if (!headingsByContents.get(contents)?.has(fragment)) {
         broken.push(`missing heading: ${token.href}`);

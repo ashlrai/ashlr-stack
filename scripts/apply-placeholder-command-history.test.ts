@@ -3,6 +3,7 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { marked } from "marked";
+import { releaseSection } from "./markdown-test-helpers.ts";
 
 const root = join(import.meta.dir, "..");
 const docPath = join(root, "docs/apply-placeholder-command-history.md");
@@ -12,14 +13,6 @@ const changelogs = ["CHANGELOG.md", "packages/site/src/data/CHANGELOG.md"].map((
 );
 const historicalRotateSentence =
   "Previously, wiring ran `phantom add <KEY> TODO_STACK_APPLY --rotate` (then without `--rotate`) for every declared secret.";
-
-function releaseSection(text: string, heading: string): string {
-  const start = text.indexOf(`\n${heading}\n`);
-  expect(start, `missing heading: ${heading}`).toBeGreaterThanOrEqual(0);
-  const rest = text.slice(start + 1);
-  const end = rest.slice(heading.length).search(/^## /m);
-  return end === -1 ? rest : rest.slice(0, heading.length + end);
-}
 
 // Extract the value only when both release entries describe failed, past attempts.
 function historicalPlaceholderValues(changelog: string): string[] | null {

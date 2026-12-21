@@ -6,6 +6,7 @@ import {
   webhookStubFor,
   wirePhantomForRecipe,
 } from "../packages/core/src/ai/phantom-wire.ts";
+import { occurrenceOffsets } from "./markdown-test-helpers.ts";
 
 setDefaultTimeout(30_000);
 
@@ -23,16 +24,6 @@ function commentedHandlers(stub: string): CommentedHandler[] {
     if (match.index === undefined) throw new Error("Missing handler match offset");
     return { text: match[0], start: match.index, end: match.index + match[0].length };
   });
-}
-
-function occurrenceOffsets(text: string, needle: string): number[] {
-  const offsets: number[] = [];
-  let offset = text.indexOf(needle);
-  while (offset !== -1) {
-    offsets.push(offset);
-    offset = text.indexOf(needle, offset + needle.length);
-  }
-  return offsets;
 }
 
 function securityTodoCountsByHandler(stub: string): number[] {

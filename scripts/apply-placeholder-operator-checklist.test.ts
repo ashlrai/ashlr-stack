@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
 import { marked } from "marked";
+import { headingAnchors } from "./markdown-test-helpers.ts";
 
 // docs/apply-placeholder-operator-checklist.md absorbed the former operator
 // check and operator impact docs. packages/core and packages/cli tests also
@@ -33,25 +34,6 @@ function relativeLinks(markdown: string): string[] {
     }
   });
   return targets;
-}
-
-function headingAnchors(markdown: string): Set<string> {
-  const anchors = new Set<string>();
-  marked.walkTokens(marked.lexer(markdown), (token) => {
-    if (token.type !== "heading") return;
-    const base = token.text
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/<[^>]+>/g, "")
-      .trim()
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\p{M}_ -]/gu, "")
-      .replace(/ /g, "-");
-    let anchor = base;
-    let suffix = 1;
-    while (anchors.has(anchor)) anchor = `${base}-${suffix++}`;
-    anchors.add(anchor);
-  });
-  return anchors;
 }
 
 // Several links point into the same changelog. Parse each destination once.

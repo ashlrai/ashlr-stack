@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
 import { marked } from "marked";
+import { headingAnchors } from "./markdown-test-helpers.ts";
 
 const ROOT = realpathSync(new URL("../", import.meta.url));
 const DOC = new URL("../docs/apply-placeholder-terminology.md", import.meta.url);
@@ -14,24 +15,6 @@ function relativeMarkdownLinks(markdown: string): string[] {
     if (token.type === "link" || token.type === "image") destinations.add(token.href);
   });
   return [...destinations].filter((target) => !/^(?:[a-z][a-z\d+.-]*:|[/\\])/i.test(target));
-}
-
-function headingAnchors(markdown: string): Set<string> {
-  const anchors = new Set<string>();
-  marked.walkTokens(marked.lexer(markdown), (token) => {
-    if (token.type !== "heading") return;
-    const base = token.text
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/<[^>]+>/g, "")
-      .trim()
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\p{M} _-]/gu, "")
-      .replace(/ /g, "-");
-    let anchor = base;
-    for (let suffix = 1; anchors.has(anchor); suffix++) anchor = `${base}-${suffix}`;
-    anchors.add(anchor);
-  });
-  return anchors;
 }
 
 function brokenLocalLinks(markdown: string): string[] {
