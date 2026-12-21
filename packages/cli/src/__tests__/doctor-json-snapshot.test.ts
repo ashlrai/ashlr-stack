@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { INSTALL_STEP, type NextStep } from "@ashlr/stack-core/next-step";
 import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 import { version } from "../../package.json";
 import { ECOSYSTEM_TOOLS, HANDSHAKE_CONTRACT } from "../lib/ecosystem.ts";
 import { checkDoctor } from "../lib/handshake-conformance.ts";
-import { INSTALL_STEP, type NextStep } from "../lib/next-step.ts";
 
 const entry = join(import.meta.dir, "..", "index.ts");
 let home: string;

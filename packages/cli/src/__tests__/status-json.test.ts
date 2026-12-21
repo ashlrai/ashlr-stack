@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { buildStatusReport } from "@ashlr/stack-core/status";
 import { prependPath, writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
-import { buildStatusReport } from "../commands/status.ts";
 import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
 const tmp = tmpDirs();

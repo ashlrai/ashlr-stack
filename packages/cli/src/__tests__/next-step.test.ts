@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { StackConfig } from "@ashlr/stack-core";
-import { type LoadedStatus, buildStatusReport, statusLines } from "../commands/status.ts";
+import { INSTALL_STEP, formatNextStep } from "@ashlr/stack-core/next-step";
+import { type LoadedStatus, buildStatusReport } from "@ashlr/stack-core/status";
+import { statusLines } from "../commands/status.ts";
 import { reportsEnvelope } from "../lib/doctor-envelope.ts";
-import { INSTALL_STEP, formatNextStep } from "../lib/next-step.ts";
 
 const config: StackConfig = {
   stack: { version: "1", project_id: "stk_fixture" },

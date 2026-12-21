@@ -8,6 +8,7 @@ import { scanSource } from "@ashlr/stack-core/detect-source";
 import { ConfigNotFoundError } from "@ashlr/stack-core/errors";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
+import { INIT_STEP, INSTALL_STEP, formatNextStep } from "@ashlr/stack-core/next-step";
 import { isPhantomInstalled, listSecrets } from "@ashlr/stack-core/phantom";
 import { addService } from "@ashlr/stack-core/pipeline";
 import { getProvider } from "@ashlr/stack-core/providers";
@@ -35,7 +36,6 @@ import {
 import { InstallUsageError, formatInstallReport, runDoctorInstall } from "../lib/doctor-install.ts";
 import { checkRepos, warnIfGithubUnavailable } from "../lib/doctor-repos.ts";
 import { checkEcosystem, ecosystemNextSteps, formatEcosystem } from "../lib/ecosystem.ts";
-import { INIT_STEP, INSTALL_STEP, formatNextStep } from "../lib/next-step.ts";
 import { colors, intro, logEvent, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
 interface ServiceCheck {

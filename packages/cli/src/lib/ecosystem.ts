@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { INSTALL_STEP, type NextStep } from "@ashlr/stack-core/next-step";
 import { isEnoent } from "../../../core/src/errors.ts";
 import {
   pickEnv,
@@ -7,7 +8,6 @@ import {
 } from "../../../core/src/phantom-process.ts";
 import { type Contract, checkHandshake } from "./handshake-conformance.ts";
 import contractJson from "./handshake-contract.v1.json";
-import { INSTALL_STEP, type NextStep } from "./next-step.ts";
 
 /** The v1 contract, bundled (byte-identical to contract/ashlr-handshake.v1.json; a test enforces it). */
 export const HANDSHAKE_CONTRACT = contractJson as unknown as Contract;

@@ -1,4 +1,4 @@
-import { phantomInstallCommand, phantomInstallFix } from "@ashlr/stack-core/errors";
+import { phantomInstallCommand, phantomInstallFix } from "./errors.ts";
 
 /** One suggested action, shared by terminal output and versioned JSON. */
 export interface NextStep {

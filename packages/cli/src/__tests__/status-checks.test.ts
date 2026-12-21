@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { PhantomTimeoutError, type StackConfig, StackError } from "@ashlr/stack-core";
-import { buildStatusReport, loadStatus, statusLines } from "../commands/status.ts";
-import { type StatusCheck, runStatusChecks } from "../lib/status-checks.ts";
+import {
+  type StatusCheck,
+  buildStatusReport,
+  loadStatus,
+  runStatusChecks,
+} from "@ashlr/stack-core/status";
+import { statusLines } from "../commands/status.ts";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
