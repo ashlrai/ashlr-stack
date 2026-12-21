@@ -1,17 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { CLI_ENTRY } from "./_cli.ts";
+import { runCli } from "./_cli.ts";
 
-function runCompletion(shell: string): { stdout: string; stderr: string; code: number } {
-  const result = spawnSync("bun", [CLI_ENTRY, "completion", shell], {
-    encoding: "utf8",
-    env: { ...process.env, NO_COLOR: "1" },
-  });
-  return {
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-    code: result.status ?? 0,
-  };
+function runCompletion(shell: string) {
+  return runCli(["completion", shell]);
 }
 
 // All subcommands that must appear in every shell's completion output.

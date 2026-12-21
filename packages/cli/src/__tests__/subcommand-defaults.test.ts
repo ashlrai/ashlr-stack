@@ -1,21 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLI_ENTRY } from "./_cli.ts";
+import { runCli as spawnCli } from "./_cli.ts";
 
 function runCli(args: string[], opts: { stackToml?: string } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), "stack-subdefault-"));
   try {
     if (opts.stackToml) writeFileSync(join(cwd, ".stack.toml"), opts.stackToml);
-    const r = spawnSync("bun", [CLI_ENTRY, ...args], {
-      cwd,
-      encoding: "utf8",
-      // HOME points at the temp dir so project/telemetry state is empty.
-      env: { ...process.env, HOME: cwd, NO_COLOR: "1", STACK_NO_TELEMETRY: "1" },
-    });
-    return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", code: r.status ?? 0 };
+    // HOME points at the temp dir so project/telemetry state is empty.
+    return spawnCli(args, cwd, { HOME: cwd, STACK_NO_TELEMETRY: "1" });
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
