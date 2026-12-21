@@ -10,6 +10,7 @@
 
 **Changed**
 
+- The MCP server answers non-JSON `stack_list` and `stack_status` in-process (the same text the CLI prints) instead of spawning `stack`: about 225 ms and 390 ms per call down to about 15 ms. A failed config read still spawns the CLI for its error output.
 - `stack_env_show` and `stack_env_diff` with `json: true` run inside the MCP server, so each call skips a ~170 ms CLI boot. The CLI and the server build the same payload from one function in core.
 - `stack_status` with `json: true` runs inside the MCP server like the env tools, about 190 ms faster per call (measured 1 ms against a spawned `stack status --json`, Phantom absent). The status report and its probes moved from the CLI to `@ashlr/stack-core/status`; the CLI output is unchanged.
 - The Stack site shares the Ashlr and Phantom obsidian palette, serves its fonts and provider logos locally, and links to the ecosystem from every page.

@@ -13,8 +13,9 @@
  * confidence, and `buildScanReport` in `@ashlr/stack-core/detect-source` is
  * the same pipeline the CLI runs.
  * Anything stateful (`recommend` with `save: true`, which writes a recipe
- * into the project `cwd`) still spawns the CLI unchanged, and non-JSON
- * invocations spawn too so human-formatted output stays the CLI's alone.
+ * into the project `cwd`) still spawns the CLI unchanged. Non-JSON
+ * `stack_list` and `stack_status` render the CLI's text in-process through
+ * `@ashlr/stack-core/human`; other non-JSON invocations spawn.
  */
 
 // Static, not `await import()`: cwd.ts already loads errors.ts on the server's
@@ -120,8 +121,18 @@ export async function runCatalogTool(
       };
     }
     case "stack_list": {
-      if (input.json !== true) return undefined;
       const { readConfig } = await import("./entry-config.ts");
+      if (input.json !== true) {
+        // Human text: same lines the CLI prints on a pipe. A failed read
+        // spawns the CLI so its error rendering and exit code stay its own.
+        try {
+          const { listLines } = await import("@ashlr/stack-core/human");
+          const lines = listLines(await readConfig(cwd));
+          return { stdout: `${lines.join("\n")}\n`, stderr: "", code: 0 };
+        } catch {
+          return undefined;
+        }
+      }
       const { buildListReport } = await import("@ashlr/stack-core/reports");
       try {
         const config = await readConfig(cwd);
@@ -170,12 +181,21 @@ export async function runCatalogTool(
       };
     }
     case "stack_status": {
-      if (input.json !== true) return undefined;
-      // The same load and report the CLI's `status --json` builds, minus a
-      // Node boot per call. Phantom probes still spawn `phantom`, as before.
+      // The same load and report the CLI's `status` builds, minus a Node boot
+      // per call. Phantom probes still spawn `phantom`, as before.
       const { buildStatusReport, defaultStatusDeps, loadStatus } = await import(
         "@ashlr/stack-core/status"
       );
+      if (input.json !== true) {
+        // Human text; a failed config read spawns the CLI for its error output.
+        try {
+          const { statusLines } = await import("@ashlr/stack-core/human");
+          const lines = statusLines(await loadStatus(defaultStatusDeps(cwd)));
+          return { stdout: `${lines.join("\n")}\n`, stderr: "", code: 0 };
+        } catch {
+          return undefined;
+        }
+      }
       try {
         const loaded = await loadStatus(defaultStatusDeps(cwd));
         return {

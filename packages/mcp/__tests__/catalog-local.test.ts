@@ -183,7 +183,33 @@ describe("catalog tools served in-process", () => {
     expect(existsSync(marker)).toBe(false);
   }, 15_000);
 
-  test("stack_list without json still invokes the CLI", async () => {
+  test("stack_list without json renders the project's text in-process", async () => {
+    writeProjectConfig();
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_list", arguments: {} });
+    expect(res.isError).toBe(false);
+    expect(text(res)).toContain("stk_local001  (1 services)");
+    expect(text(res)).toContain("● openai");
+    expect(text(res)).toContain("secrets: OPENAI_API_KEY");
+    expect(existsSync(marker)).toBe(false);
+  }, 15_000);
+
+  test("stack_status without json renders the project's text in-process", async () => {
+    writeProjectConfig();
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_status", arguments: {} });
+    expect(res.isError).toBe(false);
+    expect(text(res)).toContain("Ashlr Stack");
+    expect(text(res)).toContain("stk_local001");
+    expect(text(res)).toContain("1 configured");
+    expect(text(res)).toContain("Next step:");
+    // Piped text carries no ANSI colour codes.
+    expect(text(res)).not.toContain("\u001b[");
+    expect(existsSync(marker)).toBe(false);
+  }, 15_000);
+
+  test("stack_list without json and without a config still invokes the CLI", async () => {
+    rmSync(join(root, ".stack.toml"), { force: true });
     rmSync(marker, { force: true });
     const res = await client.callTool({ name: "stack_list", arguments: {} });
     expect(res.isError).toBe(false);
@@ -219,11 +245,10 @@ describe("catalog tools served in-process", () => {
 
 describe("runCatalogTool", () => {
   test("returns undefined for non-catalog tools and non-JSON catalog calls", async () => {
-    await expect(runCatalogTool("stack_status", {})).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_providers", {})).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_providers", { json: false })).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_templates_list", {})).resolves.toBeUndefined();
-    await expect(runCatalogTool("stack_list", {})).resolves.toBeUndefined();
+    await expect(runCatalogTool("stack_list", {}, "/nonexistent-stack-dir")).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_deps", {})).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_projects_list", {})).resolves.toBeUndefined();
     await expect(
