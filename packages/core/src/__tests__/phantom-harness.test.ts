@@ -243,6 +243,19 @@ describe("phantom wrapper against the fake harness", () => {
     });
   });
 
+  test("revealSecret failure carries Phantom's own reason, not just the exit code", async () => {
+    writeFileSync(
+      join(h.dir, "phantom"),
+      '#!/bin/sh\ntest "$1" = reveal || exit 0\necho "vault is locked" >&2\nexit 4\n',
+    );
+    await expect(revealSecret("EXISTING_KEY")).rejects.toMatchObject({
+      code: "PHANTOM_EXEC_FAILED",
+      message: expect.stringContaining(
+        "phantom reveal EXISTING_KEY failed (exit 4): vault is locked",
+      ),
+    });
+  });
+
   test("listSecrets returns vault keys", async () => {
     await addSecret("ANOTHER", "v");
     const keys = await listSecrets();

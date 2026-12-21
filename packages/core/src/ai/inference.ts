@@ -274,7 +274,11 @@ export class LocalSLMBackend implements InferenceBackend {
         body: JSON.stringify(body),
         signal: controller.signal,
       }).catch(() => {
-        throw new Error(`Could not reach ${ep.name}.`);
+        throw new Error(
+          controller.signal.aborted
+            ? `${ep.name} did not answer within ${Math.max(1, Math.round(this.timeoutMs / 1000))}s. The model may still be loading; retry once it has finished.`
+            : `Could not reach ${ep.name}. Check that the server is running and the base URL is right.`,
+        );
       });
       if (!res.ok) {
         controller.abort();
@@ -283,7 +287,9 @@ export class LocalSLMBackend implements InferenceBackend {
         );
       }
       json = (await res.json().catch(() => {
-        throw new Error(`${ep.name} returned unreadable JSON.`);
+        throw new Error(
+          `${ep.name} returned unreadable JSON. It may not be an OpenAI-compatible /chat/completions server.`,
+        );
       })) as ChatCompletionResponse;
     } finally {
       clearTimeout(timer);
