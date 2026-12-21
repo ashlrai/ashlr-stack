@@ -67,7 +67,7 @@ Stack configures supported services for agents in the [AshlrAI open-source ecosy
 
 Install the CLI globally with `npm i -g @ashlr/stack`, or install both the CLI and MCP server below. The [installation guide](https://stack.ashlr.ai/docs/quickstart/) covers standalone binaries.
 
-> Verified December 17, 2026: npm serves 0.3.19 for all three Stack packages, each declaring Node.js 20 or newer, and the [v0.3.19 GitHub release](https://github.com/ashlrai/ashlr-stack/releases/tag/v0.3.19) provides macOS and Linux arm64 and x64 binaries, a Windows x64 binary, and a checksum sidecar for each. Check `npm view @ashlr/stack-core version`, `npm view @ashlr/stack version` and `npm view ashlr-stack-mcp version` for current versions. This checkout declares the source version shown above; a source version alone does not establish publication. Source development uses Bun.
+> Verified December 21, 2026: npm serves 0.3.21 for all three Stack packages, each declaring Node.js 20 or newer, and the [v0.3.21 GitHub release](https://github.com/ashlrai/ashlr-stack/releases/tag/v0.3.21) provides macOS and Linux arm64 and x64 binaries, a Windows x64 binary, and a checksum sidecar for each. Check `npm view @ashlr/stack-core version`, `npm view @ashlr/stack version` and `npm view ashlr-stack-mcp version` for current versions. This checkout declares the source version shown above; a source version alone does not establish publication. Source development uses Bun.
 
 The `0.1.0` version in the root `package.json` is for the private monorepo workspace. The published packages declare their versions in the manifests under `packages/cli`, `packages/core`, and `packages/mcp`.
 

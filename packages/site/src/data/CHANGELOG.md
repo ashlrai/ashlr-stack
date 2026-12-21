@@ -87,6 +87,7 @@
 - Behaviour tests for the OAuth PKCE flow and the Sentry and Vercel providers.
 - Behaviour contracts for the telemetry ingest worker (`POST /v1/events` shape, CORS and the size cap), the inference `CostTracker` summary, and the `stack recommend --json` output builders shared by the CLI, MCP and the site.
 - The apply placeholder history test checks the history and current behavior sections of `docs/apply-placeholder-history.md` independently: the retired placeholder command must stay in the history section and must not appear in the current behavior description.
+- The recorded public version in the README, release guide, ecosystem guide, examples, `llms.txt` files, MCP and OpenAPI catalogs and the site's install snippets is 0.3.21, re-verified against the npm registry (all three packages declare Node.js 20 or newer) and the v0.3.21 release assets (five binaries with checksum sidecars).
 
 ### Included in v0.3.14 (detailed notes)
 
