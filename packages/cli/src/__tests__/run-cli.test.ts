@@ -71,7 +71,9 @@ describe("command errors", () => {
       });
     } finally {
       console.log = log;
-      process.exitCode = prior;
+      // Bun ignores `process.exitCode = undefined`, so a failure code set by
+      // runCli would leak and fail the whole `bun test` run with zero failures.
+      process.exitCode = prior ?? 0;
     }
     expect(events[0]).toContain("error:");
     expect(events[0]).toMatch(/Did you mean `?stack list`?\?/);
