@@ -24,7 +24,7 @@ Selected exports - see `src/index.ts` for the full surface.
 | --- | --- |
 | `addService({ providerName, ... })` | Attempt login → create/attach → materialize → named-secret/MCP/config writes; inspect failures and partial state |
 | `readConfig(cwd)` / `writeConfig(cfg, cwd)` | Read/write `.stack.toml` + `.stack.local.toml` |
-| `listProviderNames()` / `getProvider(name)` | Introspect the built-in 39-provider registry (`getProvider` is async) |
+| `listProviderNames()` / `getProvider(name)` | Introspect the built-in <!-- fresh:begin provider-count -->39<!-- fresh:end -->-provider registry (`getProvider` is async) |
 | `scanSource(cwd)` | Detect providers from `package.json`, configs, `.env.example` |
 | `detectProvider(envName)` | Map an env-var name back to a known provider |
 | `parseEnv(text)` | Parse `.env`-style text into `{ key, value }` pairs |

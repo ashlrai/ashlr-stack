@@ -10,7 +10,7 @@ import { join, posix, relative, sep } from 'node:path';
 
 // Files and directories scanned for fresh: markers. Directories are walked
 // recursively for *.md files.
-const SCAN_TARGETS = ['README.md', 'STACK.md', 'CHANGELOG.md', 'docs', 'templates'];
+const SCAN_TARGETS = ['README.md', 'STACK.md', 'CHANGELOG.md', 'docs', 'templates', 'packages/core/README.md', 'packages/site/README.md'];
 
 const RELEASED_MANIFESTS = [
   'packages/core/package.json',

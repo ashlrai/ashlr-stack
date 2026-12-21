@@ -4,7 +4,7 @@ Marketing site source for Ashlr Stack, targeting **stack.ashlr.ai**. Deployment 
 
 ## Source and verification boundary
 
-The site combines Astro pages and React demos with the shared 39-provider
+The site combines Astro pages and React demos with the shared <!-- fresh:begin provider-count -->39<!-- fresh:end -->-provider
 catalog. Terminal and Claude Code sequences are illustrative browser demos;
 they do not run an attached client or prove provider provisioning, credential
 storage or application acceptance. Scripts build static output for separate
