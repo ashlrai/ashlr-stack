@@ -488,8 +488,8 @@ interface DeepContext {
   reapIdleMs: number;
   emptyIdleMs: number;
   deadline: number;
-  lsofOk: boolean;
-  lsofText: string;
+  /** Started before phase 1 so the system-wide scan overlaps the git/fs work. */
+  lsof: Promise<{ ok: boolean; text: string }>;
   ghBin: string;
   ghMax: number;
   ghCalls: number;
@@ -852,14 +852,15 @@ async function deepCheck(ctx: DeepContext, entry: GcEntry, d: CandidateDeep): Pr
   entry.detached = info.detached || undefined;
 
   // --- liveness: one system-wide lsof scan, same evidence reap-merged uses ---
-  if (!ctx.lsofOk) {
+  const lsof = await ctx.lsof;
+  if (!lsof.ok) {
     bail("lsof-unavailable");
     return;
   }
   const realEntry = await realpath(entry.path).catch(() => entry.path);
   if (
-    lsofHolds(ctx.lsofText, entry.path) ||
-    (realEntry !== entry.path && lsofHolds(ctx.lsofText, realEntry))
+    lsofHolds(lsof.text, entry.path) ||
+    (realEntry !== entry.path && lsofHolds(lsof.text, realEntry))
   ) {
     bail("live-process");
     return;
@@ -1193,15 +1194,15 @@ export async function collectFleetGc(options: FleetGcOptions): Promise<FleetGcRe
   const lsofBin =
     options.lsofBin ??
     (await firstExisting(["/usr/sbin/lsof", "/usr/bin/lsof", "/usr/local/bin/lsof"]));
-  let lsofOk = false;
-  let lsofText = "";
-  if (lsofBin) {
-    const lo = await runProc(lsofBin, ["-nP", "-w", "-Fn"], root, 30_000, 64 * 1024 * 1024);
-    // reap-merged: a nonzero exit only fails when the output is empty.
-    lsofOk = lo.code === 0 || lo.stdout.length > 0;
-    lsofText = lo.stdout;
-  }
-  sources.lsof = lsofOk ? "ok" : "unavailable";
+  // The scan is the slowest step by far (about 1.8 s on a busy Mac), so start it
+  // now and await it only where a candidate needs it, and in the report below.
+  const lsof: Promise<{ ok: boolean; text: string }> = lsofBin
+    ? runProc(lsofBin, ["-nP", "-w", "-Fn"], root, 30_000, 64 * 1024 * 1024).then((lo) => ({
+        // reap-merged: a nonzero exit only fails when the output is empty.
+        ok: lo.code === 0 || lo.stdout.length > 0,
+        text: lo.stdout,
+      }))
+    : Promise.resolve({ ok: false, text: "" });
 
   const ghBin = options.ghBin ?? (await firstExisting(ghBinaryCandidates())) ?? "gh";
 
@@ -1215,8 +1216,7 @@ export async function collectFleetGc(options: FleetGcOptions): Promise<FleetGcRe
     reapIdleMs: reapIdleHours * 3_600_000,
     emptyIdleMs: emptyIdleHours * 3_600_000,
     deadline,
-    lsofOk,
-    lsofText,
+    lsof,
     ghBin,
     ghMax,
     ghCalls: 0,
@@ -1281,6 +1281,9 @@ export async function collectFleetGc(options: FleetGcOptions): Promise<FleetGcRe
     }
   }
   staleRegistrations.sort();
+
+  const lsofOk = (await lsof).ok;
+  sources.lsof = lsofOk ? "ok" : "unavailable";
 
   const entries = classified.map((c) => c.entry);
   const byClass: Record<GcClass, number> = { preserve: 0, "collect-candidate": 0 };

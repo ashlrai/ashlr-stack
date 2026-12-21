@@ -638,6 +638,9 @@ test.skipIf(process.platform === "win32")(
       fx.lsofHolds = [join(wt, "somefile")];
       const report = await collect(fx);
       expect(entry(report, "RQ-GC-LSO1").reasons).toContain("live-process");
+      // The scan starts early and is awaited at the end, so the report still names it.
+      expect(report.tools.lsof).toBe("ok");
+      expect(report.sources.lsof).toBe("ok");
       const t = await tools(fx);
       const report2 = await collectFleetGc({
         root: fx.root,
@@ -647,6 +650,7 @@ test.skipIf(process.platform === "win32")(
         lsofBin: "/nonexistent/lsof",
       });
       expect(entry(report2, "RQ-GC-LSO1").reasons).toContain("lsof-unavailable");
+      expect(report2.tools.lsof).toBe("unavailable");
     } finally {
       await cleanup(fx);
     }
