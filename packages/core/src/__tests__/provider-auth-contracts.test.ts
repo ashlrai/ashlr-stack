@@ -3,11 +3,12 @@ import type { ProviderContext } from "../providers/_base.ts";
 import aws from "../providers/aws.ts";
 import github from "../providers/github.ts";
 import neon from "../providers/neon.ts";
+import turso from "../providers/turso.ts";
 import { type Harness, readVault, setupFakePhantom } from "./_harness.ts";
 
 /**
  * Behavior contracts for the sign-in, health and teardown paths of the neon,
- * github and aws providers: what a user sees when a key is missing, wrong,
+ * github, turso and aws providers: what a user sees when a key is missing, wrong,
  * cached or revoked. Only 401/404 responses are mocked so the retry helper
  * never sleeps.
  */
@@ -323,6 +324,70 @@ describe("github", () => {
     expect(await readVault(h.dir)).toEqual({});
   });
 
+  test("login reuses a cached token that still validates, without prompting or a device flow", async () => {
+    process.env.GITHUB_STACK_CLIENT_ID = "client-123";
+    h.cleanup();
+    h = setupFakePhantom({ GITHUB_TOKEN: "ghp_cached" }, { legacyHeadlessReveal: true });
+    mockFetch(() => new Response(JSON.stringify({ login: "mason", id: 42 })));
+    const auth = await github.login(
+      ctx({
+        interactive: true,
+        prompt: async () => {
+          throw new Error("a valid cached token must not prompt");
+        },
+      }),
+    );
+    expect(auth).toEqual({ token: "ghp_cached", identity: { login: "mason", id: "42" } });
+    expect(requests.map((r) => r.url)).toEqual(["https://api.github.com/user"]);
+    expect(h.callsTo("add")).toEqual([]);
+  });
+
+  test("a revoked cached token warns, then re-asks, and the vault keeps the stored name", async () => {
+    h.cleanup();
+    h = setupFakePhantom({ GITHUB_TOKEN: "ghp_revoked" }, { legacyHeadlessReveal: true });
+    const logs: string[] = [];
+    mockFetch((_u, init) =>
+      (init?.headers as Record<string, string>).Authorization === "Bearer ghp_fresh"
+        ? new Response(JSON.stringify({ login: "mason" }))
+        : new Response("bad credentials", { status: 401 }),
+    );
+    await expect(
+      github.login(
+        ctx({ interactive: true, prompt: async () => "ghp_fresh", log: (e) => logs.push(e.msg) }),
+      ),
+    ).rejects.toMatchObject({ code: "PHANTOM_SECRET_EXISTS" });
+    expect(logs.join("\n")).toContain("Cached GitHub token invalid; re-authenticating.");
+    expect(requests.map((r) => r.headers.Authorization)).toEqual([
+      "Bearer ghp_revoked",
+      "Bearer ghp_fresh",
+    ]);
+    expect((await readVault(h.dir)).GITHUB_TOKEN).toBe("ghp_revoked");
+  });
+
+  test("a device code that expires before approval times out and stores nothing", async () => {
+    process.env.GITHUB_STACK_CLIENT_ID = "client-123";
+    mockFetch((u) =>
+      u.endsWith("/login/device/code")
+        ? new Response(
+            JSON.stringify({
+              device_code: "dc",
+              user_code: "U",
+              verification_uri: "https://github.com/login/device",
+              interval: 0,
+              expires_in: 0,
+            }),
+          )
+        : new Response(JSON.stringify({ access_token: "gho_late" })),
+    );
+    await expect(github.login(ctx())).rejects.toMatchObject({
+      code: "GITHUB_DEVICE_TIMEOUT",
+      message: expect.stringContaining("timed out"),
+    });
+    // No poll after the deadline, so a late approval cannot sneak a token in.
+    expect(requests.map((r) => r.url)).toEqual(["https://github.com/login/device/code"]);
+    expect(await readVault(h.dir)).toEqual({});
+  });
+
   test("provision attaches to the account, or to an explicit repo owner", async () => {
     const auth = { token: "t", identity: { login: "mason" } };
     expect(await github.provision(ctx(), auth, {})).toEqual({
@@ -343,6 +408,60 @@ describe("github", () => {
     });
     expect(requests).toHaveLength(0);
     expect(github.dashboardUrl?.(entry("github"))).toBe("https://github.com");
+  });
+});
+
+describe("turso", () => {
+  test("headless login without a vault token is refused before any request", async () => {
+    mockFetch(() => new Response("{}"));
+    await expect(turso.login(ctx())).rejects.toMatchObject({
+      code: "TURSO_AUTH_REQUIRED",
+      message: expect.stringContaining("No valid Turso token in vault."),
+    });
+    expect(requests).toHaveLength(0);
+  });
+
+  test("a pasted token is validated as a bearer token, stored, and its string fields kept", async () => {
+    mockFetch(() => new Response(JSON.stringify({ exp: 1_900_000_000, username: "acme" })));
+    const auth = await turso.login(ctx({ interactive: true, prompt: async () => " tt_good " }));
+    expect(auth).toEqual({ token: "tt_good", identity: { username: "acme" } });
+    expect(requests[0]?.url).toBe("https://api.turso.tech/v1/auth/validate");
+    expect(requests[0]?.headers.Authorization).toBe("Bearer tt_good");
+    expect((await readVault(h.dir)).TURSO_PLATFORM_TOKEN).toBe("tt_good");
+  });
+
+  test("a rejected paste fails with TURSO_AUTH_INVALID and stores nothing", async () => {
+    mockFetch(() => new Response("no", { status: 401 }));
+    await expect(
+      turso.login(ctx({ interactive: true, prompt: async () => "tt_bad" })),
+    ).rejects.toMatchObject({
+      code: "TURSO_AUTH_INVALID",
+      message: expect.stringContaining("Turso rejected that token."),
+    });
+    expect(await readVault(h.dir)).toEqual({});
+  });
+
+  test("a cached token that still validates is reused without prompting", async () => {
+    h.cleanup();
+    h = setupFakePhantom({ TURSO_PLATFORM_TOKEN: "tt_cached" }, { legacyHeadlessReveal: true });
+    mockFetch(() => new Response(JSON.stringify({ username: "acme" })));
+    expect(await turso.login(ctx())).toEqual({
+      token: "tt_cached",
+      identity: { username: "acme" },
+    });
+    expect(h.callsTo("add")).toEqual([]);
+  });
+
+  test("a revoked cached token warns and, headless, asks for a token instead of prompting", async () => {
+    h.cleanup();
+    h = setupFakePhantom({ TURSO_PLATFORM_TOKEN: "tt_revoked" }, { legacyHeadlessReveal: true });
+    const logs: string[] = [];
+    mockFetch(() => new Response("no", { status: 401 }));
+    await expect(turso.login(ctx({ log: (e) => logs.push(e.msg) }))).rejects.toMatchObject({
+      code: "TURSO_AUTH_REQUIRED",
+    });
+    expect(logs).toEqual(["Cached Turso token invalid."]);
+    expect((await readVault(h.dir)).TURSO_PLATFORM_TOKEN).toBe("tt_revoked");
   });
 });
 

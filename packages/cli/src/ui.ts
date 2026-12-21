@@ -157,13 +157,24 @@ export function spinnerBridge(
     },
     prompt: async (req) => {
       spinner.stop();
-      if (req.howTo) console.log(`  ${pc.dim(req.howTo)}`);
-      const value =
-        req.secret === false
-          ? await p.text({ message: req.message })
-          : await p.password({ message: req.message });
+      const value = await secretPrompt(req);
       spinner.start(label);
-      return p.isCancel(value) ? "" : value;
+      return value;
     },
   };
+}
+
+/**
+ * The CLI's credential prompt: a masked @clack password field (plain text only
+ * when `secret: false`). A cancel reads as an empty paste. Every command that
+ * builds an interactive `ProviderContext` must pass this as `prompt`; without
+ * it core falls back to a raw stdin read that echoes the pasted key.
+ */
+export async function secretPrompt(req: PromptRequest): Promise<string> {
+  if (req.howTo) console.log(`  ${pc.dim(req.howTo)}`);
+  const value =
+    req.secret === false
+      ? await p.text({ message: req.message })
+      : await p.password({ message: req.message });
+  return p.isCancel(value) ? "" : value;
 }

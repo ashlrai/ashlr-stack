@@ -67,6 +67,7 @@
 
 **Fixed**
 
+- `stack login <provider>` asks for a pasted key with the same masked prompt as `stack add`; it used to read raw stdin, which echoed the key on screen. In `@ashlr/stack-core` hosts that pass no prompt, the stdin fallback now answers when stdin closes without a newline instead of never settling.
 - `stack doctor` checks a service against the provider its entry names, so `[services.web]` with `provider = "vercel"` is no longer reported as `No provider registered for "web"`.
 - `stack doctor` and `stack remove` report an unreadable or malformed `.stack.toml` instead of treating it as missing: `stack doctor` no longer prints "No drift" or "(no .stack.toml)" for it, and `stack remove` no longer suggests `stack init` over an existing file. `stack import` explains that `export KEY=value` lines must drop the `export` prefix.
 - The Claude Code plugin's session-start notice counts each `[services.<name>]` once, so a `.stack.toml` with `[services.<name>.meta]` sub-tables no longer overcounts, and it says nothing when the file lists no services. The release step that stamps the OAuth client IDs into `@ashlr/stack-core` fails instead of publishing without one when a slot is missing. Behaviour tests cover both scripts and the key check of 16 API-key providers (`stack add railway`, `stripe`, `upstash`, ...).

@@ -69,21 +69,26 @@ export async function promptSecret(
 /**
  * Read a single line from stdin. Used by `promptSecret`'s non-CLI fallback when
  * no host prompt is configured. Resumes stdin, reads until newline, then
- * pauses stdin so the parent process doesn't hang waiting for EOF.
+ * pauses stdin so the parent process doesn't hang waiting for EOF. Stdin that
+ * closes before a newline (`printf key | …`, Ctrl-D) yields what was read;
+ * without this the promise never settled and the process exited 0 mid-login.
  */
 async function readLine(): Promise<string> {
   return new Promise((resolve) => {
     let buf = "";
+    const finish = () => {
+      process.stdin.off("data", onData);
+      process.stdin.off("end", finish);
+      process.stdin.pause();
+      resolve(buf.split("\n")[0] ?? "");
+    };
     const onData = (chunk: Buffer) => {
       buf += chunk.toString();
-      if (buf.includes("\n")) {
-        process.stdin.off("data", onData);
-        process.stdin.pause();
-        resolve(buf.split("\n")[0]);
-      }
+      if (buf.includes("\n")) finish();
     };
-    process.stdin.resume();
+    process.stdin.on("end", finish);
     process.stdin.on("data", onData);
+    process.stdin.resume();
   });
 }
 

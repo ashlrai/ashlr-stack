@@ -2,7 +2,7 @@ import { headlessAuthError } from "@ashlr/stack-core/pipeline";
 import { getProvider } from "@ashlr/stack-core/providers";
 import type { ProviderContext } from "@ashlr/stack-core/providers/_base";
 import { defineCommand } from "citty";
-import { colors, intro, logEvent, outro, outroErrorFrom } from "../ui.ts";
+import { colors, intro, logEvent, outro, outroErrorFrom, secretPrompt } from "../ui.ts";
 
 export const loginCommand = defineCommand({
   meta: {
@@ -20,6 +20,8 @@ export const loginCommand = defineCommand({
         cwd: process.cwd(),
         interactive: process.stdout.isTTY === true,
         log: logEvent,
+        // Masked paste; without it core reads raw stdin and echoes the key.
+        prompt: secretPrompt,
       };
       // No terminal (agent, CI): name the command a person has to run, as
       // `stack add` does, instead of stopping at "no valid key".
