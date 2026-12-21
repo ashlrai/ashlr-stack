@@ -1,3 +1,4 @@
+import { jsonError } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import {
   PROVIDER_CATEGORY_NAMES as CATEGORIES,
@@ -29,7 +30,7 @@ export const providersCommand = defineCommand({
       if (!match) {
         const message = unknownCategoryMessage(String(args.category));
         if (args.json) {
-          console.log(JSON.stringify({ error: message }));
+          console.log(JSON.stringify(jsonError(message)));
           process.exitCode = EXIT_CODES.ERROR;
           return;
         }

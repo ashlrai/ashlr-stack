@@ -1,7 +1,6 @@
 import { getService, readConfig, writeConfig } from "@ashlr/stack-core/config";
 import { scanSource } from "@ashlr/stack-core/detect-source";
-import { ConfigNotFoundError } from "@ashlr/stack-core/errors";
-import { explainUnexpected } from "@ashlr/stack-core/errors";
+import { ConfigNotFoundError, explainUnexpected, jsonError } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
 import { defineCommand } from "citty";
@@ -242,7 +241,7 @@ async function runRemoveJson(
   keepRemote: boolean,
 ): Promise<void> {
   const fail = (error: string) => {
-    process.stdout.write(`${JSON.stringify({ error })}\n`);
+    process.stdout.write(`${JSON.stringify(jsonError(error))}\n`);
     process.exit(EXIT_CODES.ERROR);
   };
   let config: Awaited<ReturnType<typeof readConfig>>;

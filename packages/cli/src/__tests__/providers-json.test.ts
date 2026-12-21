@@ -81,7 +81,7 @@ describe("stack providers --json", () => {
     const r = providers(["providers", "--category", "not-a-category", "--json"]);
     expect(r.code).toBe(1);
     const parsed = JSON.parse(r.stdout.trim());
-    expect(Object.keys(parsed)).toEqual(["error"]);
+    expect(Object.keys(parsed).sort()).toEqual(["error", "schema"]);
     expect(parsed.error).toContain('Unknown category "not-a-category"');
     for (const c of PROVIDER_CATEGORY_NAMES) expect(parsed.error).toContain(c);
     // The JSON contract leaves stdout parseable; no usage text or listing.

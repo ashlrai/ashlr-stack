@@ -1,4 +1,4 @@
-import { explainUnexpected } from "@ashlr/stack-core/errors";
+import { explainUnexpected, jsonError } from "@ashlr/stack-core/errors";
 import { type ArgsDef, type CommandDef, runCommand, runMain, showUsage } from "citty";
 import pc from "picocolors";
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -86,7 +86,7 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
     const unknown = await findUnknownFlag(cmd, rawArgs);
     if (unknown) {
       const message = describeUnknownFlag(unknown);
-      if (rawArgs.includes("--json")) io.stdout?.(JSON.stringify({ error: message }));
+      if (rawArgs.includes("--json")) io.stdout?.(JSON.stringify(jsonError(message)));
       io.stderr(`  ${pc.red("✗")} ${message}`);
       process.exitCode = EXIT_CODES.ERROR;
       return EXIT_CODES.ERROR;
@@ -100,7 +100,7 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
       const path = await commandPath(cmd, rawArgs);
       const message = `Unknown command \`${chain.missing}\`. ${await unknownCommandHint(chain.target, chain.missing, path)}`;
       if (rawArgs.includes("--json")) {
-        io.stdout?.(JSON.stringify({ error: message }));
+        io.stdout?.(JSON.stringify(jsonError(message)));
         io.stderr(`  ${pc.red("✗")} ${message}`);
       } else {
         // Error first: the usage block is ~50 lines and buried the one-line cause.
@@ -127,7 +127,7 @@ export async function runCli<T extends ArgsDef = ArgsDef>(
           const path = await commandPath(cmd, withoutDebug);
           const { target } = await resolveSubCommandChain(cmd, withoutDebug);
           const message = await describeUsageError(error.message, target, path);
-          io.stdout?.(JSON.stringify({ error: message }));
+          io.stdout?.(JSON.stringify(jsonError(message)));
           io.stderr(`  ${pc.red("✗")} ${message}`);
           process.exitCode = EXIT_CODES.ERROR;
           return EXIT_CODES.ERROR;

@@ -54,6 +54,7 @@ describe("actionable StackError messages", () => {
     ["SUPABASE_KEYS_MISSING", "`stack add supabase --use <id>`"],
     ["NEON_CONNECTION_UNAVAILABLE", "`stack add neon --use <id>`"],
     ["TURSO_DELETE_ID_INVALID", "<org>/<database>"],
+    ["TURSO_RESOURCE_ID_INVALID", "stack add turso --use"],
     ["VERCEL_BAD_RESOURCE_ID", "`stack add vercel --use my-project`"],
   ];
   for (const [code, needle] of cases) {

@@ -6,7 +6,7 @@ import {
   planOnboarding,
   undoOnboarding,
 } from "@ashlr/stack-core/agent-onboard";
-import { explainUnexpected } from "@ashlr/stack-core/errors";
+import { explainUnexpected, jsonError } from "@ashlr/stack-core/errors";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors } from "../ui.ts";
@@ -63,7 +63,7 @@ export const onboardCommand = defineCommand({
         if (r.refused.length > 0) process.exitCode = EXIT_CODES.ERROR;
       } catch (err) {
         const message = explainUnexpected(err);
-        if (args.json) console.log(JSON.stringify({ error: message }));
+        if (args.json) console.log(JSON.stringify(jsonError(message)));
         console.error(colors.red(message));
         process.exitCode = EXIT_CODES.ERROR;
       }
@@ -81,7 +81,7 @@ export const onboardCommand = defineCommand({
         // A usage error exits 1 like every other command's, and --json gets
         // `{"error"}` on stdout instead of nothing to parse.
         const message = `Unknown client: ${bad.join(", ") || "(none)"}. Use: ${AGENT_CLIENTS.join(", ")}, for example \`stack onboard --client claude,codex\`.`;
-        if (args.json) console.log(JSON.stringify({ error: message }));
+        if (args.json) console.log(JSON.stringify(jsonError(message)));
         console.error(colors.red(message));
         process.exitCode = EXIT_CODES.ERROR;
         return;

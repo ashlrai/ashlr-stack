@@ -805,7 +805,10 @@ describe("actionable errors: config-named providers, doctor --install, fleet rep
       timeout: 20_000,
     });
     expect(r.status).toBe(1);
-    expect(JSON.parse(r.stdout)).toEqual({ error: UNKNOWN_PROVIDER });
+    expect(JSON.parse(r.stdout)).toEqual({
+      schema: "ashlr.stack.error/v1",
+      error: UNKNOWN_PROVIDER,
+    });
   });
 
   test("doctor: a service is checked against the provider its entry names", async () => {
