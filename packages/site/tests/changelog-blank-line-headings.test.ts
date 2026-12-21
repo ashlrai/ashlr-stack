@@ -1,24 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { marked, type Token } from "marked";
-
-/** Every top-level bullet's text under each `##`/`###` heading, in source order. */
-function entriesBySection(markdown: string): Record<string, string[]> {
-  const sections: Record<string, string[]> = {};
-  let key = "";
-  let h2 = "";
-  for (const token of marked.lexer(markdown) as Token[]) {
-    if (token.type === "heading" && token.depth >= 2) {
-      if (token.depth === 2) h2 = token.text;
-      key = token.depth === 2 ? h2 : `${h2} / ${token.text}`;
-      sections[key] = [];
-    } else if (token.type === "list" && key) {
-      sections[key].push(...token.items.map((i: { text: string }) => i.text.trim()));
-    }
-  }
-  return sections;
-}
+import { entriesBySection } from "./changelog-markdown";
 
 const fixture = readFileSync(join(import.meta.dir, "__fixtures__/changelog-blank-line-headings.md"), "utf8");
 

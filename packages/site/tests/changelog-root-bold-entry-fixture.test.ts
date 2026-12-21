@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { marked, type Token, type Tokens } from "marked";
+import { findTokens } from "./changelog-markdown";
 
 const fixture = readFileSync(join(import.meta.dir, "__fixtures__/changelog-root-bold-entry.md"), "utf8");
 const rootChangelog = readFileSync(join(import.meta.dir, "../../../CHANGELOG.md"), "utf8");
@@ -10,10 +11,7 @@ const ENTRY = '"Vol. 01 · Issue 2026" corner marks on the hero — tiny but mak
 
 /** Text of every `strong` token inside one token tree, in source order. */
 function bold(tokens: Token[]): string[] {
-  return tokens.flatMap((t) => [
-    ...(t.type === "strong" ? [t.text as string] : []),
-    ...bold((t as { tokens?: Token[] }).tokens ?? []),
-  ]);
+  return findTokens(tokens, "strong").map((t) => t.text);
 }
 
 /** Every list entry under `## <version> ...`: its raw source text and bold phrases. */

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { marked, type Token, type Tokens } from "marked";
+import { marked, type Token } from "marked";
+import { versionListItems, findTokens } from "./changelog-markdown";
 
 const fixture = readFileSync(join(import.meta.dir, "__fixtures__/changelog-linked-entry.md"), "utf8");
 const published = readFileSync(join(import.meta.dir, "../src/data/CHANGELOG.md"), "utf8");
@@ -10,22 +11,12 @@ type Link = { text: string; href: string };
 
 /** Links found anywhere inside one token tree, in source order. */
 function links(tokens: Token[]): Link[] {
-  return tokens.flatMap((t) => {
-    const children = (t as { tokens?: Token[] }).tokens ?? [];
-    return [...(t.type === "link" ? [{ text: t.text, href: t.href }] : []), ...links(children)];
-  });
+  return findTokens(tokens, "link").map((t) => ({ text: t.text, href: t.href }));
 }
 
 /** Each list entry under the `##` heading with this exact text: its source text and links. */
 function entries(markdown: string, version: string): { text: string; links: Link[] }[] {
-  const tokens = marked.lexer(markdown);
-  const start = tokens.findIndex((t) => t.type === "heading" && t.depth === 2 && t.text === version);
-  expect(start).toBeGreaterThanOrEqual(0);
-  const end = tokens.findIndex((t, i) => i > start && t.type === "heading" && t.depth <= 2);
-  return tokens
-    .slice(start + 1, end === -1 ? undefined : end)
-    .filter((t): t is Tokens.List => t.type === "list")
-    .flatMap((list) => list.items.map((item) => ({ text: item.text, links: links(item.tokens) })));
+  return versionListItems(markdown, version).map((item) => ({ text: item.text, links: links(item.tokens) }));
 }
 
 test("a parsed entry keeps its text and link destination", () => {

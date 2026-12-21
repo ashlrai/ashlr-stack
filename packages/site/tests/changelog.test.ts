@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { marked } from "marked";
+import { duplicateVersions, historicalApplyReleases } from "./changelog-markdown";
 
 const root = join(import.meta.dir, "../../..");
 
@@ -49,22 +50,6 @@ test("recommendation heading contains the apply entry about stopping placeholder
   expect(applyEntries).toHaveLength(1);
   expect(applyEntries[0].raw).toContain("Wiring no longer attempts to write placeholder values; it does not write to the vault or fill in missing values.");
 });
-
-function historicalApplyReleases(markdown: string): (string | null)[] {
-  let release: string | null = null;
-  const releases: (string | null)[] = [];
-  for (const token of marked.lexer(markdown)) {
-    if (token.type === "heading" && token.depth <= 2) {
-      release = token.depth === 2 && /^(?:\[\d+\.\d+\.\d+\]|\d+\.\d+\.\d+)(?:\s|$)/.test(token.text) ? token.text : null;
-    }
-    if (token.type === "list") {
-      for (const item of token.items) {
-        if (item.raw.startsWith("- **`stack apply [recipe-id]`**")) releases.push(release);
-      }
-    }
-  }
-  return releases;
-}
 
 test("historical apply entry belongs to the 0.1.0 release", () => {
   const published = readFileSync(join(root, "packages/site/src/data/CHANGELOG.md"), "utf8");
@@ -377,20 +362,6 @@ test("unreleased apply note describes wiring after a partial failure", () => {
   expect(unreleased).toContain("even if the vault is unreadable");
   expect(unreleased).toContain("`--noWire` skips both checks and stubs");
 });
-
-/** Versions (e.g. "0.3.0") that appear in more than one `##` release heading. */
-function duplicateVersions(markdown: string): string[] {
-  const seen = new Set<string>();
-  const duplicates = new Set<string>();
-  for (const token of marked.lexer(markdown)) {
-    if (token.type !== "heading" || token.depth !== 2) continue;
-    const match = token.text.match(/^\[?(\d+\.\d+\.\d+)\]?(?:\s|$)/);
-    if (!match) continue;
-    if (seen.has(match[1])) duplicates.add(match[1]);
-    seen.add(match[1]);
-  }
-  return [...duplicates];
-}
 
 test("site changelog lists each version heading only once", () => {
   const published = readFileSync(join(root, "packages/site/src/data/CHANGELOG.md"), "utf8");

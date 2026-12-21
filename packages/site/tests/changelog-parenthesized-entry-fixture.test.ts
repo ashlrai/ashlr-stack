@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { marked, type Tokens } from "marked";
+import { listItems } from "./changelog-markdown";
 
 // The Homebrew formula entry excerpted from CHANGELOG.md, Unreleased / Fixed.
 // It holds parentheses around inline code with `$` delimiters.
@@ -14,15 +15,8 @@ const ENTRY =
   `The release workflow renders the Homebrew formula placeholders ${PARENTHESIZED} as literals through \`sed\`, ` +
   "so the generated formula no longer depends on shell quoting of the `$` delimiters (#354).";
 
-function entries(markdown: string): Tokens.ListItem[] {
-  return marked
-    .lexer(markdown)
-    .filter((t): t is Tokens.List => t.type === "list")
-    .flatMap((list) => list.items);
-}
-
 test("the parsed entry preserves the parenthesized text and punctuation", () => {
-  const found = entries(fixture);
+  const found = listItems(fixture);
   expect(found).toHaveLength(1);
   expect(found[0].text).toBe(ENTRY);
   expect(found[0].text).toContain(PARENTHESIZED);
@@ -36,7 +30,7 @@ test("parentheses do not split the entry or change the heading structure", () =>
     "Unreleased",
     "Fixed",
   ]);
-  expect(entries(fixture)).toHaveLength(1);
+  expect(listItems(fixture)).toHaveLength(1);
 });
 
 test("the rendered entry keeps the parentheses around inline code", async () => {
@@ -46,6 +40,6 @@ test("the rendered entry keeps the parentheses around inline code", async () => 
 });
 
 test("the fixture entry is still present verbatim in both changelogs", () => {
-  const raw = entries(fixture)[0].raw.trim();
-  for (const changelog of [source, published]) expect(entries(changelog).map((e) => e.raw.trim())).toContain(raw);
+  const raw = listItems(fixture)[0].raw.trim();
+  for (const changelog of [source, published]) expect(listItems(changelog).map((e) => e.raw.trim())).toContain(raw);
 });

@@ -1,27 +1,10 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { marked, type Tokens } from "marked";
+import { parseSections } from "./changelog-markdown";
 
 const root = join(import.meta.dir, "../../..");
 const fixture = readFileSync(join(import.meta.dir, "__fixtures__/changelog-one-entry-one-section.md"), "utf8");
-
-type Section = { heading: string; entries: string[] };
-
-/** Each `###` section with its list entries, in source order. */
-function parseSections(markdown: string): Section[] {
-  const sections: Section[] = [];
-  let current: Section | null = null;
-  for (const token of marked.lexer(markdown)) {
-    if (token.type === "heading") {
-      current = token.depth === 3 ? { heading: token.text, entries: [] } : null;
-      if (current) sections.push(current);
-    } else if (token.type === "list" && current) {
-      current.entries.push(...(token as Tokens.List).items.map((item) => item.text));
-    }
-  }
-  return sections;
-}
 
 test("parser returns the single section and its entry once", () => {
   expect(parseSections(fixture)).toEqual([

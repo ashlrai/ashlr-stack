@@ -2,26 +2,9 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { marked, type Token } from "marked";
+import { parseVersions } from "./changelog-markdown";
 
 const root = join(import.meta.dir, "../../..");
-
-const VERSION = /^(?:\[\d+\.\d+\.\d+\]|\d+\.\d+\.\d+)(?:\s|$)/;
-
-/** Released versions in source order; `raw` is the body's exact source text. */
-function parseVersions(markdown: string): { heading: string; body: Token[]; raw: string }[] {
-  const versions: { heading: string; body: Token[]; raw: string }[] = [];
-  let current: { heading: string; body: Token[]; raw: string } | null = null;
-  for (const token of marked.lexer(markdown)) {
-    if (token.type === "heading" && token.depth <= 2) {
-      current = token.depth === 2 && VERSION.test(token.text) ? { heading: token.text, body: [], raw: "" } : null;
-      if (current) versions.push(current);
-    } else if (current) {
-      current.body.push(token);
-      current.raw += token.raw;
-    }
-  }
-  return versions;
-}
 
 /** Recursively collect all `codespan` tokens from a token tree (descends into list items). */
 function collectCodespans(tokens: Token[]): Token[] {

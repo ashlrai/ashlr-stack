@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { marked, type Token, type Tokens } from "marked";
+import { versionListItems } from "./changelog-markdown";
 
 const fixture = readFileSync(join(import.meta.dir, "__fixtures__/changelog-unicode-wrapped-entry.md"), "utf8");
 const published = readFileSync(join(import.meta.dir, "../src/data/CHANGELOG.md"), "utf8");
@@ -14,20 +15,8 @@ function texts(tokens: Token[]): string[] {
   });
 }
 
-/** Top-level list entries under the `##` heading with this exact text. */
-function entries(markdown: string, heading: string): Tokens.ListItem[] {
-  const tokens = marked.lexer(markdown);
-  const start = tokens.findIndex((t) => t.type === "heading" && t.depth === 2 && t.text === heading);
-  expect(start).toBeGreaterThanOrEqual(0);
-  const end = tokens.findIndex((t, i) => i > start && t.type === "heading" && t.depth <= 2);
-  return tokens
-    .slice(start + 1, end === -1 ? undefined : end)
-    .filter((t): t is Tokens.List => t.type === "list")
-    .flatMap((list) => list.items);
-}
-
 test("a Unicode entry wrapped over two lines stays one entry with its text intact", () => {
-  const [wrapped, bold] = entries(fixture, "Unreleased");
+  const [wrapped, bold] = versionListItems(fixture, "Unreleased");
   expect(wrapped.text).toBe(
     "Wrapped entry: naïve café ☕ and 日本語 continue\non a second line with שלום and 👩‍💻 intact.\n- Nested: Ünïcödé ✓ stays under its parent.",
   );
@@ -35,21 +24,21 @@ test("a Unicode entry wrapped over two lines stays one entry with its text intac
 });
 
 test("a nested Unicode entry is parsed under its parent, not as a sibling", () => {
-  const [wrapped] = entries(fixture, "Unreleased");
+  const [wrapped] = versionListItems(fixture, "Unreleased");
   const nested = wrapped.tokens.find((t): t is Tokens.List => t.type === "list");
   expect(nested?.items.map((i) => i.text)).toEqual(["Nested: Ünïcödé ✓ stays under its parent."]);
-  expect(entries(fixture, "Unreleased")).toHaveLength(2);
+  expect(versionListItems(fixture, "Unreleased")).toHaveLength(2);
 });
 
 test("emphasis tokens keep their Unicode text", () => {
-  const [, bold] = entries(fixture, "Unreleased");
+  const [, bold] = versionListItems(fixture, "Unreleased");
   const inline = texts(bold.tokens);
   expect(inline).toContain("Bold ünï");
   expect(inline).toContain("emphasis ñ");
 });
 
 test("the older version's Unicode entry does not move", () => {
-  expect(entries(fixture, "0.1.0 (2026-01-01)").map((e) => e.text)).toEqual(["Älter: Ω ≠ µ."]);
+  expect(versionListItems(fixture, "0.1.0 (2026-01-01)").map((e) => e.text)).toEqual(["Älter: Ω ≠ µ."]);
 });
 
 test("parsing the published changelog drops no non-ASCII character", () => {

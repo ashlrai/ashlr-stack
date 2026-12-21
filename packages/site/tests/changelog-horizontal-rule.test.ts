@@ -1,26 +1,10 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { marked, type Token } from "marked";
+import { marked } from "marked";
+import { parseVersions, itemTexts } from "./changelog-markdown";
 
 const fixture = readFileSync(join(import.meta.dir, "__fixtures__/changelog-horizontal-rule.md"), "utf8");
-const VERSION = /^(?:\[\d+\.\d+\.\d+\]|\d+\.\d+\.\d+)(?:\s|$)/;
-
-/** Released versions in source order: heading text and the tokens up to the next `##` heading. */
-function parseVersions(markdown: string): { heading: string; body: Token[] }[] {
-  const versions: { heading: string; body: Token[] }[] = [];
-  let current: { heading: string; body: Token[] } | null = null;
-  for (const token of marked.lexer(markdown)) {
-    if (token.type === "heading" && token.depth <= 2) {
-      current = token.depth === 2 && VERSION.test(token.text) ? { heading: token.text, body: [] } : null;
-      if (current) versions.push(current);
-    } else current?.body.push(token);
-  }
-  return versions;
-}
-
-const listItems = (body: Token[]) =>
-  body.flatMap((t) => (t.type === "list" ? t.items.map((i: { text: string }) => i.text) : []));
 
 test("the fixture uses all three rule styles between and after version sections", () => {
   expect(marked.lexer(fixture).filter((t) => t.type === "hr")).toHaveLength(3);
@@ -36,7 +20,7 @@ test("a rule between version sections does not create an extra version", () => {
 
 test("a rule does not merge entries across versions or turn into a heading or entry", () => {
   const versions = parseVersions(fixture);
-  expect(versions.map((v) => listItems(v.body))).toEqual([
+  expect(versions.map((v) => itemTexts(v.body))).toEqual([
     ["Third version entry."],
     ["Second version entry."],
     ["First version entry."],
