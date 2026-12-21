@@ -100,6 +100,8 @@ test("live tools reject missing required fields and every wrong field type witho
 // Read tools the server answers in-process instead of dispatching to the
 // CLI: their result is the real report, and the fixture marker stays absent.
 const IN_PROCESS = new Set(["stack_scan"]);
+// Human-text reads answered in-process: no JSON, no dispatch.
+const IN_PROCESS_TEXT = new Map([["stack_status", "Ashlr Stack"]]);
 
 test("omitting optional arguments remains valid for every live tool without required fields", async () => {
   for (const tool of tools.filter((tool) => !tool.inputSchema.required?.length)) {
@@ -110,6 +112,10 @@ test("omitting optional arguments remains valid for every live tool without requ
       const content = result.content as Array<{ type: string; text?: string }>;
       const text = content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
       expect(JSON.parse(text).hits).toEqual(expect.any(Array));
+      expect(existsSync(marker)).toBe(false);
+    } else if (IN_PROCESS_TEXT.has(tool.name)) {
+      const content = result.content as Array<{ type: string; text?: string }>;
+      expect(content[0]?.text).toContain(IN_PROCESS_TEXT.get(tool.name) as string);
       expect(existsSync(marker)).toBe(false);
     } else {
       expect(result.content).toEqual([{ type: "text", text: "contract fixture" }]);

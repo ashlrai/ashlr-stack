@@ -1,4 +1,5 @@
 import { type StackConfig, readConfig } from "@ashlr/stack-core/config";
+import { listLines } from "@ashlr/stack-core/human";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { buildListReport } from "@ashlr/stack-core/reports";
 import { defineCommand } from "citty";
@@ -25,25 +26,6 @@ export const listCommand = defineCommand({
       return;
     }
 
-    const config = await readConfig();
-    const entries = Object.entries(config.services);
-    if (entries.length === 0) {
-      console.log(colors.dim("No services yet. Try `stack add supabase`."));
-      return;
-    }
-    console.log();
-    console.log(
-      colors.bold(`  ${config.stack.project_id}  `) + colors.dim(`(${entries.length} services)`),
-    );
-    console.log();
-    for (const [name, entry] of entries) {
-      const mcp = entry.mcp ? colors.cyan(` mcp:${entry.mcp}`) : "";
-      const region = entry.region ? colors.dim(` @${entry.region}`) : "";
-      console.log(`  ${colors.green("●")} ${colors.bold(name)}${region}${mcp}`);
-      console.log(
-        `    ${colors.dim("resource:")} ${entry.resource_id ?? "-"}   ${colors.dim("secrets:")} ${entry.secrets.join(", ") || "-"}`,
-      );
-    }
-    console.log();
+    for (const line of listLines(await readConfig(), colors)) console.log(line);
   },
 });
