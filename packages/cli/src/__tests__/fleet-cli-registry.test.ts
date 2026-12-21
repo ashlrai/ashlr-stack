@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { runCli } from "./_cli.ts";
 
-const entry = fileURLToPath(new URL("../index.ts", import.meta.url));
 const commands = [
   "fleet-act",
   "fleet-stream",
@@ -13,19 +11,20 @@ const commands = [
 ];
 
 function cli(...args: string[]) {
-  const result = spawnSync(process.execPath, [entry, ...args], {
-    encoding: "utf8",
-    timeout: 10000,
-    env: {
+  const result = runCli(
+    args,
+    undefined,
+    {
       HOME: process.env.HOME,
       PATH: process.env.PATH,
       NO_COLOR: "1",
       STACK_NO_UPDATE_CHECK: "1",
       STACK_TELEMETRY: "0",
     },
-  });
-  expect(result.error).toBeUndefined();
-  expect(result.status).toBe(0);
+    // A timed-out or unspawnable child has no status; -1 fails the check below.
+    { timeout: 10000, fallbackCode: -1, inheritEnv: false },
+  );
+  expect(result.code).toBe(0);
   return result.stdout;
 }
 

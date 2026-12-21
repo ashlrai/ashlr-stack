@@ -4,6 +4,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FleetLines, fleetEvents, parseFleetEvent, serveFleet } from "../commands/fleet-stream.ts";
+import { runCli } from "./_cli.ts";
 
 const dispatch = '{"event":"launched","job_id":"RQ-1","pool":"codex","prompt":"private"}';
 const job = '{"status":"completed","id":"RQ-1","repo":"ashlr-stack","ts":"2026-10-30T12:00:00Z"}';
@@ -53,23 +54,14 @@ test("files replay, append partial lines, rotate, truncate, and serve localhost 
     expect((await stream.next()).value?.event).toBe("launched");
     await writeFile(paths.job, '{"event":"done"}\n');
     expect((await stream.next()).value?.event).toBe("done");
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        "run",
-        "packages/cli/src/index.ts",
-        "fleet-stream",
-        "--dispatch",
-        paths.dispatch,
-        "--jobs",
-        paths.job,
-      ],
-      { env: { ...process.env, HOME: root, STACK_TELEMETRY: "0" }, stdout: "pipe", stderr: "pipe" },
+    const r = runCli(
+      ["fleet-stream", "--dispatch", paths.dispatch, "--jobs", paths.job],
+      undefined,
+      { HOME: root, STACK_TELEMETRY: "0" },
     );
-    const output = await new Response(child.stdout).text();
-    expect(await child.exited).toBe(0);
+    expect(r.code).toBe(0);
     expect(
-      output
+      r.stdout
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line).type),

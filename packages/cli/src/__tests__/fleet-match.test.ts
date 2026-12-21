@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectFleetMatch, deriveFleetRequirement } from "../commands/fleet-match.ts";
+import { runCli } from "./_cli.ts";
 
 /** Fixture layout mirrors the live runs dir: <root>/queue/* state, <root>/{capabilities,models}.json. */
 async function fixture(run: (root: string, queue: string) => Promise<void>) {
@@ -295,22 +296,22 @@ test("CLI --json emits the collect report and rejects invalid flags", () =>
   fixture(async (root, queue) => {
     await writeFile(join(queue, "slots.json"), slots());
     const spawn = (args: string[]) =>
-      Bun.spawn([process.execPath, "run", "packages/cli/src/index.ts", "fleet-match", ...args], {
-        env: {
+      runCli(
+        ["fleet-match", ...args],
+        undefined,
+        {
           HOME: root,
           PATH: process.env.PATH ?? "",
           STACK_NO_UPDATE_CHECK: "1",
           STACK_TELEMETRY: "0",
           NO_COLOR: "1",
         },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
+        { inheritEnv: false },
+      );
 
     const ok = spawn(["--queue", queue, "--role", "reviewer", "--json"]);
-    const out = await new Response(ok.stdout).text();
-    expect(await ok.exited).toBe(0);
-    const parsed = JSON.parse(out);
+    expect(ok.code).toBe(0);
+    const parsed = JSON.parse(ok.stdout);
     expect(parsed.requirement).toEqual({ role: "reviewer", capabilities: [], tier: null });
     expect(parsed.resources.length).toBeGreaterThan(0);
 
@@ -332,12 +333,11 @@ test("CLI --json emits the collect report and rejects invalid flags", () =>
       capsFile,
       "--json",
     ]);
-    const overOut = JSON.parse(await new Response(overridden.stdout).text());
-    expect(await overridden.exited).toBe(0);
+    expect(overridden.code).toBe(0);
+    const overOut = JSON.parse(overridden.stdout);
     expect(overOut.sources.capabilities).toBe("ok");
     expect(overOut.eligible).toEqual(["devin"]);
 
     const bad = spawn(["--queue", queue, "--role", "janitor", "--json"]);
-    expect(await bad.exited).not.toBe(0);
-    await new Response(bad.stderr).text();
+    expect(bad.code).not.toBe(0);
   }));

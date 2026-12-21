@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectFleetGraph } from "../commands/fleet-graph.ts";
+import { runCli } from "./_cli.ts";
 
 async function fixture(run: (dir: string) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), "fleet-graph-"));
@@ -77,21 +78,14 @@ test("missing files produce an explicit empty graph through the CLI", () =>
       nodes: [],
       edges: [],
     });
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        "run",
-        "packages/cli/src/index.ts",
-        "fleet-graph",
-        "--json",
-        "--queue",
-        dir,
-      ],
-      { env: { HOME: dir, PATH: process.env.PATH ?? "" }, stdout: "pipe", stderr: "pipe" },
+    const r = runCli(
+      ["fleet-graph", "--json", "--queue", dir],
+      undefined,
+      { HOME: dir, PATH: process.env.PATH ?? "" },
+      { inheritEnv: false },
     );
-    const output = await new Response(child.stdout).text();
-    expect(await child.exited).toBe(0);
-    expect(JSON.parse(output)).toEqual(await collectFleetGraph(dir));
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout)).toEqual(await collectFleetGraph(dir));
   }));
 
 test("present but empty sources return an empty graph without throwing", () =>

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectFleetBets, leaderBets } from "../commands/fleet-bets.ts";
+import { runCli } from "./_cli.ts";
 
 const LEDGER = [
   "- CLAIMED 09:12 devin RQ-VAN (P1, pool=devin, tier=work, repo=ashlr-stack, src=leader): gone",
@@ -149,29 +150,18 @@ test("CLI emits the same JSON and a compact text scorecard", () =>
   fixture(async (queue) => {
     const root = join(queue, "..");
     for (const json of [false, true]) {
-      const child = Bun.spawn(
-        [
-          process.execPath,
-          "run",
-          "packages/cli/src/index.ts",
-          "fleet-bets",
-          "--queue",
-          queue,
-          ...(json ? ["--json"] : []),
-        ],
+      const { stdout: output, code } = runCli(
+        ["fleet-bets", "--queue", queue, ...(json ? ["--json"] : [])],
+        undefined,
         {
-          env: {
-            HOME: root,
-            PATH: process.env.PATH ?? "",
-            STACK_NO_UPDATE_CHECK: "1",
-            STACK_TELEMETRY: "0",
-          },
-          stdout: "pipe",
-          stderr: "pipe",
+          HOME: root,
+          PATH: process.env.PATH ?? "",
+          STACK_NO_UPDATE_CHECK: "1",
+          STACK_TELEMETRY: "0",
         },
+        { inheritEnv: false },
       );
-      const output = await new Response(child.stdout).text();
-      expect(await child.exited).toBe(0);
+      expect(code).toBe(0);
       if (json) expect(JSON.parse(output)).toEqual(await collectFleetBets(queue));
       else {
         expect(output).toContain("RQ-VAN: vanished (devin)");

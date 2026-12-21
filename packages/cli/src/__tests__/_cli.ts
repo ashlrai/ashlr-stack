@@ -25,12 +25,19 @@ interface RunCliOptions {
   timeout?: number;
   /** `code` when the child has no exit status. Default 0, as the per-file copies had. */
   fallbackCode?: number;
+  /**
+   * `false` hands the child exactly `env`: no `process.env` and no
+   * `NO_COLOR`/`CI` defaults, for tests that pin a sealed HOME and PATH or
+   * assert the non-CI usage format. Default `true`.
+   */
+  inheritEnv?: boolean;
 }
 
 /**
  * Run `stack <args>` with the running Bun. `NO_COLOR=1` and `CI=1` are set
  * (CI picks the bracketed usage-error format and skips the update check);
- * `env` is merged last, so a caller can override either.
+ * `env` is merged last, so a caller can override either. The child runs the
+ * absolute `CLI_ENTRY`, so the test's cwd does not matter.
  */
 const SPAWN_SYNC_IGNORES_TIMEOUT =
   typeof Bun !== "undefined" && Bun.semver.satisfies(Bun.version, "<1.2.5");
@@ -56,10 +63,11 @@ process.exit(code);
 export function runCli(
   args: string[],
   cwd?: string,
-  env: Record<string, string> = {},
+  env: Record<string, string | undefined> = {},
   options: RunCliOptions = {},
 ): CliResult {
-  const childEnv = { ...process.env, NO_COLOR: "1", CI: "1", ...env };
+  const childEnv =
+    options.inheritEnv === false ? { ...env } : { ...process.env, NO_COLOR: "1", CI: "1", ...env };
   const result =
     options.timeout !== undefined && SPAWN_SYNC_IGNORES_TIMEOUT
       ? spawnSync(process.execPath, ["-e", TIMEOUT_WATCHDOG], {

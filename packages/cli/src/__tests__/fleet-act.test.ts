@@ -3,6 +3,7 @@ import { mkdtemp, readFile, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { requestFleetAction, validateFleetAction } from "../commands/fleet-act.ts";
+import { runCli } from "./_cli.ts";
 
 const actions = [
   { verb: "pause", lane: "codex-personal" },
@@ -99,31 +100,15 @@ test("CLI exposes fleet-act and requires explicit apply", async () => {
   const queue = await mkdtemp(join(tmpdir(), "fleet-act-cli-"));
   try {
     for (const flags of [[], ["--apply"], ["--slots", "-1"], ["extra"]]) {
-      const child = Bun.spawn(
-        [
-          process.execPath,
-          "run",
-          "packages/cli/src/index.ts",
-          "fleet-act",
-          "pause",
-          "--lane",
-          "devin",
-          "--queue",
-          queue,
-          "--json",
-          ...flags,
-        ],
-        {
-          env: { HOME: queue, PATH: process.env.PATH },
-          stdout: "pipe",
-          stderr: "pipe",
-        },
+      const r = runCli(
+        ["fleet-act", "pause", "--lane", "devin", "--queue", queue, "--json", ...flags],
+        undefined,
+        { HOME: queue, PATH: process.env.PATH },
+        { inheritEnv: false },
       );
-      const output = await new Response(child.stdout).text();
-      await new Response(child.stderr).text();
-      expect(await child.exited).toBe(flags.length && flags[0] !== "--apply" ? 1 : 0);
+      expect(r.code).toBe(flags.length && flags[0] !== "--apply" ? 1 : 0);
       if (!flags.length || flags[0] === "--apply")
-        expect(JSON.parse(output).status).toBe(flags.length ? "requested" : "dry-run");
+        expect(JSON.parse(r.stdout).status).toBe(flags.length ? "requested" : "dry-run");
     }
   } finally {
     await rm(queue, { recursive: true, force: true });
