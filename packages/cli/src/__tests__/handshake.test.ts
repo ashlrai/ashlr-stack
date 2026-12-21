@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { buildHandshake } from "../lib/handshake.ts";
+import { runCli } from "./_cli.ts";
+
+const QUIET = { STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0", DO_NOT_TRACK: "1" };
 
 const deps = (phantom: boolean, stackToml: boolean) => ({
   which: (n: string) => (n === "phantom" && phantom ? "/usr/local/bin/phantom" : null),
@@ -42,12 +44,8 @@ describe("ashlr handshake v1", () => {
   });
 
   test("`stack --ashlr-handshake` prints exactly one JSON object", () => {
-    const entry = join(import.meta.dir, "..", "index.ts");
-    const r = spawnSync(process.execPath, [entry, "--ashlr-handshake"], {
-      encoding: "utf8",
-      env: { ...process.env, STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0", DO_NOT_TRACK: "1" },
-    });
-    expect(r.status).toBe(0);
+    const r = runCli(["--ashlr-handshake"], undefined, QUIET);
+    expect(r.code).toBe(0);
     const lines = r.stdout.trim().split("\n");
     expect(lines).toHaveLength(1);
     const h = JSON.parse(lines[0]);
@@ -56,12 +54,8 @@ describe("ashlr handshake v1", () => {
   });
 
   test("`stack --ashlrHandshake` (as shown in --help and README) emits the same handshake", () => {
-    const entry = join(import.meta.dir, "..", "index.ts");
-    const r = spawnSync(process.execPath, [entry, "--ashlrHandshake"], {
-      encoding: "utf8",
-      env: { ...process.env, STACK_NO_UPDATE_CHECK: "1", STACK_TELEMETRY: "0", DO_NOT_TRACK: "1" },
-    });
-    expect(r.status).toBe(0);
+    const r = runCli(["--ashlrHandshake"], undefined, QUIET);
+    expect(r.code).toBe(0);
     const lines = r.stdout.trim().split("\n");
     expect(lines).toHaveLength(1);
     const h = JSON.parse(lines[0]);
@@ -70,7 +64,6 @@ describe("ashlr handshake v1", () => {
   });
 
   test("`stack --ashlr-handshake --help` prints help instead of bypassing it", () => {
-    const entry = join(import.meta.dir, "..", "index.ts");
     const {
       NODE_ENV: _nodeEnv,
       TEST: _test,
@@ -79,17 +72,13 @@ describe("ashlr handshake v1", () => {
       FORCE_COLOR: _fc,
       ...baseEnv
     } = process.env;
-    const r = spawnSync(process.execPath, [entry, "--ashlr-handshake", "--help"], {
-      encoding: "utf8",
-      env: {
-        ...baseEnv,
-        NO_COLOR: "1",
-        STACK_NO_UPDATE_CHECK: "1",
-        STACK_TELEMETRY: "0",
-        DO_NOT_TRACK: "1",
-      },
-    });
-    expect(r.status).toBe(0);
+    const r = runCli(
+      ["--ashlr-handshake", "--help"],
+      undefined,
+      { ...baseEnv, NO_COLOR: "1", ...QUIET },
+      { inheritEnv: false },
+    );
+    expect(r.code).toBe(0);
     // Usage rendering once varied with the runner's env ("USAGE `stack" under
     // CI); keep accepting both so the test does not depend on it.
     expect(r.stdout).toMatch(/USAGE `?stack/);

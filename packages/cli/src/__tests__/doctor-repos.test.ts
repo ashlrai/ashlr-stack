@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +10,7 @@ import {
   githubUnavailableFix,
   runGh,
 } from "../lib/doctor-repos.ts";
+import { runCli } from "./_cli.ts";
 
 const metadata = JSON.stringify({
   data: {
@@ -101,18 +101,16 @@ test("CLI emits one JSON envelope without project config; real runner kills hang
       `#!/bin/sh\ncase "$1" in\napi) echo '${metadata}' ;;\n*) echo '[{"status":"completed","conclusion":"failure"}]' ;;\nesac\n`,
     );
     const env = {
-      ...process.env,
       HOME: dir,
       PATH: prependPath(dir),
       STACK_NO_UPDATE_CHECK: "1",
       STACK_TELEMETRY: "0",
     };
-    const result = spawnSync(
-      process.execPath,
-      [join(import.meta.dir, "../index.ts"), "doctor", "--repos", "--json"],
-      { cwd: dir, env, encoding: "utf8", timeout: 30_000 },
-    );
-    expect(result.status).toBe(1);
+    const result = runCli(["doctor", "--repos", "--json"], dir, env, {
+      timeout: 30_000,
+      fallbackCode: -1,
+    });
+    expect(result.code).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({ status: "fail", repos: expect.any(Array) });
     const originalPath = process.env.PATH;
     try {

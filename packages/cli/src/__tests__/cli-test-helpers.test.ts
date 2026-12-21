@@ -48,6 +48,21 @@ describe("runCli", () => {
     expect(runCli(["no-such-command"], cwd, plain).stderr).toContain(" ERROR ");
   });
 
+  test("inheritEnv: false hands the child only the given env, without CI", () => {
+    const cwd = newTmp("stack-helpers-sealed-");
+    const home = newTmp("stack-helpers-sealed-home-");
+    const r = runCli(
+      ["no-such-command"],
+      cwd,
+      { PATH: process.env.PATH, HOME: home, NO_COLOR: "1" },
+      { inheritEnv: false },
+    );
+    expect(r.code).toBe(1);
+    // No CI and no NODE_ENV=test from the runner: the plain usage form.
+    expect(r.stderr).toContain(" ERROR ");
+    expect(r.stderr).not.toContain("[error]");
+  });
+
   test("a child killed by the timeout reports fallbackCode, 0 unless given", () => {
     const cwd = newTmp("stack-helpers-timeout-");
     expect(runCli(["--version"], cwd, {}, { timeout: 1 }).code).toBe(0);

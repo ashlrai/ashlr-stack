@@ -3,6 +3,7 @@ import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectFleetLanes } from "../commands/fleet-lanes.ts";
+import { runCli } from "./_cli.ts";
 
 async function fixture(run: (dir: string) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), "fleet-lanes-"));
@@ -83,29 +84,18 @@ test("CLI text and JSON expose only lane status", () =>
   fixture(async (dir) => {
     await writeFile(join(dir, "slots.json"), '{"ready":{"target":2,"token":"private"}}');
     for (const json of [false, true]) {
-      const child = Bun.spawn(
-        [
-          process.execPath,
-          "run",
-          "packages/cli/src/index.ts",
-          "fleet-lanes",
-          "--queue",
-          dir,
-          ...(json ? ["--json"] : []),
-        ],
+      const { stdout: output, code } = runCli(
+        ["fleet-lanes", "--queue", dir, ...(json ? ["--json"] : [])],
+        undefined,
         {
-          env: {
-            HOME: dir,
-            PATH: process.env.PATH ?? "",
-            STACK_NO_UPDATE_CHECK: "1",
-            STACK_TELEMETRY: "0",
-          },
-          stdout: "pipe",
-          stderr: "pipe",
+          HOME: dir,
+          PATH: process.env.PATH ?? "",
+          STACK_NO_UPDATE_CHECK: "1",
+          STACK_TELEMETRY: "0",
         },
+        { inheritEnv: false },
       );
-      const output = await new Response(child.stdout).text();
-      expect(await child.exited).toBe(0);
+      expect(code).toBe(0);
       expect(output).not.toContain("private");
       if (json) expect(JSON.parse(output)).toEqual(await collectFleetLanes(dir));
       else expect(output).toContain("ready: target=2 running=0 queued=1; ready to dispatch");

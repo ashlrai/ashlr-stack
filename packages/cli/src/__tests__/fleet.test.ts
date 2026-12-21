@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectFleet, fleetLanes } from "../commands/fleet.ts";
+import { runCli } from "./_cli.ts";
 
 const slots = '{"codex-personal":{"target":10},"devin":{"target":0}}';
 const tick =
@@ -90,27 +91,14 @@ fi
 `,
         { mode: 0o755 },
       );
-      const child = Bun.spawn(
-        [
-          process.execPath,
-          "run",
-          "packages/cli/src/index.ts",
-          "fleet",
-          "--json",
-          "--queue",
-          home,
-          "--log",
-          join(home, "dispatchd.log"),
-        ],
-        {
-          env: { HOME: home, PATH: home },
-          stdout: "pipe",
-          stderr: "pipe",
-        },
+      const r = runCli(
+        ["fleet", "--json", "--queue", home, "--log", join(home, "dispatchd.log")],
+        undefined,
+        { HOME: home, PATH: home },
+        { inheritEnv: false },
       );
-      const output = await new Response(child.stdout).text();
-      expect(await child.exited).toBe(0);
-      const report = JSON.parse(output);
+      expect(r.code).toBe(0);
+      const report = JSON.parse(r.stdout);
       expect(report.schemaVersion).toBe(1);
       expect(report.repos.every((repo: { ci: string }) => repo.ci === "success")).toBe(true);
       expect(report.lanes[0]).toEqual({ lane: "codex-personal", target: 10, running: 3 });

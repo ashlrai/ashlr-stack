@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, join } from "node:path";
 import { installEnvelope } from "../lib/doctor-envelope.ts";
 import {
   type FixRunner,
@@ -22,6 +21,7 @@ import {
   runDoctorInstall,
 } from "../lib/doctor-install.ts";
 import type { EcosystemEntry } from "../lib/ecosystem.ts";
+import { runCli } from "./_cli.ts";
 
 const SECRET_ENV = {
   PATH: "/bin",
@@ -297,14 +297,15 @@ describe("doctor --install", () => {
 });
 
 describe("stack doctor --ecosystem --install (CLI)", () => {
-  const entry = join(dirname(import.meta.path), "..", "index.ts");
   const cli = (args: string[]) => {
     const empty = mkdtempSync(join(tmpdir(), "stack-install-"));
     try {
-      return spawnSync(process.execPath, [entry, "doctor", ...args], {
-        env: { PATH: empty, HOME: empty, NO_COLOR: "1" },
-        encoding: "utf8",
-      });
+      return runCli(
+        ["doctor", ...args],
+        undefined,
+        { PATH: empty, HOME: empty, NO_COLOR: "1" },
+        { inheritEnv: false, fallbackCode: -1 },
+      );
     } finally {
       rmSync(empty, { recursive: true, force: true });
     }
@@ -312,7 +313,7 @@ describe("stack doctor --ecosystem --install (CLI)", () => {
 
   test("--json preview: ashlr.doctor v1 with {mode, plan, outcome}, exit 0", () => {
     const r = cli(["--ecosystem", "--install", "--json"]);
-    expect(r.status).toBe(0);
+    expect(r.code).toBe(0);
     const v = JSON.parse(r.stdout);
     expect(v.kind).toBe("ashlr.doctor");
     expect(v.mode).toBe("preview");
@@ -326,7 +327,7 @@ describe("stack doctor --ecosystem --install (CLI)", () => {
 
   test("--install with --fix is a usage error", () => {
     const r = cli(["--ecosystem", "--fix", "--install", "--json"]);
-    expect(r.status).toBe(1);
+    expect(r.code).toBe(1);
     expect(JSON.parse(r.stdout).error).toContain("--install works with --ecosystem");
   });
 });
