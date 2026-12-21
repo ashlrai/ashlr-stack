@@ -183,10 +183,13 @@ export async function runAdd(args: AddArgs): Promise<void> {
 }
 
 /**
- * Print the catalog grouped by category and throw. Names the closest provider
- * when the typo is within two edits (`supabse` -> supabase).
+ * Throw for an unknown provider. A near typo (`supabse`) gets the one command
+ * to run and nothing else: the 15-line catalog above it buried that line.
+ * Otherwise print the catalog grouped by category first.
  */
 async function printUnknownProvider(service: string, available: string[]): Promise<never> {
+  const near = closestName(service, available);
+  if (near) throw new Error(`Unknown provider "${service}". Did you mean \`stack add ${near}\`?`);
   // Group the catalog by category so the suggestion doesn't wrap into an
   // unreadable one-line comma list on narrow terminals.
   const byCat: Record<string, string[]> = {};
@@ -206,11 +209,8 @@ async function printUnknownProvider(service: string, available: string[]): Promi
   console.log(colors.dim("  Available providers:"));
   for (const line of lines) console.log(line);
   console.log();
-  const near = closestName(service, available);
   throw new Error(
-    near
-      ? `Unknown provider "${service}". Did you mean ${near}? Run \`stack add ${near}\`.`
-      : `Unknown provider "${service}". Pick a name from the list above and run \`stack add <provider>\`, for example \`stack add supabase\`.`,
+    `Unknown provider "${service}". Pick a name from the list above and run \`stack add <provider>\`, for example \`stack add supabase\`.`,
   );
 }
 

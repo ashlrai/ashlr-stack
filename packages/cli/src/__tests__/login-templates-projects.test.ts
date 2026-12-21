@@ -56,7 +56,9 @@ describe("stack login without a terminal", () => {
   it("an unknown provider exits 1, suggests the near name and stores nothing", () => {
     const { code, out } = stack(["login", "OpenAI"]);
     expect(code).toBe(1);
-    expect(out).toContain('No provider registered for "OpenAI". Did you mean openai?');
+    expect(out).toContain(
+      'No provider registered for "OpenAI". Did you mean `stack login openai`?',
+    );
     expect(out).toContain("stack providers");
     expect(out).not.toContain("signed in");
     expect(h.callsTo("add")).toEqual([]);

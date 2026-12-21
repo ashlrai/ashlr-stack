@@ -2510,9 +2510,12 @@ describe("ai/phantom-wire", () => {
     await expect(listSecrets(harness.dir)).rejects.toMatchObject({
       code: "PHANTOM_OUTPUT_UNRECOGNIZED",
       message: expect.stringContaining(
-        "phantom list --json did not return JSON; upgrade Phantom Secrets to 0.7.9 or newer.",
+        "phantom list --json did not return JSON, so Stack cannot see which secrets are stored.",
       ),
     });
+    // The upgrade fix is the code's hint, said once (the message used to repeat it).
+    const message = await listSecrets(harness.dir).catch((err: Error) => err.message);
+    expect(String(message).split("0.7.9 or newer")).toHaveLength(2);
     const result = await wirePhantomForRecipe(STRIPE_RECIPE, { cwd: harness.dir });
     expect(result).toEqual({
       present: [],

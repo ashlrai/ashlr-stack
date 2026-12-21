@@ -51,6 +51,28 @@ function exitCodeFor(code: number | null, signal: NodeJS.Signals | null): number
 }
 
 /**
+ * The one stderr line after the wrapped command fails. The status is the
+ * command's (Phantom passes it through), so name the command, not `phantom
+ * exec`. 127 and 126 are the shell's "not found" and "cannot execute", which
+ * print nothing else useful on their own.
+ */
+export function execFailureNote(
+  forwarded: readonly string[],
+  code: number | null,
+  signal: NodeJS.Signals | null,
+): string {
+  const program = forwarded[0] ?? "";
+  const full = forwarded.join(" ");
+  const shown = full.length > 60 ? `${full.slice(0, 57)}...` : full;
+  if (signal) return `\`${shown}\` was killed by ${signal}.`;
+  if (code === 127)
+    return `\`${program}\` was not found (exit 127). Check the spelling, or install it and make sure it is on PATH, then run \`stack exec -- ${shown}\` again.`;
+  if (code === 126)
+    return `\`${program}\` could not be executed (exit 126: not a program, or no execute permission). Run \`chmod +x ${program}\` if it is your script, then retry.`;
+  return `\`${shown}\` exited ${code ?? "without a status"}; its output above says why.`;
+}
+
+/**
  * `stack exec -- <cmd>` — run a command with Phantom's proxy active so env
  * vars with `phm_` tokens get swapped for real secrets at the network layer.
  * Thin wrapper over `phantom exec` so users don't have to context-switch
@@ -139,10 +161,10 @@ export const execCommand = defineCommand({
     child.on("close", (code, signal) => {
       for (const [sig, handler] of handlers) process.off(sig, handler);
       const exitCode = exitCodeFor(code, signal);
-      if (exitCode !== EXIT_CODES.OK) {
-        const how = signal ? `was killed by ${signal}` : `exited ${code}`;
-        process.stderr.write(colors.dim(`\n[stack exec] phantom exec ${how}\n`));
-      }
+      if (exitCode !== EXIT_CODES.OK)
+        process.stderr.write(
+          colors.dim(`\n[stack exec] ${execFailureNote(forwarded, code, signal)}\n`),
+        );
       process.exitCode = exitCode;
     });
     child.on("error", (err) => {

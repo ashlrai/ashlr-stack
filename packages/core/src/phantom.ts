@@ -366,7 +366,7 @@ export async function listSecrets(
   } catch {
     throw new StackError(
       "PHANTOM_OUTPUT_UNRECOGNIZED",
-      "phantom list --json did not return JSON; upgrade Phantom Secrets to 0.7.9 or newer.",
+      "phantom list --json did not return JSON, so Stack cannot see which secrets are stored.",
     );
   }
   if (!Array.isArray(parsed)) {

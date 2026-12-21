@@ -139,7 +139,7 @@ describe("ai/phantom-wire malformed vault inventory JSON", () => {
       expect(err).toMatchObject({
         code: "PHANTOM_OUTPUT_UNRECOGNIZED",
         message: expect.stringContaining(
-          "phantom list --json did not return JSON; upgrade Phantom Secrets to 0.7.9 or newer.",
+          "phantom list --json did not return JSON, so Stack cannot see which secrets are stored.",
         ),
       });
 
