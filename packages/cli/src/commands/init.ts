@@ -62,15 +62,6 @@ export const initCommand = defineCommand({
       return;
     }
 
-    if (!(await isPhantomInstalled())) {
-      prompts.log.warn(
-        colors.yellow(
-          "Phantom Secrets isn't on your PATH. Stack will create .stack.toml anyway, but `stack add` needs Phantom.",
-        ),
-      );
-      prompts.log.info(`  ${phantomInstallFix()}.`);
-    }
-
     let templateName = args.template ? String(args.template) : undefined;
 
     if (!templateName && !args.noInteractive && process.stdout.isTTY) {
@@ -102,6 +93,16 @@ export const initCommand = defineCommand({
       config.stack.template = templateName;
     } else {
       config = emptyConfig();
+    }
+
+    // After the template check, so a bad --template reports only its own error.
+    if (!(await isPhantomInstalled())) {
+      prompts.log.warn(
+        colors.yellow(
+          "Phantom Secrets isn't on your PATH. Stack will create .stack.toml anyway, but `stack add` needs Phantom.",
+        ),
+      );
+      prompts.log.info(`  ${phantomInstallFix()}.`);
     }
 
     // `addService` rejects a service that is already listed, so a run that is

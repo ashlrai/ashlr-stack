@@ -242,6 +242,13 @@ describe("actionable errors", () => {
     );
   }, 30_000);
 
+  test("a bad --template reports only its own error, not the Phantom warning", () => {
+    const r = stack(["init", "--template", "litellm-gatewy"], tmp());
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Unknown template: litellm-gatewy.");
+    expect(r.out).not.toContain("isn't on your PATH");
+  });
+
   test("a mistyped template suggests the real one", () => {
     for (const args of [
       ["init", "--template", "litellm-gatewy"],
