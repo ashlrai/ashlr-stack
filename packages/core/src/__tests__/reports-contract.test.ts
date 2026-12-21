@@ -12,8 +12,10 @@ import {
   buildProvidersReport,
   buildRecommendReport,
   buildTemplatesReport,
+  providersLines,
   recommendGuidance,
   resolveProviderCategory,
+  templatesLines,
   unknownCategoryMessage,
 } from "../reports.ts";
 import { listTemplates } from "../templates.ts";
@@ -80,6 +82,65 @@ describe("stack providers --json report", () => {
     const message = unknownCategoryMessage("nope");
     expect(message).toStartWith('Unknown category "nope".');
     for (const name of PROVIDER_CATEGORY_NAMES) expect(message).toContain(name);
+  });
+});
+
+describe("human providers and templates text", () => {
+  const report = {
+    schema: "ashlr.stack.providers/v1" as const,
+    category: null,
+    total: 3,
+    providers: [
+      { name: "neon", displayName: "Neon", category: "database", authKind: "pat", docs: null },
+      { name: "openai", displayName: "OpenAI", category: "ai", authKind: "api_key", docs: null },
+      {
+        name: "launchdarkly",
+        displayName: "LaunchDarkly",
+        category: "ai",
+        authKind: "api_key",
+        docs: null,
+      },
+    ],
+    unavailable: [],
+  };
+
+  test("groups providers under sorted categories and closes with the count", () => {
+    expect(providersLines(report)).toEqual([
+      "",
+      "  ai",
+      "    · openai       (api_key)  OpenAI",
+      "    · launchdarkly (api_key)  LaunchDarkly",
+      "",
+      "  database",
+      "    · neon         (pat)  Neon",
+      "",
+      "  3 providers total. Add one with: stack add <name>",
+      "",
+    ]);
+  });
+
+  test("a category report says which category the count is for", () => {
+    const lines = providersLines({ ...report, category: "ai", total: 2 });
+    expect(lines.at(-2)).toBe("  2 providers in ai. Add one with: stack add <name>");
+  });
+
+  test("the paint wraps headings, bullets and the closing line only", () => {
+    const tag = (t: string) => (s: string) => `<${t}>${s}</${t}>`;
+    const paint = { bold: tag("b"), dim: tag("d"), cyan: tag("c"), green: tag("g"), red: tag("r") };
+    const lines = providersLines({ ...report, providers: [report.providers[0]], total: 1 }, paint);
+    expect(lines).toEqual([
+      "",
+      "  <b>database</b>",
+      "    <c>·</c> neon         <d>(pat)</d>  Neon",
+      "",
+      "<d>  1 providers total. Add one with: stack add <name></d>",
+      "",
+    ]);
+    expect(templatesLines(["a"], paint)).toEqual(["", "  <c>·</c> <b>a</b>", ""]);
+  });
+
+  test("templates are one bullet each between blank lines", () => {
+    expect(templatesLines(["a", "b"])).toEqual(["", "  · a", "  · b", ""]);
   });
 });
 

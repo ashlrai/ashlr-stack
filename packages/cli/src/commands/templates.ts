@@ -4,7 +4,7 @@ import { formatJson } from "@ashlr/stack-core/json-file";
 import { assertPhantomInstalled } from "@ashlr/stack-core/phantom";
 import { addService } from "@ashlr/stack-core/pipeline";
 import { listProviderNames } from "@ashlr/stack-core/providers";
-import { buildTemplatesReport } from "@ashlr/stack-core/reports";
+import { buildTemplatesReport, templatesLines } from "@ashlr/stack-core/reports";
 import { listTemplates, loadTemplate } from "@ashlr/stack-core/templates";
 import { defineCommand, runCommand } from "citty";
 import { unknownTemplateMessage } from "../lib/not-in-stack.ts";
@@ -30,9 +30,7 @@ const templatesListCommand = defineCommand({
       outro(colors.dim("No templates yet."));
       return;
     }
-    console.log();
-    for (const name of names) console.log(`  ${colors.cyan("·")} ${colors.bold(name)}`);
-    console.log();
+    for (const line of templatesLines(names, colors)) console.log(line);
   },
 });
 
