@@ -100,6 +100,8 @@ export function fixHintFor(code: string): string | undefined {
       return `Wait until the project finishes provisioning in the ${provider} dashboard, then run \`stack add ${provider} --use <id>\`.`;
     case "TURSO_DELETE_ID_INVALID":
       return "Check the resource id in `stack list`; it must look like `<org>/<database>`.";
+    case "TURSO_RESOURCE_ID_INVALID":
+      return "Example: `stack add turso --use my-org/my-database`.";
     case "VERCEL_BAD_RESOURCE_ID":
       return "Example: `stack add vercel --use my-project`.";
     case "AWS_AUTH_MALFORMED":

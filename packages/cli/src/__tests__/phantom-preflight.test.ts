@@ -126,7 +126,7 @@ describe("requirePhantom", () => {
     const stdoutLines = r.stdout.trim().split("\n");
     expect(stdoutLines).toHaveLength(1);
     const parsed = JSON.parse(stdoutLines[0] ?? "") as Record<string, unknown>;
-    expect(Object.keys(parsed)).toEqual(["error"]);
+    expect(Object.keys(parsed).sort()).toEqual(["error", "schema"]);
     // The same sentence every other surface uses, with this platform's command.
     expect(parsed.error).toBe(new PhantomNotInstalledError().message);
     expect(parsed.error).toContain(`${phantomInstallFix()}, then retry.`);

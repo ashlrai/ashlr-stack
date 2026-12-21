@@ -158,6 +158,7 @@ describe("stack remove --json", () => {
     const r = runRemove(dir, ["nope", "--json"], { removable: [] });
     expect(r.code).toBe(1);
     expect(JSON.parse(r.stdout)).toEqual({
+      schema: "ashlr.stack.error/v1",
       error: "nope is not in this stack. Configured services: openai, supabase.",
     });
     expect(readFileSync(join(dir, ".stack.toml"), "utf8")).toBe(STACK_TOML);
@@ -169,6 +170,7 @@ describe("stack remove --json", () => {
 
     expect(r.code).toBe(1);
     expect(JSON.parse(r.stdout)).toEqual({
+      schema: "ashlr.stack.error/v1",
       error:
         "OpenAI is not in this stack. Did you mean openai? Configured services: openai, supabase.",
     });

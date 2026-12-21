@@ -1,5 +1,5 @@
 import { type ServiceEntry, getService, readConfig } from "@ashlr/stack-core/config";
-import { explainUnexpected } from "@ashlr/stack-core/errors";
+import { explainUnexpected, jsonError } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { isPhantomInstalled, listSecrets } from "@ashlr/stack-core/phantom";
 import { getProvider } from "@ashlr/stack-core/providers";
@@ -119,7 +119,7 @@ async function readVaultNames(): Promise<Set<string> | null> {
  */
 async function runInfoJson(service: string): Promise<void> {
   const fail = (error: string) => {
-    process.stdout.write(`${JSON.stringify({ error })}\n`);
+    process.stdout.write(`${JSON.stringify(jsonError(error))}\n`);
     process.exitCode = EXIT_CODES.ERROR;
   };
   let entry: ServiceEntry | undefined;

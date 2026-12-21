@@ -1,4 +1,4 @@
-import { explainUnexpected } from "@ashlr/stack-core/errors";
+import { explainUnexpected, jsonError } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { defineCommand } from "citty";
 import pkg from "../../package.json" with { type: "json" };
@@ -113,7 +113,7 @@ export async function runUpgrade(
     }
   } catch (err) {
     const error = err instanceof Error ? explainUnexpected(err) : "Upgrade failed.";
-    if (options.json) process.stdout.write(`${JSON.stringify({ error, current })}\n`);
+    if (options.json) process.stdout.write(`${JSON.stringify({ ...jsonError(error), current })}\n`);
     else outroError(error);
     process.exitCode = EXIT_CODES.ERROR;
   }

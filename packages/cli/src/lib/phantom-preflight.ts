@@ -1,5 +1,6 @@
 import {
   PhantomNotInstalledError,
+  jsonError,
   phantomInstallCommand,
   phantomInstallFix,
 } from "@ashlr/stack-core/errors";
@@ -23,7 +24,7 @@ export async function requirePhantom(opts: { json?: boolean } = {}): Promise<voi
   if (opts.json) {
     // `--json` callers promise one JSON object on stdout, so the install hint
     // goes in the error field instead of a decorated block.
-    process.stdout.write(`${JSON.stringify({ error: new PhantomNotInstalledError().message })}\n`);
+    process.stdout.write(`${JSON.stringify(jsonError(new PhantomNotInstalledError()))}\n`);
     process.exit(EXIT_CODES.ERROR);
   }
 
