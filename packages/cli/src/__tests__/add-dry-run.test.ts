@@ -75,14 +75,16 @@ describe("stack add <unknown provider>", () => {
     const { stdout, stderr, code } = runCli(["add", "supabse"], dir);
     const out = stdout + stderr;
     expect(code).toBe(1);
-    expect(out).toContain('Unknown provider "supabse". Did you mean supabase?');
+    expect(out).toContain('Unknown provider "supabse". Did you mean `stack add supabase`?');
+    // A near match is the whole answer: no 15-line catalog above it.
+    expect(out).not.toContain("Available providers");
     expect(out).not.toContain("No .stack.toml");
   });
 
   it("a prefix of one provider suggests it", () => {
     const { stdout, stderr, code } = runCli(["add", "verc"], mkTmp());
     expect(code).toBe(1);
-    expect(stdout + stderr).toContain('Unknown provider "verc". Did you mean vercel?');
+    expect(stdout + stderr).toContain('Unknown provider "verc". Did you mean `stack add vercel`?');
   });
 
   it("a name with no close match names it and shows the command to run", () => {
@@ -91,6 +93,7 @@ describe("stack add <unknown provider>", () => {
     expect(stdout + stderr).toContain(
       'Unknown provider "zzzzzzzz". Pick a name from the list above and run `stack add <provider>`, for example `stack add supabase`.',
     );
+    expect(stdout + stderr).toContain("Available providers");
   });
 
   it("a known provider outside a project still says to run stack init", () => {

@@ -12,7 +12,7 @@ import {
 import { delimiter, dirname, join } from "node:path";
 import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 
-import { shouldRelaySignal } from "../commands/exec.ts";
+import { execFailureNote, shouldRelaySignal } from "../commands/exec.ts";
 import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
 
 const unixDescribe = process.platform === "win32" ? describe.skip : describe;
@@ -156,9 +156,20 @@ unixDescribe("stack exec exit status", () => {
     return cwd;
   }
 
-  test("a non-zero exit code passes through", () => {
+  test("a non-zero exit code passes through, credited to the command", () => {
     const r = runExec(["--", "sh", "-c", "exit 3"], project());
     expect(r.code).toBe(3);
+    expect(r.stderr).toContain("[stack exec] `sh -c exit 3` exited 3; its output above says why.");
+    // The status is the command's; it used to read "phantom exec exited 3".
+    expect(r.stderr).not.toContain("phantom exec exited");
+  });
+
+  test("a command that is not installed says so and how to retry", () => {
+    const r = runExec(["--", "stack-no-such-command-xyz", "--flag"], project());
+    expect(r.code).toBe(127);
+    expect(r.stderr).toContain(
+      "`stack-no-such-command-xyz` was not found (exit 127). Check the spelling, or install it and make sure it is on PATH, then run `stack exec -- stack-no-such-command-xyz --flag` again.",
+    );
   });
 
   test("a command killed by a signal is not reported as success", () => {
@@ -306,4 +317,29 @@ sys.exit(os.waitstatus_to_exitcode(status))
     },
     120_000,
   );
+});
+
+describe("execFailureNote", () => {
+  test("127 is the shell's command-not-found", () => {
+    expect(execFailureNote(["nmp", "test"], 127, null)).toBe(
+      "`nmp` was not found (exit 127). Check the spelling, or install it and make sure it is on PATH, then run `stack exec -- nmp test` again.",
+    );
+  });
+
+  test("126 is found but not executable", () => {
+    expect(execFailureNote(["./run.sh"], 126, null)).toBe(
+      "`./run.sh` could not be executed (exit 126: not a program, or no execute permission). Run `chmod +x ./run.sh` if it is your script, then retry.",
+    );
+  });
+
+  test("a signal names the command, not phantom", () => {
+    expect(execFailureNote(["node", "server.js"], null, "SIGTERM")).toBe(
+      "`node server.js` was killed by SIGTERM.",
+    );
+  });
+
+  test("a long command is shortened so the line stays readable", () => {
+    const note = execFailureNote(["node", "-e", "x".repeat(200)], 1, null);
+    expect(note).toBe(`\`node -e ${"x".repeat(49)}...\` exited 1; its output above says why.`);
+  });
 });

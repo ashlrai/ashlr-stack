@@ -66,7 +66,9 @@ export const swapCommand = defineCommand({
     if (!fromRef || !toRef) {
       const name = fromRef ? to : from;
       const near = closestName(name, listProviderNames());
-      const hint = near ? ` Did you mean ${near}?` : "";
+      // Suggest the whole corrected command, not just the name.
+      const fixed = fromRef ? `stack swap ${from} ${near}` : `stack swap ${near} ${to}`;
+      const hint = near ? ` Did you mean \`${fixed}\`?` : "";
       outroError(`Unknown provider "${name}".${hint} Run \`stack providers\` to see the catalog.`);
       return;
     }

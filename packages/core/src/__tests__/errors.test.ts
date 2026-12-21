@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   ConfigInvalidError,
   ConfigNotFoundError,
@@ -64,6 +67,18 @@ describe("ProviderNotFoundError", () => {
     );
   });
 
+  test("`command` turns the suggestion into the exact command to run", () => {
+    const err = new ProviderNotFoundError(
+      "vercle",
+      ["vercel", "supabase"],
+      undefined,
+      "stack login",
+    );
+    expect(err.message).toBe(
+      'No provider registered for "vercle". Did you mean `stack login vercel`? Run `stack providers` to list them.',
+    );
+  });
+
   test("getProvider passes the registry, so `stack login supabse` gets a suggestion", async () => {
     const { getProvider } = await import("../providers/index.ts");
     await expect(getProvider("supabse")).rejects.toThrow("Did you mean supabase?");
@@ -107,6 +122,22 @@ describe("ConfigNotFoundError", () => {
     expect(err).toBeInstanceOf(StackError);
     expect(err.code).toBe("CONFIG_NOT_FOUND");
     expect(err.message).toBe("No .stack.toml at /work/app/.stack.toml. Run `stack init` first.");
+  });
+
+  test("run from a project subdirectory: names the root to cd to instead of `stack init`", () => {
+    const root = mkdtempSync(join(tmpdir(), "stack-cfg-root-"));
+    const sub = join(root, "src", "lib");
+    mkdirSync(sub, { recursive: true });
+    writeFileSync(join(root, ".stack.toml"), '[stack]\nversion = "1"\n');
+    try {
+      const err = new ConfigNotFoundError(join(sub, ".stack.toml"));
+      expect(err.code).toBe("CONFIG_NOT_FOUND");
+      expect(err.message).toBe(
+        `No .stack.toml at ${join(sub, ".stack.toml")}. Stack reads it from the current directory only: run \`cd ${root}\` (the project root), then retry, or \`stack init\` to start a separate project here.`,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

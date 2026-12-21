@@ -194,7 +194,7 @@ describe("actionable errors", () => {
     const r = stack(["login", "anthropc"], tmp());
     expect(r.code).toBe(1);
     expect(r.out).toContain(
-      'No provider registered for "anthropc". Did you mean anthropic? Run `stack providers` to list them.',
+      'No provider registered for "anthropc". Did you mean `stack login anthropic`? Run `stack providers` to list them.',
     );
   });
 
@@ -213,6 +213,19 @@ describe("actionable errors", () => {
       const r = stack(args, tmp());
       expect(r.code).toBe(1);
       expect(r.out).toMatch(/No \.stack\.toml at \S+\.stack\.toml\. Run `stack init` first\./);
+    }
+  });
+
+  test("a project subdirectory names the root to cd to, not `stack init`", () => {
+    const root = project();
+    const sub = join(root, "src", "lib");
+    mkdirSync(sub, { recursive: true });
+    for (const args of [["list"], ["exec", "--", "true"]]) {
+      const r = stack(args, sub);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("Stack reads it from the current directory only");
+      expect(r.out).toContain("run `cd ");
+      expect(r.out).not.toContain("Run `stack init` first");
     }
   });
 

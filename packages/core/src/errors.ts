@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 /** `err.message` for an Error, otherwise `String(err)`. The one place this is spelled out. */
 export function errorMessage(err: unknown): string {
@@ -233,10 +233,12 @@ export class ProviderNotFoundError extends StackError {
    * `known`: registered names, used to suggest the one a typo meant.
    * `service`: the `.stack.toml` entry that names the provider. With it the
    * message points at the line to fix instead of at a name the user never typed.
+   * `command`: what the name was typed into (`stack login`), so a typo
+   * suggestion is the exact command to run next.
    */
-  constructor(name: string, known: string[] = [], service?: string) {
+  constructor(name: string, known: string[] = [], service?: string, command?: string) {
     const near = closestName(name, known);
-    const meant = near ? ` Did you mean ${near}?` : "";
+    const meant = near ? ` Did you mean ${command ? `\`${command} ${near}\`` : near}?` : "";
     super(
       "PROVIDER_NOT_FOUND",
       service === undefined
@@ -271,9 +273,30 @@ export class PhantomNotInstalledError extends StackError {
   }
 }
 
+/**
+ * The nearest directory above `dir` that holds `name`, if any. Stack reads
+ * `.stack.toml` from the working directory only, so the usual cause of "no
+ * .stack.toml" in a real project is running from a subdirectory.
+ */
+function ancestorWith(start: string, name: string): string | undefined {
+  // dirname("/") is "/": stop at the filesystem root.
+  for (let dir = start, up = dirname(start); up !== dir; dir = up, up = dirname(up)) {
+    if (existsSync(join(up, name))) return up;
+  }
+  return undefined;
+}
+
 export class ConfigNotFoundError extends StackError {
   constructor(path: string) {
-    super("CONFIG_NOT_FOUND", `No .stack.toml at ${path}. Run \`stack init\` first.`);
+    // A parent's config means "wrong directory", where `stack init` would
+    // start a second, empty project inside the real one.
+    const parent = ancestorWith(dirname(path), basename(path));
+    super(
+      "CONFIG_NOT_FOUND",
+      parent
+        ? `No .stack.toml at ${path}. Stack reads it from the current directory only: run \`cd ${parent}\` (the project root), then retry, or \`stack init\` to start a separate project here.`
+        : `No .stack.toml at ${path}. Run \`stack init\` first.`,
+    );
   }
 }
 

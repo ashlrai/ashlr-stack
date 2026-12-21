@@ -1,5 +1,6 @@
+import { ProviderNotFoundError } from "@ashlr/stack-core/errors";
 import { headlessAuthError } from "@ashlr/stack-core/pipeline";
-import { getProvider } from "@ashlr/stack-core/providers";
+import { getProvider, listProviderNames } from "@ashlr/stack-core/providers";
 import type { ProviderContext } from "@ashlr/stack-core/providers/_base";
 import { defineCommand } from "citty";
 import { colors, intro, logEvent, outro, outroErrorFrom } from "../ui.ts";
@@ -15,6 +16,10 @@ export const loginCommand = defineCommand({
   async run({ args }) {
     intro(`stack login ${args.service}`);
     try {
+      // Checked here so a typo suggests the full `stack login <name>` to run.
+      const known = listProviderNames();
+      if (!known.includes(args.service))
+        throw new ProviderNotFoundError(args.service, known, undefined, "stack login");
       const provider = await getProvider(args.service);
       const ctx: ProviderContext = {
         cwd: process.cwd(),
