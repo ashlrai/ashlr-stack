@@ -214,6 +214,38 @@ describe("LocalSLMBackend — infer", () => {
     },
   );
 
+  test("an unreachable endpoint says to check the server, a slow one says it timed out", async () => {
+    const run = (fetchImpl: typeof fetch, timeoutMs?: number) =>
+      new LocalSLMBackend({
+        endpoints: [{ name: "ollama", baseUrl: "http://a/v1", model: "m" }],
+        fetchImpl,
+        timeoutMs,
+        costTracker: new CostTracker(),
+      })
+        .infer({ query: "x", catalogContext: "" })
+        .catch((err: Error) => err.message);
+
+    const down = await run((async () => {
+      throw new Error("ECONNREFUSED");
+    }) as unknown as typeof fetch);
+    expect(down).toContain("Could not reach ollama. Check that the server is running");
+
+    const slow = await run(
+      ((_url: unknown, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        })) as unknown as typeof fetch,
+      20,
+    );
+    expect(slow).toContain("ollama did not answer within 1s");
+    expect(slow).toContain("retry once it has finished");
+
+    const junk = await run(
+      (async () => new Response("<html>", { status: 200 })) as unknown as typeof fetch,
+    );
+    expect(junk).toContain("ollama returned unreadable JSON. It may not be an OpenAI-compatible");
+  });
+
   test("throws NoInferenceBackendError when every endpoint fails", async () => {
     const fetchImpl = (async () => {
       throw new Error("down");

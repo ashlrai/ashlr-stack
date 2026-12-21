@@ -448,7 +448,10 @@ export async function revealSecret(key: string, cwd?: string): Promise<string> {
       { hint: false },
     );
   }
-  throw new StackError("PHANTOM_EXEC_FAILED", `phantom reveal ${key} failed (exit ${result.code})`);
+  throw new StackError(
+    "PHANTOM_EXEC_FAILED",
+    `phantom reveal ${key} failed (exit ${result.code})${detail ? `: ${detail}` : "."}`,
+  );
 }
 
 export async function syncToPlatform(
