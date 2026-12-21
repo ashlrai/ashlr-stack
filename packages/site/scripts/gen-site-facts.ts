@@ -331,7 +331,7 @@ export async function placeholders(f: SiteFacts): Promise<Record<string, string>
 
 /** Replace every `{{KEY}}` with its generated value; unknown keys throw. */
 export function substitute(template: string, values: Record<string, string>): string {
-  return template.replace(/\{\{(\w+)\}\}/g, (whole, key: string) => {
+  return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
     if (!(key in values))
       throw new Error(`unknown placeholder {{${key}}} - add it to placeholders() in gen-site-facts.ts`);
     return values[key];

@@ -22,8 +22,6 @@ export interface SourceDetection {
 }
 
 export interface SourceScanOptions {
-  /** Skip detection of providers that require hitting the network. Default: true. */
-  offlineOnly?: boolean;
   /**
    * Contents of `<cwd>/package.json` when the caller already read it — the
    * manifest is not read a second time. Callers validating the manifest
