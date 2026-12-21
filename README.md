@@ -110,7 +110,7 @@ A subset of the catalog:
 
 ## Commands
 
-This checkout registers <!-- fresh:begin command-count -->47<!-- fresh:end --> top-level commands. Run `stack <command> --help` for the flags your install actually has. Options go after the subcommand.
+This checkout registers <!-- fresh:begin command-count -->48<!-- fresh:end --> top-level commands. Run `stack <command> --help` for the flags your install actually has. Options go after the subcommand.
 
 <!-- fresh:begin commands-table -->
 | Command | Purpose |
@@ -128,6 +128,7 @@ This checkout registers <!-- fresh:begin command-count -->47<!-- fresh:end --> t
 | `stack deps` | Show the service dependency graph for this stack. |
 | `stack doctor` | Verify every service is reachable and credentials are valid. |
 | `stack fleet-lanes` | Report lane targets, running and queued work, and dispatch idle reasons. |
+| `stack fleet-freshness` | Report guardian status age, last job event age and oldest queued work per lane. |
 | `stack fleet-supply` | Report hourly launches, observed lane idle minutes, restock errors and UTF-8 queue splits. |
 | `stack fleet-latency` | Report per-repo median and p90 open-to-merge seconds for PRs merged in the last six hours. |
 | `stack fleet-lag` | Report per-repo commits since latest tag, tag age and median time for the last 20 merged PRs. |
@@ -187,6 +188,7 @@ Root options go before a command; other options go after the command shown. Use 
 | `stack deps` | `--json` |
 | `stack doctor` | `--fix`, `--all`, `--json`, `--ecosystem`, `--install`, `--apply`, `--repos`, `--reconcile` |
 | `stack fleet-lanes` | `--json`, `--queue` |
+| `stack fleet-freshness` | `--json`, `--runs` |
 | `stack fleet-supply` | `--json`, `--queue`, `--log` |
 | `stack fleet-latency` | `--json` |
 | `stack fleet-lag` | `--json` |

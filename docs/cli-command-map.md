@@ -29,6 +29,7 @@ are separate effects. A child command run through `exec` can do anything.
 | `deps` | Show service dependencies. | `stack deps --json` | Read. |
 | `doctor` | Diagnose services and configuration. | `stack doctor --json` | Read normally; `--fix` can remediate services. |
 | `fleet-lanes` | Report dispatch lanes. | `stack fleet-lanes --json` | Read. |
+| `fleet-freshness` | Report fleet telemetry and waiting job ages. | `stack fleet-freshness --json` | Read. |
 | `fleet-supply` | Report fleet supply and idle time. | `stack fleet-supply --json` | Read. |
 | `fleet-latency` | Report recent PR merge latency. | `stack fleet-latency --json` | Read via Locus. |
 | `fleet-lag` | Report tag and merge lag. | `stack fleet-lag --json` | Read via Locus. |

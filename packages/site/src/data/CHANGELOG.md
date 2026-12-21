@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `stack fleet-freshness` reports guardian status age, last job event age and oldest queued work by lane, with explicit unknowns in text and JSON.
+
 ### Since v0.3.16
 
 **Changed**

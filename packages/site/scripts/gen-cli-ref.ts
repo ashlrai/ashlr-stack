@@ -165,6 +165,10 @@ interface CommandExtra {
 }
 
 const EXTRAS: Record<string, CommandExtra> = {
+  "fleet-freshness": {
+    examples: [{ command: "stack fleet-freshness" }, { command: "stack fleet-freshness --json" }],
+    notes: "Read-only. Reports guardian and latest job event age (stale after 30 minutes), and oldest observed enqueue age for waiting jobs per lane (stale after six hours). Uses the guardian status heading, the last 32 MiB of metrics/jobs.jsonl, queue/ready.tsv and queue/slots.json. Unknown inputs or missing enqueue evidence are explicit. Empty lanes have no oldest age.",
+  },
   "fleet-waste": {
     examples: [{ command: "stack fleet waste --json" }, { command: "stack fleet-waste --metrics ~/.ashlr-runs/metrics/jobs.jsonl --hours 6" }],
     notes: "Read-only JSON, including empty files. Defaults to ~/.ashlr-runs/metrics/jobs.jsonl. Inclusive trailing window, default one hour. Events use ISO ts (or timestamp), event, lane and job; finish.empty must be true to count as empty. Launches and empties count events; precheckSkip groups skips by code (unknown if absent/invalid). neverFinished counts unique jobs launched in the window without a finish at or after their latest launch, as of windowEnd; unfinishedJobs lists their ids. File order does not matter. Malformed rows are skipped and counted; unrelated events and out-of-window rows are ignored. Missing/unreadable files fail without exposing raw input.",
@@ -537,6 +541,7 @@ const COMMAND_ORDER = [
   "deps",
   "doctor",
   "fleet-lanes",
+  "fleet-freshness",
   "fleet-supply",
   "fleet-latency",
   "fleet-lag",

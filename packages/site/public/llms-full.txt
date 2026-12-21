@@ -300,7 +300,7 @@ Show or change the stored telemetry choice; bare `stack telemetry` means `status
 These commands report on the Ashlr build fleet, the agents that maintain the ecosystem repos. Most read local run state under `~/.ashlr-runs`; GitHub-backed reports reach GitHub through Locus. They are read-only unless a command documents otherwise (`fleet-act --apply` appends an audit request for a dispatcher to consume). Report commands accept `--json` for a `schemaVersion 1` report; `fleet-stream` emits NDJSON, or localhost SSE with `--sse`, instead.
 
 - `stack fleet` summarizes repository CI, open PR counts and dispatcher lane status. `--log` and `--queue` override the dispatcher log and queue paths. `collisions`, `sheet-status`, `slo` and `waste` also run nested, as in `stack fleet slo`.
-- Reports: `fleet-lanes`, `fleet-supply`, `fleet-latency`, `fleet-lag`, `fleet-waste`, `fleet-reds`, `fleet-silent`, `fleet-collisions`, `fleet-delivery-lag`, `fleet-stuck`, `fleet-slo`, `fleet-graph`, `fleet-bets`, `fleet-match`, `fleet-sheet-status` and `fleet-stream`.
+- Reports: `fleet-lanes`, `fleet-freshness`, `fleet-supply`, `fleet-latency`, `fleet-lag`, `fleet-waste`, `fleet-reds`, `fleet-silent`, `fleet-collisions`, `fleet-delivery-lag`, `fleet-stuck`, `fleet-slo`, `fleet-graph`, `fleet-bets`, `fleet-match`, `fleet-sheet-status` and `fleet-stream`.
 - `fleet-gc` is always a dry run that classifies fleet worktrees as preserved or collect-candidates.
 - `stack worktree-disk` ranks a repository's registered Git worktrees by allocated disk bytes, with merged and dirty state. It deletes nothing.
 
