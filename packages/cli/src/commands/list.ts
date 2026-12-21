@@ -1,7 +1,6 @@
 import { type StackConfig, readConfig } from "@ashlr/stack-core/config";
-import { listLines } from "@ashlr/stack-core/human";
 import { formatJson } from "@ashlr/stack-core/json-file";
-import { buildListReport } from "@ashlr/stack-core/reports";
+import { buildListReport, listLines } from "@ashlr/stack-core/list";
 import { defineCommand } from "citty";
 import { exitWithJsonError } from "../lib/json-error.ts";
 import { colors } from "../ui.ts";

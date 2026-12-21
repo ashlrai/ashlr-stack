@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { emptyConfig } from "../config.ts";
-import { listLines, plain, statusLines } from "../human.ts";
+import { statusLines } from "../human.ts";
 
 function withService() {
   const config = emptyConfig();
@@ -15,30 +15,6 @@ function withService() {
   };
   return config;
 }
-
-describe("listLines", () => {
-  test("empty stack points at `stack add`", () => {
-    expect(listLines(emptyConfig())).toEqual(["No services yet. Try `stack add supabase`."]);
-  });
-
-  test("renders project, services, region, mcp and secrets without colour codes", () => {
-    expect(listLines(withService()).join("\n")).toBe(
-      [
-        "",
-        "  stk_human01  (1 services)",
-        "",
-        "  ● openai @us mcp:openai-mcp",
-        "    resource: proj_1   secrets: OPENAI_API_KEY",
-        "",
-      ].join("\n"),
-    );
-  });
-
-  test("applies the supplied paint", () => {
-    const paint = { ...plain, bold: (s: string) => `<b>${s}</b>` };
-    expect(listLines(withService(), paint)[1]).toBe("<b>  stk_human01  </b>(1 services)");
-  });
-});
 
 describe("statusLines", () => {
   test("a project with no config points at init", () => {

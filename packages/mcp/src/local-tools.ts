@@ -126,14 +126,14 @@ export async function runCatalogTool(
         // Human text: same lines the CLI prints on a pipe. A failed read
         // spawns the CLI so its error rendering and exit code stay its own.
         try {
-          const { listLines } = await import("@ashlr/stack-core/human");
+          const { listLines } = await import("@ashlr/stack-core/list");
           const lines = listLines(await readConfig(cwd));
           return { stdout: `${lines.join("\n")}\n`, stderr: "", code: 0 };
         } catch {
           return undefined;
         }
       }
-      const { buildListReport } = await import("@ashlr/stack-core/reports");
+      const { buildListReport } = await import("@ashlr/stack-core/list");
       try {
         const config = await readConfig(cwd);
         return {
