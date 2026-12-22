@@ -9,7 +9,7 @@ import { ConfigNotFoundError } from "@ashlr/stack-core/errors";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { INIT_STEP, INSTALL_STEP, formatNextStep } from "@ashlr/stack-core/next-step";
-import { isPhantomInstalled, listSecrets } from "@ashlr/stack-core/phantom";
+import { isPhantomInstalled, listSecrets, readVault } from "@ashlr/stack-core/phantom";
 import { addService } from "@ashlr/stack-core/pipeline";
 import { getProvider } from "@ashlr/stack-core/providers";
 import type { ProviderContext } from "@ashlr/stack-core/providers/_base";
@@ -249,7 +249,11 @@ export const doctorCommand = defineCommand({
       return;
     }
 
-    if (!(await isPhantomInstalled())) {
+    // This directory's vault read doubles as the install check (one `phantom`
+    // spawn, not `--version` then `list`); `--all` reads each project's vault in
+    // its own cwd, so it probes once up front.
+    const vault = args.all ? undefined : readVault(process.cwd());
+    if (!(await (vault ? vault.installed : isPhantomInstalled()))) {
       if (json) {
         process.stdout.write(
           `${JSON.stringify(errorEnvelope("Phantom is not installed. Stack cannot verify secrets without it.", INSTALL_STEP))}\n`,
@@ -288,6 +292,7 @@ export const doctorCommand = defineCommand({
         project.name,
         Boolean(args.fix),
         json,
+        vault?.names,
       );
       reports.push(report);
       fixable ||= projectFixable;
@@ -441,6 +446,7 @@ async function runDoctor(
   projectName: string,
   fix: boolean,
   json: boolean,
+  vaultNames?: Promise<string[]>,
 ): Promise<{ report: DoctorReport; fixable: boolean }> {
   const report: DoctorReport = { project: projectName, path: cwd, services: [] };
   let config: Awaited<ReturnType<typeof readConfig>>;
@@ -473,7 +479,7 @@ async function runDoctor(
 
   // Names only. Unknown inventory (older Phantom, uninitialized project)
   // leaves every verdict to the provider's own healthcheck.
-  const inventory = await listSecrets(cwd)
+  const inventory = await (vaultNames ?? listSecrets(cwd))
     .then((names) => new Set(names))
     .catch(() => undefined);
 
