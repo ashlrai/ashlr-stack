@@ -17,7 +17,7 @@ import { fleetRunsPath } from "../lib/fleet-jsonl.ts";
  *
  * This command never mutates anything: no deletes, no git writes, no fetches.
  * Collection itself stays with the dispatcher's lock-aware reapers — see
- * docs/worktree-gc-proposal.md. `--dry-run` is accepted for explicitness and is
+ * docs/fleet-commands.md#worktree-gc-report. `--dry-run` is accepted for explicitness and is
  * the only mode.
  */
 export const fleetGcCommand = defineCommand({

@@ -36,3 +36,24 @@ for (const file of files) {
     }
   });
 }
+
+test("docs/fleet-commands.md describes the fleet-gc classes, bases and default thresholds", () => {
+  const source = readFileSync(resolve(commandsDir, "../lib/fleet-gc.ts"), "utf8");
+  const section = doc.split("\n## Worktree GC report\n")[1]?.split("\n## ")[0] ?? "";
+  expect(section).not.toBe("");
+  const literals = (typeName: string) => {
+    const decl = source.match(new RegExp(`type ${typeName} =([^;]+);`))?.[1] ?? "";
+    return [...decl.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+  };
+  const classes = literals("GcClass");
+  const bases = literals("GcBasis");
+  expect(classes).toEqual(["preserve", "collect-candidate"]);
+  expect(bases.length).toBeGreaterThan(0);
+  for (const name of [...classes, ...bases]) expect(section).toContain(`\`${name}\``);
+  const reapDefault = source.match(/options\.reapIdleHours \?\? (\d+)/)?.[1];
+  const emptyDefault = source.match(/options\.emptyIdleHours \?\? (\d+)/)?.[1];
+  expect(section).toContain(`\`--reapIdleHours\` (default ${reapDefault})`);
+  expect(section).toContain(`\`--emptyIdleHours\` (default ${emptyDefault})`);
+  // The report never mutates; the doc must not promise a delete or quarantine mode.
+  expect(section).toContain("there is no delete or quarantine mode");
+});
