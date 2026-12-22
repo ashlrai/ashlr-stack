@@ -130,10 +130,7 @@ describe("stack apply — missing vault value", () => {
       expect(stdout).toContain("missing");
       expect(stdout).toContain("STRIPE_SECRET_KEY");
       const calls = readCalls(dir);
-      expect(calls).toEqual([
-        { cmd: "--version", args: [] },
-        { cmd: "list", args: ["--json"] },
-      ]);
+      expect(calls).toEqual([{ cmd: "list", args: ["--json"] }]);
       expect(calls.flatMap((call) => call.args)).not.toContain(MARKER);
       expect(stdout + stderr).not.toContain(MARKER);
       for (const value of Object.values(initial)) expect(stdout + stderr).not.toContain(value);
@@ -177,13 +174,10 @@ describe("stack apply — missing vault value", () => {
       UNRELATED_TOKEN: "real-vault-value",
     });
 
-    // Phantom was only read: one install probe and one names-only listing.
+    // Phantom was only read: one names-only listing, which also proves the install.
     // No add/remove/reveal — nothing that could carry a value.
     const calls = readCalls(dir);
-    expect(calls).toEqual([
-      { cmd: "--version", args: [] },
-      { cmd: "list", args: ["--json"] },
-    ]);
+    expect(calls).toEqual([{ cmd: "list", args: ["--json"] }]);
 
     expect(stdout + stderr).not.toContain(MARKER);
     expect(readFileSync(join(dir, ".stack", "recipes", "billing.toml"), "utf8")).toBe(recipe);
@@ -221,10 +215,7 @@ describe("stack apply — missing vault value", () => {
     // Empty vault stayed empty: nothing was added for the missing names.
     expect(JSON.parse(readFileSync(join(dir, "vault-result.json"), "utf8"))).toEqual({});
     const calls = readCalls(dir);
-    expect(calls).toEqual([
-      { cmd: "--version", args: [] },
-      { cmd: "list", args: ["--json"] },
-    ]);
+    expect(calls).toEqual([{ cmd: "list", args: ["--json"] }]);
     expect(stdout + stderr).not.toContain(MARKER);
   });
 

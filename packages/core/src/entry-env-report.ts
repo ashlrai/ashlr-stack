@@ -7,12 +7,12 @@
 import { getService as getServiceImpl, readConfig as readConfigImpl } from "./config.ts";
 import {
   __resetPhantomCache as __resetPhantomCacheImpl,
-  isPhantomInstalled as isPhantomInstalledImpl,
   listSecrets as listSecretsImpl,
+  readVault as readVaultImpl,
 } from "./phantom.ts";
 
 export const __resetPhantomCache = __resetPhantomCacheImpl;
-export const isPhantomInstalled = isPhantomInstalledImpl;
 export const listSecrets = listSecretsImpl;
+export const readVault = readVaultImpl;
 export const readConfig = readConfigImpl;
 export const getService = getServiceImpl;

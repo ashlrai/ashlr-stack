@@ -98,7 +98,9 @@ describe("ai/phantom-wire with a stubbed failing subprocess", () => {
       skipped: ["stripe", "neon"],
     });
     expect(existsSync(join(dir, ".stack/webhooks/stripe.ts"))).toBe(true);
-    expect(calls).toEqual([["--version"], ["list", "--json"]]);
+    // The failed list is followed by the install probe, which tells a locked
+    // vault apart from a missing Phantom.
+    expect(calls).toEqual([["list", "--json"], ["--version"]]);
   });
 
   it("treats a spawn ENOENT as Phantom missing: skips providers and writes stubs", async () => {
@@ -110,7 +112,7 @@ describe("ai/phantom-wire with a stubbed failing subprocess", () => {
     expect(result.present).toEqual([]);
     expect(result.missing).toEqual([]);
     expect(result.webhooks).toEqual([join(dir, ".stack/webhooks/stripe.ts")]);
-    expect(calls).toEqual([["--version"]]);
+    expect(calls).toEqual([["list", "--json"], ["--version"]]);
   });
 
   it("reports a failed version probe as skipped even when it prints a version", async () => {
@@ -122,8 +124,8 @@ describe("ai/phantom-wire with a stubbed failing subprocess", () => {
       webhooks: [join(dir, ".stack/webhooks/stripe.ts")],
       skipped: ["stripe", "neon"],
     });
-    // The complete spawn log rules out both an inventory read and any mutation.
-    expect(calls).toEqual([["--version"]]);
+    // The complete spawn log rules out any mutation: one failed read, then the probe.
+    expect(calls).toEqual([["list", "--json"], ["--version"]]);
   });
 
   it("skips providers when `phantom list --json` prints unparseable output", async () => {

@@ -1,7 +1,7 @@
 import { getService, readConfig } from "@ashlr/stack-core/config";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
-import { isPhantomInstalled, listSecrets } from "@ashlr/stack-core/phantom";
+import { listSecrets } from "@ashlr/stack-core/phantom";
 import { getProvider } from "@ashlr/stack-core/providers";
 import type { ProviderContext } from "@ashlr/stack-core/providers/_base";
 import { buildInfoJson } from "@ashlr/stack-core/reports";
@@ -105,9 +105,8 @@ export const infoCommand = defineCommand({
   },
 });
 
-/** Vault secret names, or null when the vault cannot be read. */
+/** Vault secret names, or null when Phantom is missing or the vault cannot be read. */
 async function readVaultNames(): Promise<Set<string> | null> {
-  if (!(await isPhantomInstalled())) return null;
   try {
     return new Set(await listSecrets());
   } catch {

@@ -13,7 +13,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StackError } from "../errors.ts";
-import { __resetPhantomCache, __setPhantomSpawn, exec, listSecrets } from "../phantom.ts";
+import {
+  __resetPhantomCache,
+  __setPhantomSpawn,
+  exec,
+  isPhantomInstalled,
+  listSecrets,
+  readVault,
+} from "../phantom.ts";
 import { wirePhantomForRecipe } from "./phantom-wire.ts";
 import type { Recipe } from "./recipe.ts";
 
@@ -147,8 +154,8 @@ describe("ai/phantom-wire subprocess errors", () => {
     expect(existsSync(stubPath)).toBe(true);
     expect(calls).toEqual([
       ["list", "--json"],
-      ["--version"],
       ["list", "--json"],
+      ["--version"],
       ["list", "--json"],
     ]);
   });
@@ -201,8 +208,8 @@ describe("ai/phantom-wire subprocess errors", () => {
       });
       expect(calls).toEqual([
         ["list", "--json"],
-        ["--version"],
         ["list", "--json"],
+        ["--version"],
         ["list", "--json"],
       ]);
     },
@@ -223,7 +230,7 @@ describe("ai/phantom-wire subprocess errors", () => {
       webhooks: [stubPath],
       skipped: ["stripe", "neon"],
     });
-    expect(calls).toEqual([["--version"], ["list", "--json"], ["list", "--json"]]);
+    expect(calls).toEqual([["list", "--json"], ["--version"], ["list", "--json"]]);
   });
 
   it.each<[string, ScriptResult]>([
@@ -232,7 +239,9 @@ describe("ai/phantom-wire subprocess errors", () => {
   ])(
     "maps %s on the `--version` probe to not-installed, never to a working phantom",
     async (_label, probeResult) => {
-      script = (args) => (args[0] === "--version" ? probeResult : INSTALLED);
+      // A broken binary fails `list` as well; the probe after it decides.
+      script = (args) =>
+        args[0] === "--version" ? probeResult : { code: 1, stderr: "phantom: broken" };
 
       const expected = {
         present: [],
@@ -242,13 +251,12 @@ describe("ai/phantom-wire subprocess errors", () => {
       };
       expect(await wirePhantomForRecipe(RECIPE, { cwd: projectDir })).toEqual(expected);
       expect(existsSync(stubPath)).toBe(true);
-      // The inventory read is never attempted.
-      expect(calls).toEqual([["--version"]]);
+      expect(calls).toEqual([["list", "--json"], ["--version"]]);
 
       // A failed probe is cached for the process: a repeat request reports the
-      // same skipped result without re-spawning `--version`.
+      // same skipped result without spawning Phantom again.
       expect(await wirePhantomForRecipe(RECIPE, { cwd: projectDir })).toEqual(expected);
-      expect(calls).toEqual([["--version"]]);
+      expect(calls).toEqual([["list", "--json"], ["--version"]]);
     },
   );
 
@@ -279,7 +287,7 @@ describe("ai/phantom-wire subprocess errors", () => {
       webhooks: [stubPath],
       skipped: [],
     });
-    expect(calls).toEqual([["--version"], ["list", "--json"], ["list", "--json"]]);
+    expect(calls).toEqual([["list", "--json"], ["--version"], ["list", "--json"]]);
   });
 
   it("rejects to the caller when a stub write fails on top of a failed read", async () => {
@@ -293,6 +301,47 @@ describe("ai/phantom-wire subprocess errors", () => {
     await expect(wirePhantomForRecipe(RECIPE, { cwd: projectDir })).rejects.toMatchObject({
       code: "EISDIR",
     });
-    expect(calls).toEqual([["--version"], ["list", "--json"]]);
+    expect(calls).toEqual([["list", "--json"], ["--version"]]);
+  });
+
+  // The install probe only runs when the read fails: a parsed inventory
+  // already proves a working Phantom, so the usual read is one spawn.
+  it("reads the vault with one spawn and remembers that Phantom is installed", async () => {
+    script = (args) =>
+      args[0] === "list" ? { stdout: '[{"name":"STRIPE_SECRET_KEY"}]' } : INSTALLED;
+
+    expect(await listSecrets(projectDir)).toEqual(["STRIPE_SECRET_KEY"]);
+    expect(calls).toEqual([["list", "--json"]]);
+    // Later checks in the same process reuse the answer instead of probing.
+    expect(await isPhantomInstalled()).toBe(true);
+    expect(await listSecrets(projectDir)).toEqual(["STRIPE_SECRET_KEY"]);
+    expect(calls).toEqual([
+      ["list", "--json"],
+      ["list", "--json"],
+    ]);
+  });
+
+  it("readVault reports a missing Phantom as not installed and an unreadable vault as installed", async () => {
+    script = () => ({ code: 1, stderr: "not phantom" });
+    const missing = readVault(projectDir);
+    expect(await missing.installed).toBe(false);
+    await expect(missing.names).rejects.toMatchObject({ code: "PHANTOM_NOT_INSTALLED" });
+    expect(calls).toEqual([["list", "--json"], ["--version"]]);
+
+    __resetPhantomCache();
+    calls = [];
+    script = failList({ code: 1, stderr: "vault locked" });
+    const locked = readVault(projectDir);
+    expect(await locked.installed).toBe(true);
+    await expect(locked.names).rejects.toMatchObject({ code: "PHANTOM_METADATA_UNAVAILABLE" });
+    expect(calls).toEqual([["list", "--json"], ["--version"]]);
+  });
+
+  it("readVault spawns nothing when Phantom is not on PATH", async () => {
+    process.env.PATH = projectDir;
+    const vault = readVault(projectDir);
+    expect(await vault.installed).toBe(false);
+    await expect(vault.names).rejects.toMatchObject({ code: "PHANTOM_NOT_INSTALLED" });
+    expect(calls).toEqual([]);
   });
 });
