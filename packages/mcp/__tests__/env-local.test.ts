@@ -71,3 +71,42 @@ describe("env tools served in-process", () => {
     expect(await runCatalogTool("stack_env_diff", { json: false }, dir)).toBeUndefined();
   });
 });
+
+describe("stack_info served in-process", () => {
+  test("json reports vault presence by name, matching the CLI payload", async () => {
+    writeFileSync(
+      join(dir, ".stack.toml"),
+      `[stack]\nversion = "1"\n\n[services.anthropic]\nprovider = "anthropic"\nsecrets = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]\n`,
+    );
+    const res = await runCatalogTool("stack_info", { service: "anthropic", json: true }, dir);
+    expect(res?.code).toBe(0);
+    const report = JSON.parse(res?.stdout ?? "");
+    expect(report.schema).toBe("ashlr.stack.info/v1");
+    expect(report.provider).toBe("anthropic");
+    expect(report.secrets).toEqual([
+      { name: "OPENAI_API_KEY", in_vault: true },
+      { name: "ANTHROPIC_API_KEY", in_vault: false },
+    ]);
+    expect(res?.stdout).not.toContain(SECRET_VALUE);
+  });
+
+  test("an unknown service is the CLI's error payload with exit 1", async () => {
+    const res = await runCatalogTool("stack_info", { service: "opnai", json: true }, dir);
+    expect(res?.code).toBe(1);
+    const payload = JSON.parse(res?.stdout ?? "");
+    expect(payload.schema).toBe("ashlr.stack.error/v1");
+    expect(payload.error).toContain("Did you mean openai?");
+  });
+
+  test("a missing project is an error payload, and non-JSON still spawns", async () => {
+    const empty = mkdtempSync(join(tmpdir(), "stack-info-local-empty-"));
+    try {
+      const res = await runCatalogTool("stack_info", { service: "openai", json: true }, empty);
+      expect(res?.code).toBe(1);
+      expect(typeof JSON.parse(res?.stdout ?? "").error).toBe("string");
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
+    }
+    expect(await runCatalogTool("stack_info", { service: "openai" }, dir)).toBeUndefined();
+  });
+});

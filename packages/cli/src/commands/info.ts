@@ -1,9 +1,10 @@
-import { type ServiceEntry, getService, readConfig } from "@ashlr/stack-core/config";
-import { explainUnexpected, jsonError } from "@ashlr/stack-core/errors";
+import { getService, readConfig } from "@ashlr/stack-core/config";
+import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { isPhantomInstalled, listSecrets } from "@ashlr/stack-core/phantom";
 import { getProvider } from "@ashlr/stack-core/providers";
-import type { HealthStatus, ProviderContext } from "@ashlr/stack-core/providers/_base";
+import type { ProviderContext } from "@ashlr/stack-core/providers/_base";
+import { buildInfoJson } from "@ashlr/stack-core/reports";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { notInStackMessage } from "../lib/not-in-stack.ts";
@@ -29,7 +30,9 @@ export const infoCommand = defineCommand({
   },
   async run({ args }) {
     if (args.json) {
-      await runInfoJson(String(args.service));
+      const { payload, exitCode } = await buildInfoJson(String(args.service));
+      process.stdout.write(exitCode === 0 ? formatJson(payload) : `${JSON.stringify(payload)}\n`);
+      if (exitCode !== 0) process.exitCode = EXIT_CODES.ERROR;
       return;
     }
     intro(`stack info ${args.service}`);
@@ -110,71 +113,4 @@ async function readVaultNames(): Promise<Set<string> | null> {
   } catch {
     return null;
   }
-}
-
-/**
- * `stack info <service> --json`: one JSON object on stdout, no banner. A
- * missing project or service prints `{"error": ...}` and exits 1, like
- * `stack doctor --json`. `in_vault` is null when the vault is unreadable.
- */
-async function runInfoJson(service: string): Promise<void> {
-  const fail = (error: string) => {
-    process.stdout.write(`${JSON.stringify(jsonError(error))}\n`);
-    process.exitCode = EXIT_CODES.ERROR;
-  };
-  let entry: ServiceEntry | undefined;
-  let configured: string[] = [];
-  try {
-    const config = await readConfig();
-    configured = Object.keys(config.services);
-    entry = getService(config, service);
-  } catch (err) {
-    fail(explainUnexpected(err));
-    return;
-  }
-  if (!entry) {
-    fail(notInStackMessage(service, configured));
-    return;
-  }
-  let provider: Awaited<ReturnType<typeof getProvider>>;
-  try {
-    provider = await getProvider(entry.provider, service);
-  } catch (err) {
-    // A hand-edited or newer .stack.toml can name a provider this CLI lacks;
-    // keep the one-JSON-object contract instead of a human error line.
-    fail(explainUnexpected(err));
-    return;
-  }
-  const vaultKeys = await readVaultNames();
-  let health: HealthStatus | null = null;
-  if (provider.healthcheck) {
-    const ctx: ProviderContext = { cwd: process.cwd(), interactive: false, log: () => {} };
-    try {
-      health = await provider.healthcheck(ctx, entry);
-    } catch (err) {
-      health = { kind: "error", detail: `healthcheck threw: ${explainUnexpected(err)}` };
-    }
-  }
-  const report = {
-    schema: "ashlr.stack.info/v1",
-    service,
-    provider: entry.provider,
-    display_name: provider.displayName,
-    category: provider.category,
-    auth_kind: provider.authKind,
-    resource_id: entry.resource_id ?? null,
-    region: entry.region ?? null,
-    created_at: entry.created_at ?? null,
-    created_by: entry.created_by ?? null,
-    docs: provider.docs || null,
-    dashboard: provider.dashboardUrl?.(entry) || null,
-    mcp: entry.mcp ?? null,
-    meta: entry.meta ?? {},
-    secrets: entry.secrets.map((name) => ({
-      name,
-      in_vault: vaultKeys ? vaultKeys.has(name) : null,
-    })),
-    health,
-  };
-  process.stdout.write(formatJson(report));
 }

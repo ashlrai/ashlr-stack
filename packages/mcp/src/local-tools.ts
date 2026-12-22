@@ -6,7 +6,7 @@
  * `stack_templates_list`, `stack_recommend`, `stack_list`, `stack_deps` and
  * `stack_projects_list` read only the embedded provider catalog, the
  * project config and the local registry — no Phantom, no network — and
- * `stack_env_show` / `stack_env_diff` / `stack_status` add `phantom` reads — so the
+ * `stack_env_show` / `stack_env_diff` / `stack_status` / `stack_info` add `phantom` reads — so the
  * server builds the same report in-process through
  * `@ashlr/stack-core/reports` (and `/status`), the modules the CLI commands use.
  * `stack_scan` is always a `scan --json` call — its only argv is the path and
@@ -237,6 +237,16 @@ export async function runCatalogTool(
         // status.ts's --json read failure: ashlr.stack.error/v1 on stdout, exit 1.
         return { stdout: `${JSON.stringify(jsonError(err))}\n`, stderr: "", code: 1 };
       }
+    }
+    case "stack_info": {
+      if (input.json !== true) return undefined;
+      const { buildInfoJson } = await import("@ashlr/stack-core/reports");
+      const { payload, exitCode } = await buildInfoJson(String(input.service), cwd);
+      return {
+        stdout: exitCode === 0 ? formatJson(payload) : `${JSON.stringify(payload)}\n`,
+        stderr: "",
+        code: exitCode,
+      };
     }
     case "stack_env_show":
     case "stack_env_diff": {
