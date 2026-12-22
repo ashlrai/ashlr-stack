@@ -284,10 +284,12 @@ describe("cwd input: stdio server started in another directory", () => {
   }, 20_000);
 
   test("a cwd containing spaces reaches the invoked command intact", async () => {
-    // Human-format stack_deps still spawns the CLI; the launcher records its spawn cwd.
+    // Human-format stack_env_show still spawns the CLI; the launcher records its spawn cwd.
+    await call("stack_env_show", { cwd: spacedDir });
+    expect(readFileSync(join(root, "command-cwd"), "utf8").trimEnd()).toBe(spacedDir);
+    // Human-format stack_deps is rendered in-process from the same directory.
     const result = await call("stack_deps", { cwd: spacedDir });
     expect(result.isError).toBeFalsy();
-    expect(readFileSync(join(root, "command-cwd"), "utf8").trimEnd()).toBe(spacedDir);
     expect(result.content[0]?.text ?? "").toContain("OpenAI");
   }, 20_000);
 

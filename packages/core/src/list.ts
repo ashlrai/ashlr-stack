@@ -59,6 +59,7 @@ export interface Paint {
   dim(s: string): string;
   green(s: string): string;
   red(s: string): string;
+  yellow(s: string): string;
   cyan(s: string): string;
 }
 
@@ -68,6 +69,7 @@ export const plain: Paint = {
   dim: identity,
   green: identity,
   red: identity,
+  yellow: identity,
   cyan: identity,
 };
 
