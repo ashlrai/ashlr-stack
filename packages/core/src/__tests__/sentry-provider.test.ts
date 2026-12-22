@@ -5,10 +5,9 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ServiceEntry } from "../config.ts";
-import { StackError } from "../errors.ts";
 import type { ProviderContext } from "../providers/_base.ts";
 import sentry from "../providers/sentry.ts";
-import { type Harness, readVault, setupFakePhantom } from "./_harness.ts";
+import { type Harness, readVault, rejection, setupFakePhantom } from "./_harness.ts";
 
 const API = "https://sentry.io/api/0";
 const realFetch = globalThis.fetch;
@@ -58,16 +57,6 @@ function entry(resource_id?: string): ServiceEntry {
     secrets: ["SENTRY_AUTH_TOKEN"],
     created_at: new Date().toISOString(),
   };
-}
-
-async function rejection(p: Promise<unknown>): Promise<StackError> {
-  try {
-    await p;
-  } catch (err) {
-    expect(err).toBeInstanceOf(StackError);
-    return err as StackError;
-  }
-  throw new Error("expected a StackError");
 }
 
 describe("sentry login", () => {
