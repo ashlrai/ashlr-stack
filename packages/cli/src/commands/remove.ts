@@ -64,6 +64,18 @@ export const removeCommand = defineCommand({
   },
 });
 
+/**
+ * Services whose provider no longer appears in source. Matches on the
+ * service's `provider`, not its name, so a renamed service
+ * (`[services.db]` with `provider = "supabase"`) that is still used is kept.
+ */
+async function findOrphans(config: Awaited<ReturnType<typeof readConfig>>): Promise<string[]> {
+  const detected = new Set((await scanSource(process.cwd())).map((d) => d.provider));
+  return Object.keys(config.services).filter(
+    (name) => !detected.has(config.services[name].provider),
+  );
+}
+
 async function runRemoveAllOrphans(keepRemote: boolean): Promise<void> {
   intro("stack remove --all-orphans");
   // Only a genuinely missing .stack.toml reads as "no project"; a config
@@ -86,9 +98,7 @@ async function runRemoveAllOrphans(keepRemote: boolean): Promise<void> {
     return;
   }
 
-  const detections = await scanSource(process.cwd());
-  const detectedSet = new Set(detections.map((d) => d.provider));
-  const orphans = configured.filter((name) => !detectedSet.has(name));
+  const orphans = await findOrphans(config);
 
   if (orphans.length === 0) {
     outro(colors.green("No orphans found — all configured services are still used in source."));
@@ -266,8 +276,7 @@ async function runRemoveJson(
   } else if (mode === "all") {
     targets = Object.keys(config.services);
   } else {
-    const detected = new Set((await scanSource(process.cwd())).map((d) => d.provider));
-    targets = Object.keys(config.services).filter((name) => !detected.has(name));
+    targets = await findOrphans(config);
   }
 
   const secrets = targets.flatMap((name) => config.services[name].secrets);

@@ -153,6 +153,49 @@ describe("stack remove --json", () => {
     expect(toml).toContain("[services.openai]");
   });
 
+  test("--allOrphans keeps a renamed service whose provider is still used in source", () => {
+    const dir = tmp("stack-remove-renamed-");
+    writeFileSync(
+      join(dir, ".stack.toml"),
+      `[stack]
+version = "1"
+
+[services.db]
+provider = "supabase"
+secrets = ["SUPABASE_URL"]
+
+[services.old]
+provider = "openai"
+secrets = ["OPENAI_API_KEY"]
+
+[[environments]]
+name = "dev"
+default = true
+`,
+    );
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ dependencies: { "@supabase/supabase-js": "latest" } }),
+    );
+    for (const args of [["--allOrphans", "--json"], ["--all-orphans"]]) {
+      const r = runRemove(dir, args, { removable: ["OPENAI_API_KEY"] });
+      expect(r.code).toBe(0);
+      const toml = readFileSync(join(dir, ".stack.toml"), "utf8");
+      expect(toml).toContain("[services.db]");
+      expect(toml).not.toContain("[services.old]");
+      if (args.includes("--json")) {
+        expect(JSON.parse(r.stdout).removed.map((s: { service: string }) => s.service)).toEqual([
+          "old",
+        ]);
+      }
+      // restore the orphan for the second pass
+      writeFileSync(
+        join(dir, ".stack.toml"),
+        `${toml}\n[services.old]\nprovider = "openai"\nsecrets = ["OPENAI_API_KEY"]\n`,
+      );
+    }
+  });
+
   test("an unknown service is a JSON error naming the configured ones", () => {
     const dir = project();
     const r = runRemove(dir, ["nope", "--json"], { removable: [] });
