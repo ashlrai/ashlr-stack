@@ -1,4 +1,4 @@
-import { getService, readConfig } from "@ashlr/stack-core/config";
+import { UNPROVISIONED_CREATED_AT, getService, readConfig } from "@ashlr/stack-core/config";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { listSecrets } from "@ashlr/stack-core/phantom";
@@ -53,9 +53,12 @@ export const infoCommand = defineCommand({
     console.log(`    ${colors.dim("resource:")} ${entry.resource_id ?? "(not provisioned)"}`);
     if (entry.region) console.log(`    ${colors.dim("region:")}   ${entry.region}`);
     console.log(`    ${colors.dim("auth:")}     ${provider.authKind}`);
-    console.log(
-      `    ${colors.dim("created:")}  ${entry.created_at}${entry.created_by ? colors.dim(` by ${entry.created_by}`) : ""}`,
-    );
+    // The epoch stamp means "never provisioned here", not a real creation date.
+    if (entry.created_at !== UNPROVISIONED_CREATED_AT) {
+      console.log(
+        `    ${colors.dim("created:")}  ${entry.created_at}${entry.created_by ? colors.dim(` by ${entry.created_by}`) : ""}`,
+      );
+    }
     if (provider.docs) console.log(`    ${colors.dim("docs:")}     ${provider.docs}`);
     const dashboard = provider.dashboardUrl?.(entry);
     if (dashboard) console.log(`    ${colors.dim("dash:")}     ${dashboard}`);

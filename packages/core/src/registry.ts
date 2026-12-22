@@ -117,11 +117,21 @@ export async function listProjects(opts: { prune?: boolean } = {}): Promise<Regi
   return alive;
 }
 
-export async function findProjectByName(name: string): Promise<RegistryEntry | undefined> {
+/**
+ * Every project that answers to `name`: the exact matches when there are any,
+ * else the case-insensitive ones. Names come from directory basenames, so two
+ * checkouts (or git worktrees) of one repo share a name; callers must not
+ * silently pick one of them.
+ */
+export async function findProjectsByName(name: string): Promise<RegistryEntry[]> {
   const projects = await listProjects();
-  const exact = projects.find((p) => p.name === name);
-  if (exact) return exact;
-  return projects.find((p) => p.name.toLowerCase() === name.toLowerCase());
+  const exact = projects.filter((p) => p.name === name);
+  if (exact.length > 0) return exact;
+  return projects.filter((p) => p.name.toLowerCase() === name.toLowerCase());
+}
+
+export async function findProjectByName(name: string): Promise<RegistryEntry | undefined> {
+  return (await findProjectsByName(name))[0];
 }
 
 export function configFilename(): string {

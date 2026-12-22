@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 /** `err.message` for an Error, otherwise `String(err)`. The one place this is spelled out. */
 export function errorMessage(err: unknown): string {
@@ -284,6 +284,14 @@ function ancestorWith(start: string, name: string): string | undefined {
     if (existsSync(join(up, name))) return up;
   }
   return undefined;
+}
+
+/**
+ * The nearest parent directory of `cwd` that holds a `.stack.toml`: the project
+ * root when `cwd` is a subdirectory of one. Undefined when none does.
+ */
+export function enclosingProjectRoot(cwd: string): string | undefined {
+  return ancestorWith(resolve(cwd), ".stack.toml");
 }
 
 export class ConfigNotFoundError extends StackError {

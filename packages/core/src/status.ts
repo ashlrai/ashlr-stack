@@ -1,6 +1,13 @@
 import { type StackConfig, hasConfig, readConfig } from "./config.ts";
+import { enclosingProjectRoot } from "./errors.ts";
 import { type ServiceReportEntry, serviceReportEntries } from "./list.ts";
-import { INIT_STEP, INSTALL_STEP, type NextStep, PROVIDERS_STEP } from "./next-step.ts";
+import {
+  INIT_STEP,
+  INSTALL_STEP,
+  type NextStep,
+  PROVIDERS_STEP,
+  enterRootStep,
+} from "./next-step.ts";
 import { PhantomTimeoutError, listSecrets, probePhantomInstalled } from "./phantom.ts";
 
 /**
@@ -132,6 +139,8 @@ export interface StatusReport {
 
 export function buildStatusReport(input: {
   config: StackConfig | undefined;
+  /** Parent directory holding a .stack.toml when this one has none. */
+  projectRoot?: string;
   phantomInstalled: boolean;
   secretCount: number | null;
   secretCountError?: "timeout" | "error";
@@ -142,7 +151,9 @@ export function buildStatusReport(input: {
   return {
     schema: "ashlr.stack.status/v1",
     next_step: !config
-      ? INIT_STEP
+      ? input.projectRoot
+        ? enterRootStep(input.projectRoot)
+        : INIT_STEP
       : input.installedError
         ? {
             summary: "Try the status check again; Phantom did not answer.",
@@ -176,6 +187,8 @@ export function buildStatusReport(input: {
 export interface StatusDeps {
   hasConfig: () => boolean;
   readConfig: () => Promise<StackConfig>;
+  /** The parent project's root when this directory has no .stack.toml. */
+  projectRoot?: () => string | undefined;
   /** `"timeout"` means installed is unknown, not missing. */
   isPhantomInstalled: (timeoutMs: number) => Promise<boolean | "timeout">;
   /** Throws when the vault cannot be read; null also means unreadable. */
@@ -187,6 +200,7 @@ export function defaultStatusDeps(cwd?: string): StatusDeps {
   return {
     hasConfig: () => hasConfig(cwd),
     readConfig: () => readConfig(cwd),
+    projectRoot: () => enclosingProjectRoot(cwd ?? process.cwd()),
     isPhantomInstalled: async (timeoutMs) => {
       const state = await probePhantomInstalled({ timeoutMs });
       return state === "timeout" ? "timeout" : state === "installed";
@@ -205,6 +219,8 @@ type ProbeValue =
 export interface LoadedStatus {
   hasStack: boolean;
   config: StackConfig | undefined;
+  /** Set when there is no .stack.toml here but a parent directory has one. */
+  projectRoot?: string;
   phantomInstalled: boolean;
   /** Null when Phantom is missing or the vault could not be read. */
   secretCount: number | null;
@@ -259,6 +275,8 @@ export async function loadStatus(
     phantomInstalled,
     secretCount: phantomInstalled ? secrets.count : null,
   };
+  const projectRoot = hasStack ? undefined : deps.projectRoot?.();
+  if (projectRoot) loaded.projectRoot = projectRoot;
   if (installState === "timeout" && !phantomInstalled) loaded.installedError = "timeout";
   if (phantomInstalled && secrets.count === null && secrets.error) {
     loaded.secretCountError = secrets.error;

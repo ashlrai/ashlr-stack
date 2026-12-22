@@ -21,6 +21,14 @@ export const PROVIDERS_STEP: NextStep = {
   command: "stack providers",
 };
 
+/** Run from a subdirectory: `stack init` here would start a second project inside the real one. */
+export function enterRootStep(root: string): NextStep {
+  return {
+    summary: "A parent directory holds this project, so work from its root.",
+    command: `cd ${/\s/.test(root) ? JSON.stringify(root) : root}`,
+  };
+}
+
 export function formatNextStep(step: NextStep): string {
   return `Next step: ${step.summary}${step.command ? ` Run \`${step.command}\`.` : ""}`;
 }

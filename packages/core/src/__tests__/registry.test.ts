@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyConfig, writeConfig } from "../config.ts";
 import {
   findProjectByName,
+  findProjectsByName,
   listProjects,
   registerProject,
   registryPath,
@@ -85,6 +86,21 @@ describe("cross-project registry", () => {
     expect(found?.path).toBe(all[0].path);
     const foundCaseInsensitive = await findProjectByName(firstName.toUpperCase());
     expect(foundCaseInsensitive?.path).toBe(all[0].path);
+  });
+
+  test("findProjectsByName returns every project sharing a name", async () => {
+    const parents = [
+      mkdtempSync(join(tmpdir(), "stack-p1-")),
+      mkdtempSync(join(tmpdir(), "stack-p2-")),
+    ];
+    for (const parent of parents) {
+      const dir = join(parent, "app");
+      mkdirSync(dir);
+      await writeConfig(emptyConfig(), dir);
+    }
+    const found = await findProjectsByName("app");
+    expect(found.map((p) => p.path).sort()).toEqual(parents.map((d) => join(d, "app")).sort());
+    expect(await findProjectsByName("nothing-here")).toEqual([]);
   });
 
   test("unregisterProject removes without deleting files", async () => {
