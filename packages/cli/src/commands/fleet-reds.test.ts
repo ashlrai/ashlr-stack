@@ -249,6 +249,41 @@ test("a passing-only TAP log has no failing test", () => {
     expect(failingTests(log)).toEqual([]);
   }
 });
+test("successful TAP subtests with diagnostics before a failure are ignored", () => {
+  const lines = [
+    "TAP version 13",
+    "# Subtest: loads default configuration",
+    "ok 1 - loads default configuration",
+    "  ---",
+    "  duration_ms: 1.25",
+    "  ...",
+    "# Subtest: rejects malformed configuration",
+    "ok 2 - rejects malformed configuration",
+    "  ---",
+    "  duration_ms: 0.5",
+    "  ...",
+    "# Subtest: preserves configuration on error",
+    "not ok 3 - preserves configuration on error",
+    "  ---",
+    "  duration_ms: 2.1",
+    "  failureType: 'testCodeFailure'",
+    "  error: 'configuration changed unexpectedly'",
+    "  code: 'ERR_ASSERTION'",
+    "  ...",
+    "1..3",
+    "# tests 3",
+    "# suites 0",
+    "# pass 2",
+    "# fail 1",
+  ];
+  const ghLog = lines
+    .map((line) => `Tests\tRun\t2026-11-09T12:00:00.0000000Z \x1b[36m${line}\x1b[0m`)
+    .join("\r\n");
+  for (const log of [lines.join("\n"), ghLog]) {
+    expect(firstFailingTest(log)).toBe("preserves configuration on error");
+    expect(failingTests(log)).toEqual(["preserves configuration on error"]);
+  }
+});
 for (const [reporter, output] of [
   [
     "vitest",
