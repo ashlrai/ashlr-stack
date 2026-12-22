@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { StackError, apiError, httpStatusFix } from "../errors.ts";
 import { type RetryOptions, fetchWithRetry } from "../http.ts";
 import { revealSecret } from "../phantom.ts";
@@ -20,13 +21,20 @@ import {
  * unreadable here" apart from "missing", since `tryRevealSecret` returns
  * `undefined` for both. Names only, never values.
  */
-const revealRefusals = new Set<string>();
+const revealRefusals = new AsyncLocalStorage<Set<string>>();
 
-/** Return and clear the names Phantom refused to reveal since the last call. */
-export function takeRevealRefusals(): string[] {
-  const names = [...revealRefusals];
-  revealRefusals.clear();
-  return names;
+/**
+ * Run `fn` and return its result with the names Phantom refused to reveal to
+ * it. The set is scoped to the call (and its async continuations), so
+ * concurrent callers, such as `stack doctor` checking services in parallel,
+ * never see each other's refusals.
+ */
+export async function collectRevealRefusals<T>(
+  fn: () => Promise<T>,
+): Promise<{ value: T; refused: string[] }> {
+  const refused = new Set<string>();
+  const value = await revealRefusals.run(refused, fn);
+  return { value, refused: [...refused] };
 }
 
 export async function tryRevealSecret(
@@ -38,7 +46,7 @@ export async function tryRevealSecret(
     return value.length > 0 ? value : undefined;
   } catch (err) {
     if (err instanceof StackError && err.code === "PHANTOM_TRUSTED_TERMINAL_REQUIRED") {
-      revealRefusals.add(key);
+      revealRefusals.getStore()?.add(key);
     }
     return undefined;
   }
