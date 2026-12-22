@@ -10,6 +10,7 @@
 
 **Changed**
 
+- A `.stack.toml` or `.stack.local.toml` field with the wrong type is now an error that names the key and the spelling Stack expects, for example ``.stack.toml: `services.supabase.secrets` must be a list of secret names, but it is a string. Write it as `secrets = ["NAME_ONE", "NAME_TWO"]`, then retry.`` Stack used to read such a field (`secrets = "X"`, `resource_id = 123`, `services = "x"`, an `[[environments]]` entry with no `name`) as absent, so the service showed no secrets and the next write dropped the value from the file. The message never echoes the value. Unknown keys are still ignored.
 - `stack env show --env <name>` now rejects a name `.stack.toml` does not declare, and says how to add it, instead of printing a report for it. A raw `open` failure reads "Cannot access <path>" rather than assuming a write. `stack doctor --fix --json` says on stderr that nothing was remediated, and `doctor --fix` re-runs setup under the service's provider name.
 - `stack_info` with `json: true` now runs inside the MCP server instead of spawning the CLI: about 150–200 ms down to under 20 ms per call. It shares `buildInfoJson` with `stack info --json`.
 - Every `--json` failure from `info`, `remove`, `deps`, `providers`, `ci`, `upgrade`, `onboard`, unknown flags and unknown commands now carries `"schema": "ashlr.stack.error/v1"` next to `error`, so an agent can tell a failure from a report by `schema` alone. `fleet-match` flag errors and a malformed Turso `--use` id now name the exact command to run.

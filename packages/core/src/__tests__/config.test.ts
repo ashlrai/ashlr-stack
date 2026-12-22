@@ -11,6 +11,7 @@ import {
   resolveConfigPath,
   writeConfig,
 } from "../config.ts";
+import { StackError } from "../errors.ts";
 
 const scratch: string[] = [];
 afterEach(() => {
@@ -226,71 +227,189 @@ describe("config", () => {
     },
   );
 
-  test("split reader ignores non-table sections and wrong-typed TOML fields", async () => {
+  // A field with the wrong type used to read as absent: the service lost its
+  // secrets in every command, and the next write dropped it from the file.
+  const WRONG_SHAPES: Array<[label: string, file: string, toml: string[], message: string]> = [
+    [
+      "services is a string",
+      CONFIG_FILENAME,
+      ['services = "not-a-table"'],
+      '`services` must be a table of services, but it is a string. Write each service as a `[services.<name>]` section holding `provider = "<provider>"`, or delete the line and run `stack add <provider>`, then retry.',
+    ],
+    [
+      "a service is a scalar",
+      CONFIG_FILENAME,
+      ["[services]", "neon = 1"],
+      '`services.neon` must be a table, but it is a number. Write each service as a `[services.neon]` section holding `provider = "<provider>"`, or delete the line and run `stack add <provider>`, then retry.',
+    ],
+    [
+      "secrets is a string",
+      CONFIG_FILENAME,
+      ["[services.neon]", 'secrets = "DATABASE_URL"'],
+      '`services.neon.secrets` must be a list of secret names, but it is a string. Write it as `secrets = ["NAME_ONE", "NAME_TWO"]`, then retry.',
+    ],
+    [
+      "secrets holds a non-string",
+      CONFIG_FILENAME,
+      ["[services.neon]", 'secrets = ["DATABASE_URL", 99, true]'],
+      '`services.neon.secrets` must be a list of secret names, but it is a list with a non-string item. Write it as `secrets = ["NAME_ONE", "NAME_TWO"]`, then retry.',
+    ],
+    [
+      "provider is a number",
+      CONFIG_FILENAME,
+      ["[services.neon]", "provider = 42"],
+      '`services.neon.provider` must be a string, but it is a number. Put the value in quotes (`provider = "<value>"`), then retry.',
+    ],
+    [
+      "mcp is a table",
+      CONFIG_FILENAME,
+      ["[services.neon.mcp]", 'name = "neon"'],
+      '`services.neon.mcp` must be a string, but it is a table. Write it as `mcp = "<value>"`, then retry.',
+    ],
+    [
+      "stack is a string",
+      CONFIG_FILENAME,
+      ['stack = "not-a-table"'],
+      '`stack` must be a table, but it is a string. Write it as a `[stack]` section holding `version = "1"`, then retry.',
+    ],
+    [
+      "version is a number",
+      CONFIG_FILENAME,
+      ["[stack]", "version = 2"],
+      '`stack.version` must be a string, but it is a number. Put the value in quotes (`version = "<value>"`), then retry.',
+    ],
+    [
+      "environments is a string",
+      CONFIG_FILENAME,
+      ['environments = "not-an-array"'],
+      '`environments` must be a list of environments, but it is a string. Write each one as an `[[environments]]` section holding `name = "<name>"`, then retry.',
+    ],
+    [
+      "an environment is a string",
+      CONFIG_FILENAME,
+      ['environments = ["prod"]'],
+      '`environments[0]` must be a table, but it is a string. Write each one as an `[[environments]]` section holding `name = "<name>"`, then retry.',
+    ],
+    [
+      "an environment has no name",
+      CONFIG_FILENAME,
+      ["[[environments]]", 'name = "dev"', "[[environments]]", "default = true"],
+      '`environments[1]` has no `name`. Add `name = "<name>"` to that `[[environments]]` section, then retry.',
+    ],
+    [
+      "default is a string",
+      CONFIG_FILENAME,
+      ["[[environments]]", 'name = "prod"', 'default = "yes"'],
+      "`environments[0].default` must be true or false, but it is a string. Write it as `default = true` or `default = false`, without quotes, then retry.",
+    ],
+    [
+      "overrides is a string",
+      CONFIG_FILENAME,
+      ["[[environments]]", 'name = "prod"', 'overrides = "not-a-table"'],
+      '`environments[0].overrides` must be a table, but it is a string. Write it as `overrides = { NAME = "<value>" }`, then retry.',
+    ],
+    [
+      "an override is a number",
+      CONFIG_FILENAME,
+      ["[[environments]]", 'name = "prod"', "overrides = { PORT = 3000 }"],
+      '`environments[0].overrides.PORT` must be a string, but it is a number. Put the value in quotes (`PORT = "<value>"`), then retry.',
+    ],
+    [
+      "local resource_id is a number",
+      LOCAL_FILENAME,
+      ["[services.neon]", "resource_id = 123"],
+      '`services.neon.resource_id` must be a string, but it is a number. Put the value in quotes (`resource_id = "<value>"`), then retry.',
+    ],
+    [
+      "local created_at is an unquoted date",
+      LOCAL_FILENAME,
+      ["[services.neon]", "created_at = 2026-04-17T05:00:00Z"],
+      '`services.neon.created_at` must be a string, but it is a date. Write it as `created_at = "<value>"`, then retry.',
+    ],
+    [
+      "local meta is a boolean",
+      LOCAL_FILENAME,
+      ["[services.neon]", "meta = true"],
+      "`services.neon.meta` must be a table, but it is a boolean. Write it as a `[services.neon.meta]` section, then retry.",
+    ],
+    [
+      "local project_id is a number",
+      LOCAL_FILENAME,
+      ["[stack]", "project_id = 999"],
+      '`stack.project_id` must be a string, but it is a number. Put the value in quotes (`project_id = "<value>"`), then retry.',
+    ],
+    [
+      "legacy single file with a wrong-typed field",
+      CONFIG_FILENAME,
+      ["[stack]", 'project_id = "stk_legacy"', "[services.app]", "region = 9"],
+      '`services.app.region` must be a string, but it is a number. Put the value in quotes (`region = "<value>"`), then retry.',
+    ],
+  ];
+
+  test.each(WRONG_SHAPES)(
+    "readConfig names the key and the fix when %s",
+    async (_label, file, toml, message) => {
+      const cwd = freshCwd();
+      const valid = '[services.neon]\nprovider = "neon"\nsecrets = ["DATABASE_URL"]\n';
+      writeFileSync(join(cwd, CONFIG_FILENAME), file === CONFIG_FILENAME ? toml.join("\n") : valid);
+      if (file === LOCAL_FILENAME) writeFileSync(join(cwd, LOCAL_FILENAME), toml.join("\n"));
+
+      const err = await readConfig(cwd).catch((e) => e);
+      expect(err).toBeInstanceOf(StackError);
+      expect(err.code).toBe("CONFIG_INVALID");
+      // Full path, key, expected shape and the exact spelling to write.
+      expect(err.message).toBe(`${join(cwd, file)}: ${message}`);
+    },
+  );
+
+  test("a wrong-typed field is reported without echoing its value", async () => {
     const cwd = freshCwd();
     writeFileSync(
       join(cwd, CONFIG_FILENAME),
-      ['stack = "not-a-table"', 'services = "not-a-table"', 'environments = "not-an-array"'].join(
-        "\n",
-      ),
+      '[services.stripe]\nsecrets = "sk_live_pasted_by_mistake"\n',
     );
-    writeFileSync(
-      join(cwd, LOCAL_FILENAME),
-      ['stack = "not-a-table"', 'services = "not-a-table"'].join("\n"),
-    );
-
-    const config = await readConfig(cwd);
-    expect(config.stack.version).toBe("1");
-    expect(config.stack.project_id).toMatch(/^stk_[a-f0-9]{12}$/);
-    expect(config.stack.template).toBeUndefined();
-    expect(config.services).toEqual({});
-    expect(config.environments).toEqual([{ name: "dev", default: true }]);
+    const err = await readConfig(cwd).catch((e) => e);
+    expect(err.message).toContain("`services.stripe.secrets` must be a list of secret names");
+    expect(err.message).not.toContain("sk_live_pasted_by_mistake");
   });
 
-  test("split reader validates service, local instance, and environment boundaries", async () => {
+  test("a wrong-typed config is left on disk untouched", async () => {
+    const cwd = freshCwd();
+    const text = '[services.neon]\nsecrets = "DATABASE_URL"\n';
+    writeFileSync(join(cwd, CONFIG_FILENAME), text);
+    await expect(readConfig(cwd)).rejects.toThrow("services.neon.secrets");
+    expect(readFileSync(join(cwd, CONFIG_FILENAME), "utf-8")).toBe(text);
+    expect(readdirSync(cwd)).toEqual([CONFIG_FILENAME]);
+  });
+
+  test("split reader keeps unknown keys out and defaults what is absent", async () => {
     const cwd = freshCwd();
     writeFileSync(
       join(cwd, CONFIG_FILENAME),
       [
-        "environments = [",
-        '  "not-a-table",',
-        "  { default = true },",
-        '  { name = "staging", default = false, overrides = { GOOD = "VAL", BAD = 7, "__proto__" = "SAFE" } },',
-        '  { name = "prod", default = "yes", overrides = "not-a-table" },',
-        "]",
+        "future_top_level = 7",
+        "",
+        "[[environments]]",
+        'name = "staging"',
+        "default = false",
+        'overrides = { GOOD = "VAL", "__proto__" = "SAFE" }',
+        "",
+        "[[environments]]",
+        'name = "prod"',
         "",
         "[stack]",
-        "version = 2",
-        "template = 123",
-        "",
-        "[services]",
-        'scalar = "ignored"',
+        "future_field = 2",
         "",
         "[services.neon]",
-        "provider = 42",
-        'secrets = ["DATABASE_URL", 99, true]',
-        "mcp = 7",
+        'secrets = ["DATABASE_URL"]',
+        "future_field = 7",
         "",
         "[services.fallback]",
-        'secrets = "not-an-array"',
       ].join("\n"),
     );
     writeFileSync(
       join(cwd, LOCAL_FILENAME),
-      [
-        "[stack]",
-        "project_id = 999",
-        "",
-        "[services]",
-        'scalar = "ignored"',
-        "",
-        "[services.neon]",
-        "resource_id = 123",
-        "region = false",
-        "created_at = 2026-04-17T05:00:00Z",
-        "created_by = true",
-        "meta = 2026-04-17T05:00:00Z",
-      ].join("\n"),
+      ["[stack]", "future_field = 999", "", "[services.neon]", "future_field = true"].join("\n"),
     );
 
     const config = await readConfig(cwd);
@@ -322,46 +441,30 @@ describe("config", () => {
     expect(config.environments[1]).toEqual({ name: "prod" });
   });
 
-  test("legacy reader validates wrong-typed fields without leaking invalid types", async () => {
+  test("legacy reader keeps instance fields and ignores unknown keys", async () => {
     const cwd = freshCwd();
     writeFileSync(
       join(cwd, CONFIG_FILENAME),
       [
         "[stack]",
-        "version = 2",
-        "project_id = 123",
-        "template = false",
-        "",
-        "[services]",
-        "scalar = 1",
+        'project_id = "stk_0123456789ab"',
+        "future_field = false",
         "",
         "[services.app]",
-        "provider = 7",
-        'secrets = ["APP_KEY", 2]',
+        'secrets = ["APP_KEY"]',
         'resource_id = "res-1"',
-        "region = 9",
-        "mcp = true",
-        "meta = 2026-04-17T05:00:00Z",
-        "created_at = 12345",
-        "created_by = true",
+        "future_field = 9",
       ].join("\n"),
     );
 
     const config = await readConfig(cwd);
-    expect(config.stack.version).toBe("1");
-    expect(config.stack.project_id).toMatch(/^stk_[a-f0-9]{12}$/);
-    expect(config.stack.template).toBeUndefined();
+    expect(config.stack).toEqual({ version: "1", project_id: "stk_0123456789ab" });
     expect(Object.keys(config.services)).toEqual(["app"]);
     expect(config.services.app).toMatchObject({
       provider: "app",
       secrets: ["APP_KEY"],
       resource_id: "res-1",
     });
-    expect(config.services.app!.region).toBeUndefined();
-    expect(config.services.app!.mcp).toBeUndefined();
-    expect(config.services.app!.meta).toBeUndefined();
-    expect(config.services.app!.created_by).toBeUndefined();
-    expect(typeof config.services.app!.created_at).toBe("string");
     expect(Number.isNaN(Date.parse(config.services.app!.created_at))).toBe(false);
     expect(config.environments).toEqual([{ name: "dev", default: true }]);
   });

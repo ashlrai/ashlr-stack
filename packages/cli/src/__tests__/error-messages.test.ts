@@ -190,6 +190,31 @@ describe("actionable errors", () => {
     }
   });
 
+  test("a wrong-typed .stack.toml field names the key and the fix, with no trace", () => {
+    const dir = tmp();
+    writeFileSync(
+      join(dir, ".stack.toml"),
+      '[services.supabase]\nprovider = "supabase"\nsecrets = "SUPABASE_URL"\n',
+    );
+    const expected =
+      '.stack.toml: `services.supabase.secrets` must be a list of secret names, but it is a string. Write it as `secrets = ["NAME_ONE", "NAME_TWO"]`, then retry.';
+    for (const args of [["list"], ["status"], ["info", "supabase"], ["deps"]]) {
+      const r = stack(args, dir);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(expected);
+      expect(r.out).not.toMatch(/^\s+at /m);
+    }
+    // --json carries the same sentence; doctor reports a failed config check
+    // instead of a stack with no secrets.
+    const json = stack(["list", "--json"], dir);
+    expect(json.code).toBe(1);
+    expect(JSON.parse(json.out).error).toContain(expected);
+    const doctor = stack(["doctor"], dir, { PATH: prependPath(phantomBin()) });
+    expect(doctor.code).toBe(1);
+    expect(doctor.out).toContain("`services.supabase.secrets` must be a list of secret names");
+    expect(doctor.out).not.toContain("All services healthy.");
+  }, 30_000);
+
   test("login: a mistyped provider suggests the real one", () => {
     const r = stack(["login", "anthropc"], tmp());
     expect(r.code).toBe(1);
