@@ -11,8 +11,15 @@ import { type RetrievalHit, retrieve } from "./ai/catalog-index.ts";
 import { type RecommendOutput, formatRecommendOutput } from "./ai/recommend-output.ts";
 import { PROVIDERS_REF, PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
 import type { StackConfig } from "./config.ts";
-import { PhantomNotInstalledError, closestName, explainUnexpected } from "./errors.ts";
+import {
+  PhantomNotInstalledError,
+  closestName,
+  explainUnexpected,
+  jsonError,
+  notInStackMessage,
+} from "./errors.ts";
 import { type Paint, plain } from "./list.ts";
+import type { HealthStatus } from "./providers/_base.ts";
 import { getProvider, listProviderNames } from "./providers/index.ts";
 
 // ── providers ────────────────────────────────────────────────────────────────
@@ -397,4 +404,88 @@ export async function buildEnvJson(opts: {
   } catch (err) {
     return fail(explainUnexpected(err));
   }
+}
+
+export interface InfoJsonResult {
+  payload: Record<string, unknown>;
+  exitCode: 0 | 1;
+}
+
+/**
+ * The `stack info <service> --json` report, shared by the CLI command and the
+ * MCP server's in-process path. A missing project, service or provider is an
+ * `ashlr.stack.error/v1` payload with exit 1; `in_vault` is null when the
+ * vault is unreadable.
+ */
+export async function buildInfoJson(service: string, cwd?: string): Promise<InfoJsonResult> {
+  const fail = (error: string): InfoJsonResult => ({
+    payload: jsonError(error) as unknown as Record<string, unknown>,
+    exitCode: 1,
+  });
+  const { __resetPhantomCache, getService, isPhantomInstalled, listSecrets, readConfig } =
+    await import("./entry-env-report.ts");
+  let entry: ReturnType<typeof getService>;
+  let configured: string[] = [];
+  try {
+    const config = await readConfig(cwd);
+    configured = Object.keys(config.services);
+    entry = getService(config, service);
+  } catch (err) {
+    return fail(explainUnexpected(err));
+  }
+  if (!entry) return fail(notInStackMessage(service, configured));
+  let provider: Awaited<ReturnType<typeof getProvider>>;
+  try {
+    provider = await getProvider(entry.provider, service);
+  } catch (err) {
+    // A hand-edited or newer .stack.toml can name a provider this CLI lacks.
+    return fail(explainUnexpected(err));
+  }
+  let vaultKeys: Set<string> | null = null;
+  if (await isPhantomInstalled()) {
+    try {
+      vaultKeys = new Set(await listSecrets(cwd));
+    } catch {
+      vaultKeys = null;
+    }
+  } else {
+    // The MCP server is long-lived: forget the negative answer so a Phantom
+    // installed after this call is found by the next one.
+    __resetPhantomCache();
+  }
+  let health: HealthStatus | null = null;
+  if (provider.healthcheck) {
+    try {
+      health = await provider.healthcheck(
+        { cwd: cwd ?? process.cwd(), interactive: false, log: () => {} },
+        entry,
+      );
+    } catch (err) {
+      health = { kind: "error", detail: `healthcheck threw: ${explainUnexpected(err)}` };
+    }
+  }
+  return {
+    exitCode: 0,
+    payload: {
+      schema: "ashlr.stack.info/v1",
+      service,
+      provider: entry.provider,
+      display_name: provider.displayName,
+      category: provider.category,
+      auth_kind: provider.authKind,
+      resource_id: entry.resource_id ?? null,
+      region: entry.region ?? null,
+      created_at: entry.created_at ?? null,
+      created_by: entry.created_by ?? null,
+      docs: provider.docs || null,
+      dashboard: provider.dashboardUrl?.(entry) || null,
+      mcp: entry.mcp ?? null,
+      meta: entry.meta ?? {},
+      secrets: entry.secrets.map((name) => ({
+        name,
+        in_vault: vaultKeys ? vaultKeys.has(name) : null,
+      })),
+      health,
+    },
+  };
 }

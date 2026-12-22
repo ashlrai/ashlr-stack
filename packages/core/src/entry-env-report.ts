@@ -4,7 +4,7 @@
 // entry point and part of a shared chunk; Bun 1.2.0, the oldest supported Bun,
 // bundles that into a chunk that exports a name twice, which Node refuses to
 // load. Nothing but reports.ts imports this file, and only with `import()`.
-import { readConfig as readConfigImpl } from "./config.ts";
+import { getService as getServiceImpl, readConfig as readConfigImpl } from "./config.ts";
 import {
   __resetPhantomCache as __resetPhantomCacheImpl,
   isPhantomInstalled as isPhantomInstalledImpl,
@@ -15,3 +15,4 @@ export const __resetPhantomCache = __resetPhantomCacheImpl;
 export const isPhantomInstalled = isPhantomInstalledImpl;
 export const listSecrets = listSecretsImpl;
 export const readConfig = readConfigImpl;
+export const getService = getServiceImpl;
