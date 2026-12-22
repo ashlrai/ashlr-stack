@@ -477,6 +477,24 @@ esac
     );
   });
 
+  test("swap and login: a service name points at the provider behind it", () => {
+    const dir = project('\n[services.db]\nprovider = "supabase"\n');
+    const swap = stack(["swap", "db", "neon", "--dryRun"], dir);
+    expect(swap.code).toBe(1);
+    expect(swap.out).toContain(
+      '"db" is a service in this stack that uses provider supabase; swap takes provider names, so run `stack swap supabase neon`.',
+    );
+    const login = stack(["login", "db"], dir);
+    expect(login.code).toBe(1);
+    expect(login.out).toContain(
+      '"db" is a service in this stack, not a provider; it uses supabase. Run `stack login supabase`.',
+    );
+    // A plain typo outside any service keeps the nearest-name suggestion.
+    expect(stack(["swap", "supabse", "neon", "--dryRun"], dir).out).toContain(
+      "Did you mean `stack swap supabase neon`?",
+    );
+  });
+
   test("swap: a service that is not in the stack offers stack add", () => {
     const r = stack(["swap", "clerk", "auth0", "--dryRun"], project());
     expect(r.code).toBe(1);
