@@ -8,8 +8,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { get as httpGet } from "node:http";
-import { StackError } from "../errors.ts";
 import { type PkceFlowOptions, runPkceFlow } from "../oauth.ts";
+import { rejection } from "./_harness.ts";
 
 const TOKEN_URL = "https://auth.example.test/oauth/token";
 let realFetch: typeof fetch;
@@ -92,16 +92,6 @@ async function start(overrides: Partial<PkceFlowOptions> = {}) {
 
 function never(): never {
   throw new Error("flow settled before opening the browser");
-}
-
-async function rejection(p: Promise<unknown>): Promise<StackError> {
-  try {
-    await p;
-  } catch (err) {
-    expect(err).toBeInstanceOf(StackError);
-    return err as StackError;
-  }
-  throw new Error("expected the flow to reject");
 }
 
 function base64url(buf: Buffer): string {

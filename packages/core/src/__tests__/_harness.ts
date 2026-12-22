@@ -1,3 +1,4 @@
+import { expect } from "bun:test";
 import { EventEmitter } from "node:events";
 import {
   chmodSync,
@@ -12,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { StackError } from "../errors.ts";
 import { __resetPhantomCache } from "../phantom.ts";
 
 /** Install a source-owned fake executable with an interpreter-appropriate target. */
@@ -363,4 +365,15 @@ export function fakeChild(respond: () => FakeChildResult): EventEmitter {
     child.emit("close", r.code === undefined ? 0 : r.code, r.signal ?? null);
   });
   return child;
+}
+
+/** Await a promise that must reject with a `StackError`, and return that error. */
+export async function rejection(p: Promise<unknown>): Promise<StackError> {
+  try {
+    await p;
+  } catch (err) {
+    expect(err).toBeInstanceOf(StackError);
+    return err as StackError;
+  }
+  throw new Error("expected a StackError rejection");
 }
