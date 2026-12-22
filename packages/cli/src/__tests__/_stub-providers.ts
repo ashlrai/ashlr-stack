@@ -14,8 +14,15 @@ import type { Provider } from "../../../core/src/providers/_base.ts";
 import { providers } from "../../../core/src/providers/index.ts";
 import { CLI_ENTRY } from "./_cli.ts";
 
-/** Per provider: the secret names it materializes, or `fail` to refuse the login. */
-export type ProviderStubs = Record<string, { secrets?: string[]; fail?: boolean }>;
+/**
+ * Per provider: the secret names it materializes (`{id}` stands for the
+ * resource id), `fail` to refuse the login,
+ * or `unhealthy` to make every healthcheck report an error.
+ */
+export type ProviderStubs = Record<
+  string,
+  { secrets?: string[]; fail?: boolean; unhealthy?: boolean }
+>;
 
 /** The value every stub secret gets, so a test can assert it is never printed. */
 export const STUB_SECRET_VALUE = "stub-value-not-real";
@@ -32,11 +39,19 @@ function stubProvider(name: string, spec: ProviderStubs[string]): Provider {
       if (spec.fail) throw new Error(`${name} refused the stub login`);
       return { token: "stub-token-not-real", identity: { id: `${name}-user` } };
     },
-    async provision() {
-      return { id: `${name}-res-1`, displayName: `${name}-res-1` };
+    ...(spec.unhealthy
+      ? { healthcheck: async () => ({ kind: "error" as const, detail: "stub unhealthy" }) }
+      : {}),
+    async provision(_ctx, _auth, opts) {
+      const id = opts?.existingResourceId ?? `${name}-res-1`;
+      return { id, displayName: id };
     },
-    async materialize() {
-      const names = spec.secrets ?? [`${name.toUpperCase()}_API_KEY`];
+    async materialize(_ctx, resource) {
+      // `{id}` in a secret name becomes the resource id, so two resources of
+      // one provider materialize distinct secrets.
+      const names = (spec.secrets ?? [`${name.toUpperCase()}_API_KEY`]).map((key) =>
+        key.replace("{id}", resource.id.toUpperCase().replace(/-/g, "_")),
+      );
       return { secrets: Object.fromEntries(names.map((key) => [key, STUB_SECRET_VALUE])) };
     },
   };

@@ -578,6 +578,7 @@ async function runDoctor(
       try {
         await addService({
           providerName: entry.provider,
+          serviceName: name,
           cwd,
           existingResourceId: entry.resource_id,
           interactive: process.stdout.isTTY === true,
