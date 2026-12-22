@@ -342,12 +342,49 @@ export async function removeSecret(
 /**
  * Secret names in the vault, from `phantom list --json` (never values). The
  * human `phantom list` output is a decorated table and is not parsed.
+ *
+ * Throws `PhantomNotInstalledError` exactly when `assertPhantomInstalled`
+ * would, but checks it only when the list fails. A parsed `list --json`
+ * already proves a working Phantom, so the usual read is one spawn instead of
+ * `phantom --version` followed by `phantom list` (about 10 ms per command on
+ * macOS), and it marks Phantom installed for later calls in the process.
  */
 export async function listSecrets(
   cwd?: string,
   opts?: { timeoutMs?: number; skipInstallCheck?: boolean },
 ): Promise<string[]> {
-  if (!opts?.skipInstallCheck) await assertPhantomInstalled();
+  if (opts?.skipInstallCheck || cachedInstalled === true) return readSecretNames(cwd, opts);
+  if (cachedInstalled === false) throw new PhantomNotInstalledError();
+  let names: string[];
+  try {
+    names = await readSecretNames(cwd, opts);
+  } catch (err) {
+    // A missing or broken Phantom also fails `list`: report it as not
+    // installed, as the up-front probe did, rather than as an unreadable vault.
+    await assertPhantomInstalled();
+    throw err;
+  }
+  cachedInstalled = true;
+  return names;
+}
+
+/**
+ * Starts `listSecrets` for a caller that reports a missing Phantom before
+ * anything else (such as a config error). `installed` settles when the list
+ * does and is false only for `PhantomNotInstalledError`; `names` rejects
+ * with the list's own error when it is awaited.
+ */
+export function readVault(cwd?: string): { installed: Promise<boolean>; names: Promise<string[]> } {
+  const names = listSecrets(cwd);
+  names.catch(() => {}); // handled where `names` is awaited
+  const installed = names.then(
+    () => true,
+    (err) => !(err instanceof PhantomNotInstalledError),
+  );
+  return { installed, names };
+}
+
+async function readSecretNames(cwd?: string, opts?: { timeoutMs?: number }): Promise<string[]> {
   const { stdout, code, timedOut } = await exec(["list", "--json"], {
     cwd,
     allowFailure: true,

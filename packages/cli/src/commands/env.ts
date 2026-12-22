@@ -6,7 +6,7 @@ import { readConfig } from "@ashlr/stack-core/config";
 import { describeFsFailure } from "@ashlr/stack-core/errors";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
-import { listSecrets } from "@ashlr/stack-core/phantom";
+import { readVault } from "@ashlr/stack-core/phantom";
 import {
   buildEnvJson,
   envDiffHuman,
@@ -40,7 +40,8 @@ const envShowCommand = defineCommand({
       return;
     }
     intro(`stack env show (${args.env})`);
-    await requirePhantom();
+    const vault = readVault();
+    await requirePhantom({ installed: vault.installed });
     const config = await readConfig();
     const badEnv = unknownEnvError(String(args.env), config.environments);
     if (badEnv) {
@@ -48,7 +49,7 @@ const envShowCommand = defineCommand({
       process.exitCode = EXIT_CODES.ERROR;
       return;
     }
-    const body = envShowHuman(config, new Set(await listSecrets()), colors);
+    const body = envShowHuman(config, new Set(await vault.names), colors);
     for (const line of body.lines) console.log(line);
     if (body.outro) outro(colors.dim(body.outro));
   },
@@ -166,9 +167,10 @@ export const envCommand = defineCommand({
           return;
         }
         intro("stack env diff");
-        await requirePhantom();
+        const vault = readVault();
+        await requirePhantom({ installed: vault.installed });
         const config = await readConfig();
-        const body = envDiffHuman(config, new Set(await listSecrets()), colors);
+        const body = envDiffHuman(config, new Set(await vault.names), colors);
         for (const line of body.lines) console.log(line);
         if (body.ok) outro(colors.green(body.outro ?? ""));
         else outroError(body.outro ?? "");

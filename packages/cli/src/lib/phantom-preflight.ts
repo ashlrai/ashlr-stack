@@ -11,10 +11,13 @@ import { colors } from "../ui.ts";
  *
  * Returns when Phantom is installed. Otherwise prints the install fix (one
  * JSON `{ error }` object under `json`) and exits 1, so the command body
- * never runs against a missing vault.
+ * never runs against a missing vault. `installed` is a check already under
+ * way (`readVault().installed`), so the command spawns no `phantom --version`.
  */
-export async function requirePhantom(opts: { json?: boolean } = {}): Promise<void> {
-  if (await isPhantomInstalled()) return;
+export async function requirePhantom(
+  opts: { json?: boolean; installed?: Promise<boolean> } = {},
+): Promise<void> {
+  if (await (opts.installed ?? isPhantomInstalled())) return;
 
   // One sentence for every surface (`--json`, MCP, apply summaries, here):
   // what is missing, why Stack needs it, the exact install command.

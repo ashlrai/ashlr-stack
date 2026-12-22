@@ -452,10 +452,9 @@ export async function buildEnvJson(opts: {
 }): Promise<EnvJsonResult> {
   const fail = (error: string): EnvJsonResult => ({ payload: { error }, exitCode: 1 });
   try {
-    const { __resetPhantomCache, isPhantomInstalled, listSecrets, readConfig } = await import(
-      "./entry-env-report.ts"
-    );
-    if (!(await isPhantomInstalled())) {
+    const { __resetPhantomCache, readConfig, readVault } = await import("./entry-env-report.ts");
+    const vault = readVault(opts.cwd);
+    if (!(await vault.installed)) {
       // The MCP server is long-lived: forget the negative answer so a Phantom
       // installed after this call is found by the retry (a CLI run exits anyway).
       __resetPhantomCache();
@@ -465,7 +464,7 @@ export async function buildEnvJson(opts: {
     const badEnv =
       opts.kind === "show" ? unknownEnvError(opts.env, config.environments) : undefined;
     if (badEnv) return fail(badEnv);
-    const vaultKeys = new Set(await listSecrets(opts.cwd));
+    const vaultKeys = new Set(await vault.names);
     const declared = [...new Set(Object.values(config.services).flatMap((e) => e.secrets))];
     if (opts.kind === "show") {
       return {
@@ -562,15 +561,14 @@ export async function buildEnvHuman(opts: {
   kind: "show" | "diff";
   cwd?: string;
 }): Promise<(HumanBody & { ok: boolean; title: string }) | undefined> {
-  const { __resetPhantomCache, isPhantomInstalled, listSecrets, readConfig } = await import(
-    "./entry-env-report.ts"
-  );
-  if (!(await isPhantomInstalled())) {
+  const { __resetPhantomCache, readConfig, readVault } = await import("./entry-env-report.ts");
+  const vault = readVault(opts.cwd);
+  if (!(await vault.installed)) {
     __resetPhantomCache(); // the MCP server is long-lived: a later install must be found
     return undefined;
   }
   const config = await readConfig(opts.cwd);
-  const vaultKeys = new Set(await listSecrets(opts.cwd));
+  const vaultKeys = new Set(await vault.names);
   // `--env` defaults to dev, which is always valid.
   return opts.kind === "show"
     ? { ...envShowHuman(config, vaultKeys), ok: true, title: "stack env show (dev)" }
@@ -593,8 +591,9 @@ export async function buildInfoJson(service: string, cwd?: string): Promise<Info
     payload: jsonError(error) as unknown as Record<string, unknown>,
     exitCode: 1,
   });
-  const { __resetPhantomCache, getService, isPhantomInstalled, listSecrets, readConfig } =
-    await import("./entry-env-report.ts");
+  const { __resetPhantomCache, getService, listSecrets, readConfig } = await import(
+    "./entry-env-report.ts"
+  );
   let entry: ReturnType<typeof getService>;
   let configured: string[] = [];
   try {
@@ -613,16 +612,12 @@ export async function buildInfoJson(service: string, cwd?: string): Promise<Info
     return fail(explainUnexpected(err));
   }
   let vaultKeys: Set<string> | null = null;
-  if (await isPhantomInstalled()) {
-    try {
-      vaultKeys = new Set(await listSecrets(cwd));
-    } catch {
-      vaultKeys = null;
-    }
-  } else {
-    // The MCP server is long-lived: forget the negative answer so a Phantom
-    // installed after this call is found by the next one.
-    __resetPhantomCache();
+  try {
+    vaultKeys = new Set(await listSecrets(cwd));
+  } catch (err) {
+    // The MCP server is long-lived: forget a missing Phantom so one installed
+    // after this call is found by the next one.
+    if (err instanceof PhantomNotInstalledError) __resetPhantomCache();
   }
   let health: HealthStatus | null = null;
   if (provider.healthcheck) {

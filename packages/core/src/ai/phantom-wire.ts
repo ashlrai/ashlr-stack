@@ -25,7 +25,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { findProviderRef } from "../catalog.ts";
 import { PhantomNotInstalledError } from "../errors.ts";
-import { assertPhantomInstalled, listSecrets } from "../phantom.ts";
+import { listSecrets } from "../phantom.ts";
 import type { Recipe } from "./recipe.ts";
 
 export interface WireResult {
@@ -55,8 +55,10 @@ export async function wirePhantomForRecipe(
 
   const cwd = opts.cwd ?? process.cwd();
 
+  // One `phantom list` both checks the install and reads the names.
+  let stored: Set<string> | undefined;
   try {
-    await assertPhantomInstalled();
+    stored = new Set(await listSecrets(cwd));
   } catch (err) {
     if (err instanceof PhantomNotInstalledError) {
       // Phantom missing → skip the vault check but still drop webhook stubs
@@ -71,10 +73,10 @@ export async function wirePhantomForRecipe(
       }
       return result;
     }
-    throw err;
+    // Unreadable vault (not initialized, older Phantom without `--json`):
+    // every provider is reported skipped below.
+    stored = undefined;
   }
-
-  const stored = await listVaultNames(cwd);
 
   for (const { name } of recipe.providers) {
     const ref = findProviderRef(name);
@@ -93,19 +95,6 @@ export async function wirePhantomForRecipe(
   }
 
   return result;
-}
-
-/**
- * Secret names in the project's Phantom vault, via `phantom list --json`
- * (names and metadata only, never values). Returns undefined when the vault
- * can't be read (not initialized, older Phantom without `--json`, etc).
- */
-async function listVaultNames(cwd: string): Promise<Set<string> | undefined> {
-  try {
-    return new Set(await listSecrets(cwd));
-  } catch {
-    return undefined;
-  }
 }
 
 async function writeWebhookStub(cwd: string, provider: string): Promise<string> {

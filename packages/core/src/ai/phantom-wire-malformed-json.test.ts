@@ -154,9 +154,10 @@ describe("ai/phantom-wire malformed vault inventory JSON", () => {
       expect(result.webhooks).toEqual([stubPath]);
       expect(existsSync(stubPath)).toBe(true);
 
-      // Metadata only: the install probe plus two inventory reads. The spawn
-      // stub means no process or socket exists; no mutating verb ever runs.
-      expect(calls).toEqual([["--version"], ["list", "--json"], ["list", "--json"]]);
+      // Metadata only: two inventory reads plus the install probe after the
+      // first failed one. The spawn stub means no process or socket exists; no
+      // mutating verb ever runs.
+      expect(calls).toEqual([["list", "--json"], ["--version"], ["list", "--json"]]);
     },
   );
 
@@ -189,7 +190,7 @@ describe("ai/phantom-wire malformed vault inventory JSON", () => {
         skipped: ["stripe"],
         webhooks: [join(projectDir, ".stack/webhooks/stripe.ts")],
       });
-      expect(calls).toEqual([["--version"], ["list", "--json"], ["list", "--json"]]);
+      expect(calls).toEqual([["list", "--json"], ["--version"], ["list", "--json"]]);
     },
   );
 
@@ -211,7 +212,7 @@ describe("ai/phantom-wire malformed vault inventory JSON", () => {
     // Whatever the vault answer looks like, wiring may probe the install and
     // read names — never `add`, `remove`, `init`, `reveal`, `status`, `sync`.
     for (const argv of calls) expect(["--version", "list"]).toContain(argv[0]);
-    expect(calls).toEqual([["--version"], ["list", "--json"]]);
+    expect(calls).toEqual([["list", "--json"], ["--version"]]);
   });
 
   it("makes no network access: the module has no network call sites", () => {
