@@ -362,6 +362,37 @@ describe("config", () => {
     },
   );
 
+  // docs/stack-toml-schema.md: unknown keys are ignored and dropped on the next
+  // write; there is no exactly-one-default check; a missing provider becomes
+  // the service key and missing secrets become [].
+  test("unknown keys are ignored on read and dropped on write", async () => {
+    const cwd = freshCwd();
+    writeFileSync(
+      join(cwd, CONFIG_FILENAME),
+      [
+        "[stack]",
+        'version = "1"',
+        "future_flag = true",
+        "[services.neon]",
+        "extra = 1",
+        "[[environments]]",
+        'name = "dev"',
+        "default = true",
+        "[[environments]]",
+        'name = "prod"',
+        "default = true",
+      ].join("\n"),
+    );
+    const config = await readConfig(cwd);
+    expect(config.services.neon).toMatchObject({ provider: "neon", secrets: [] });
+    expect(config.environments.filter((e) => e.default)).toHaveLength(2);
+
+    await writeConfig(config, cwd);
+    const written = readFileSync(join(cwd, CONFIG_FILENAME), "utf-8");
+    expect(written).not.toContain("future_flag");
+    expect(written).not.toContain("extra");
+  });
+
   test("a wrong-typed field is reported without echoing its value", async () => {
     const cwd = freshCwd();
     writeFileSync(

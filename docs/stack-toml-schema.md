@@ -86,9 +86,13 @@ On the normal split-file read path:
 - A top-file `region` alone does not trigger legacy handling and is not the
   source of the merged instance region; that comes from the local file.
 
-The implementation parses TOML and uses typed assumptions/normalization. It
-does not run the documentation schemas as validators, reject all unknown
-fields, or promise sensible behavior for arbitrary wrongly typed input.
+Both files are type-checked when read. A known field with the wrong type
+(`secrets = "X"`, `resource_id = 123`, `default = "true"`, a non-table
+`[services.<name>]`) or an `[[environments]]` entry without `name` stops the
+command with a `CONFIG_INVALID` error. The error names the key and the
+expected spelling, never the value. Unknown keys are ignored and dropped on
+the next write. A missing service `provider` becomes the service key, and
+missing `secrets` becomes `[]`.
 
 ## Legacy combined files
 
@@ -98,11 +102,10 @@ not a legacy trigger. This path reads the top file as a combined view and
 ignores an existing `.stack.local.toml`; reading does not migrate or rewrite
 files. The next `writeConfig` splits the view into the current format.
 
-Legacy defaults differ from normal split-file defaults: missing/nullish
-`environments` becomes the default `dev` array, while an explicit empty array
-is retained; a missing service provider defaults to its map key, missing
-secrets to `[]`, and missing `created_at` to the current time. Missing legacy
-`project_id` also generates an ID. No future version migration is promised by
+Legacy defaults differ from normal split-file defaults in two places: a
+missing `environments` becomes the default `dev` array, but an explicit empty
+array is kept; and a missing `created_at` becomes the current time, not 1970.
+Missing legacy `project_id` also generates an ID. No future version migration is promised by
 these current legacy rules.
 
 ## Write effects and ownership
