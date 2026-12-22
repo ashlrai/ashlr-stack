@@ -6,12 +6,16 @@
  */
 import { describe, expect, test } from "bun:test";
 import { PROVIDERS_REF, PROVIDER_CATEGORIES } from "../catalog.ts";
+import type { StackConfig } from "../config.ts";
 import { getProvider, listProviderNames } from "../providers/index.ts";
 import {
   PROVIDER_CATEGORY_NAMES,
+  buildDepsReport,
   buildProvidersReport,
   buildRecommendReport,
   buildTemplatesReport,
+  depsHuman,
+  projectsHuman,
   providersLines,
   recommendGuidance,
   resolveProviderCategory,
@@ -126,7 +130,14 @@ describe("human providers and templates text", () => {
 
   test("the paint wraps headings, bullets and the closing line only", () => {
     const tag = (t: string) => (s: string) => `<${t}>${s}</${t}>`;
-    const paint = { bold: tag("b"), dim: tag("d"), cyan: tag("c"), green: tag("g"), red: tag("r") };
+    const paint = {
+      bold: tag("b"),
+      dim: tag("d"),
+      cyan: tag("c"),
+      green: tag("g"),
+      red: tag("r"),
+      yellow: tag("y"),
+    };
     const lines = providersLines({ ...report, providers: [report.providers[0]], total: 1 }, paint);
     expect(lines).toEqual([
       "",
@@ -242,5 +253,65 @@ describe("stack recommend --json report", () => {
 
   test("guidance with no hits suggests describing a concrete capability", () => {
     expect(recommendGuidance([], [...PROVIDER_CATEGORIES])).toStartWith("No strong matches.");
+  });
+});
+
+describe("deps and projects human bodies", () => {
+  const config = {
+    stack: { version: "1", project_id: "stk_x" },
+    services: {
+      openai: { provider: "openai", secrets: ["OPENAI_API_KEY"], mcp: "openai" },
+      ghost: { provider: "nope", secrets: [] },
+    },
+  } as unknown as StackConfig;
+
+  test("deps draws the graph, names unresolved services and closes with the totals", async () => {
+    const body = depsHuman(await buildDepsReport(config), config);
+    expect(body).toEqual({
+      lines: [
+        "",
+        "  stk_x",
+        "",
+        "  └── ai",
+        "      └── ● OpenAI mcp:openai",
+        "          · OPENAI_API_KEY",
+        "",
+        '  ! ghost: unknown provider "nope", not in the graph. Run `stack providers` for the supported names.',
+        "",
+      ],
+      outro: "2 services · 1 secrets · 1 MCP server(s)",
+    });
+  });
+
+  test("deps with no services is only the closing hint", async () => {
+    const empty = { ...config, services: {} } as StackConfig;
+    const body = depsHuman(await buildDepsReport(empty), empty);
+    expect(body.lines).toEqual([]);
+    expect(body.outro).toContain("stack add <provider>");
+  });
+
+  test("projects are two lines each, or the closing hint when none are registered", () => {
+    const row = {
+      name: "app",
+      path: "/p/app",
+      project_id: "stk_a",
+      template: "starter",
+      services: ["openai"],
+      last_seen: "2026-01-01T00:00:00.000Z",
+    };
+    expect(projectsHuman([row, { ...row, name: "bare", template: null, services: [] }])).toEqual({
+      lines: [
+        "",
+        "  ● app [starter]  stk_a",
+        "    /p/app · openai",
+        "  ● bare  stk_a",
+        "    /p/app · no services",
+        "",
+      ],
+    });
+    expect(projectsHuman([])).toEqual({
+      lines: [],
+      outro: "No projects registered yet. Run `stack init` in one to start.",
+    });
   });
 });

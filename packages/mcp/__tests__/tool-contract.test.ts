@@ -105,6 +105,7 @@ const IN_PROCESS_TEXT = new Map([
   ["stack_status", "Ashlr Stack"],
   ["stack_providers", "providers total. Add one with: stack add <name>"],
   ["stack_templates_list", "· nextjs-supabase-posthog"],
+  ["stack_projects_list", "No projects registered yet."],
 ]);
 
 test("omitting optional arguments remains valid for every live tool without required fields", async () => {

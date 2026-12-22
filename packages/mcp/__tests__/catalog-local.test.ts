@@ -5,9 +5,10 @@
  * the CLI: they read only the embedded provider catalog, the project config,
  * the local registry and the project directory listing. A marker file written
  * by a fake STACK_BIN proves no dispatch happened. The human text of
- * stack_list, stack_status, stack_providers and stack_templates_list is
- * rendered in-process too and must equal what the CLI prints; the other
- * tools' non-JSON and stateful (`save`) forms still reach the CLI.
+ * stack_list, stack_status, stack_providers, stack_templates_list, stack_deps
+ * and stack_projects_list is rendered in-process too and must equal what the
+ * CLI prints; the other tools' non-JSON and stateful (`save`) forms still
+ * reach the CLI.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -22,19 +23,28 @@ import { runCatalogTool } from "../src/local-tools.ts";
 let root: string;
 let marker: string;
 let client: Client;
+// The server's registry directory, for CLI runs that must read the same registry.
+const REGISTRY_ENV = { get STACK_REGISTRY_DIR() { return join(root, ".stack"); } };
 
 function text(res: { content: unknown }): string {
   return (res.content as Array<{ type: string; text: string }>)[0]?.text ?? "";
 }
 
 // What the server's spawned CLI printed for the same call: no colors, on a pipe.
-function cliText(args: string[]): string {
+function cliText(args: string[], extraEnv: Record<string, string> = {}): string {
   const run = spawnSync(
     process.execPath,
     ["run", join(import.meta.dir, "../../cli/src/index.ts"), ...args],
     {
       cwd: root,
-      env: { HOME: root, USERPROFILE: root, PATH: process.env.PATH ?? "", NO_COLOR: "1", CI: "1" },
+      env: {
+        HOME: root,
+        USERPROFILE: root,
+        PATH: process.env.PATH ?? "",
+        NO_COLOR: "1",
+        CI: "1",
+        ...extraEnv,
+      },
       encoding: "utf-8",
     },
   );
@@ -155,13 +165,22 @@ describe("catalog tools served in-process", () => {
     expect(existsSync(marker)).toBe(false);
   }, 30_000);
 
-  test("stack_projects_list without json still invokes the CLI", async () => {
+  test("stack_env_diff without json still invokes the CLI", async () => {
     rmSync(marker, { force: true });
-    const res = await client.callTool({ name: "stack_projects_list", arguments: {} });
+    const res = await client.callTool({ name: "stack_env_diff", arguments: {} });
     expect(res.isError).toBe(false);
     expect(text(res)).toBe("contract fixture");
     expect(existsSync(marker)).toBe(true);
   }, 15_000);
+
+  test("stack_projects_list without json renders the empty registry in-process", async () => {
+    rmSync(marker, { force: true });
+    const res = await client.callTool({ name: "stack_projects_list", arguments: {} });
+    expect(res.isError).toBe(false);
+    expect(text(res)).toBe(cliText(["projects", "list"], REGISTRY_ENV).trim());
+    expect(text(res)).toContain("No projects registered yet.");
+    expect(existsSync(marker)).toBe(false);
+  }, 30_000);
 
   // The server cwd (`root`) becomes a registered project for these tests.
   function writeProjectConfig() {
@@ -234,6 +253,31 @@ describe("catalog tools served in-process", () => {
     expect(report.projects[0].name).toBe("proj");
     expect(existsSync(marker)).toBe(false);
   }, 15_000);
+
+  test("stack_deps and stack_projects_list without json match the CLI's text, no spawn", async () => {
+    // A known provider with an MCP tag, plus an unknown one the graph must name.
+    writeFileSync(
+      join(root, ".stack.toml"),
+      '[stack]\nversion = "1"\ntemplate = "starter"\n\n[services.openai]\nprovider = "openai"\nsecrets = ["OPENAI_API_KEY"]\nmcp = "openai"\n\n[services.web]\nprovider = "vercel"\nsecrets = ["VERCEL_TOKEN"]\n\n[services.ghost]\nprovider = "not-a-provider"\nsecrets = []\n',
+    );
+    writeFileSync(join(root, ".stack.local.toml"), '[stack]\nproject_id = "stk_local001"\n');
+    rmSync(marker, { force: true });
+
+    const deps = await client.callTool({ name: "stack_deps", arguments: {} });
+    expect(deps.isError).toBe(false);
+    expect(text(deps)).toBe(cliText(["deps"]).trim());
+    expect(text(deps)).toContain("OpenAI mcp:openai");
+    expect(text(deps)).toContain('ghost: unknown provider "not-a-provider"');
+    expect(text(deps)).toContain("3 services · 2 secrets · 1 MCP server(s)");
+
+    // The registry written by the json test above: one project, with services.
+    const projects = await client.callTool({ name: "stack_projects_list", arguments: {} });
+    expect(projects.isError).toBe(false);
+    expect(text(projects)).toBe(cliText(["projects", "list"], REGISTRY_ENV).trim());
+    expect(text(projects)).toContain("● proj  stk_local001");
+    expect(existsSync(marker)).toBe(false);
+    writeProjectConfig();
+  }, 30_000);
 
   test("stack_list without json renders the project's text in-process", async () => {
     writeProjectConfig();
@@ -319,11 +363,19 @@ describe("runCatalogTool", () => {
   test("returns undefined for non-catalog tools and non-JSON catalog calls", async () => {
     await expect(runCatalogTool("stack_providers", { category: "nope" })).resolves.toBeUndefined();
     await expect(runCatalogTool("stack_list", {}, "/nonexistent-stack-dir")).resolves.toBeUndefined();
-    await expect(runCatalogTool("stack_deps", {})).resolves.toBeUndefined();
-    await expect(runCatalogTool("stack_projects_list", {})).resolves.toBeUndefined();
+    await expect(runCatalogTool("stack_deps", {}, "/nonexistent-stack-dir")).resolves.toBeUndefined();
+    await expect(runCatalogTool("stack_env_diff", {})).resolves.toBeUndefined();
     await expect(
       runCatalogTool("stack_recommend", { query: "x", save: true }),
     ).resolves.toBeUndefined();
+  });
+
+  test("stack_deps json without a project fails with the CLI's error schema", async () => {
+    const res = await runCatalogTool("stack_deps", { json: true }, "/nonexistent-stack-dir");
+    expect(res?.code).toBe(1);
+    const body = JSON.parse(res?.stdout ?? "");
+    expect(body.schema).toBe("ashlr.stack.error/v1");
+    expect(body.error).toContain("stack init");
   });
 
   test("stack_providers rejects an unknown category like the CLI does", async () => {

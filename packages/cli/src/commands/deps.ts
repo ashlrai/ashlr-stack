@@ -1,7 +1,7 @@
 import { type StackConfig, readConfig } from "@ashlr/stack-core/config";
 import { jsonError } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
-import { buildDepsReport } from "@ashlr/stack-core/reports";
+import { buildDepsReport, depsHuman } from "@ashlr/stack-core/reports";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { colors, intro, outro } from "../ui.ts";
@@ -38,56 +38,8 @@ export const depsCommand = defineCommand({
 
     intro("stack deps");
     const config = await readConfig();
-    const report = await buildDepsReport(config);
-    if (report.totals.services === 0) {
-      outro(
-        colors.dim("No services yet. Add one with `stack add <provider>` (see `stack providers`)."),
-      );
-      return;
-    }
-
-    console.log();
-    console.log(`  ${colors.bold(config.stack.project_id)}`);
-    if (report.template) {
-      console.log(`  ${colors.dim("template:")} ${report.template}`);
-    }
-    console.log();
-
-    const { categories } = report;
-    for (let i = 0; i < categories.length; i += 1) {
-      const { category, services } = categories[i];
-      const isLast = i === categories.length - 1;
-      const branch = isLast ? "└──" : "├──";
-      const cont = isLast ? "   " : "│  ";
-      console.log(`  ${branch} ${colors.bold(category)}`);
-      for (let j = 0; j < services.length; j += 1) {
-        const item = services[j];
-        const subLast = j === services.length - 1;
-        const subBranch = subLast ? "└──" : "├──";
-        const subCont = subLast ? "   " : "│  ";
-        const mcpTag = item.mcp ? colors.cyan(` mcp:${item.mcp}`) : "";
-        console.log(`  ${cont} ${subBranch} ${colors.green("●")} ${item.displayName}${mcpTag}`);
-        for (const secret of item.secrets) {
-          console.log(`  ${cont} ${subCont} ${colors.dim("·")} ${colors.dim(secret)}`);
-        }
-      }
-      if (!isLast) console.log("  │");
-    }
-    if (categories.length > 0) console.log();
-
-    // The footer counts every service, so say which ones the graph leaves out.
-    for (const name of report.unresolved) {
-      console.log(
-        `  ${colors.yellow("!")} ${name}: unknown provider "${config.services[name].provider}", not in the graph. Run \`stack providers\` for the supported names.`,
-      );
-    }
-    if (report.unresolved.length > 0) console.log();
-
-    const { totals } = report;
-    outro(
-      colors.dim(
-        `${totals.services} services · ${totals.secrets} secrets · ${totals.mcp} MCP server(s)`,
-      ),
-    );
+    const body = depsHuman(await buildDepsReport(config), config, colors);
+    for (const line of body.lines) console.log(line);
+    if (body.outro) outro(colors.dim(body.outro));
   },
 });

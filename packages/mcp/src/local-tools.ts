@@ -14,10 +14,10 @@
  * the same pipeline the CLI runs.
  * Anything stateful (`recommend` with `save: true`, which writes a recipe
  * into the project `cwd`) still spawns the CLI unchanged. Non-JSON
- * `stack_list`, `stack_status`, `stack_providers` and `stack_templates_list`
- * render the CLI's text in-process through the renderers the commands use
- * (`@ashlr/stack-core/list`, `/human`, `/reports`); other non-JSON
- * invocations spawn.
+ * `stack_list`, `stack_status`, `stack_providers`, `stack_templates_list`,
+ * `stack_deps` and `stack_projects_list` render the CLI's text in-process
+ * through the renderers the commands use (`@ashlr/stack-core/list`, `/human`,
+ * `/reports`); other non-JSON invocations spawn.
  */
 
 // Static, not `await import()`: cwd.ts already loads errors.ts on the server's
@@ -25,7 +25,7 @@
 // split entry point as well as part of a shared chunk, and on Bun 1.2.0 (the
 // oldest supported) that build emitted a chunk exporting `fsError` twice,
 // which Node refuses to load.
-import { errorMessage, jsonError } from "@ashlr/stack-core/errors";
+import { jsonError } from "@ashlr/stack-core/errors";
 
 interface StackResult {
   stdout: string;
@@ -35,10 +35,12 @@ interface StackResult {
 
 /**
  * A command's human text as the spawned CLI printed it on a pipe: the intro
- * banner (clack's `intro` with colors off), then one line per `console.log`.
+ * banner (clack's `intro` with colors off), then one line per `console.log`,
+ * then the closing line when the command ends with clack's `outro`.
  */
-function humanText(title: string, lines: string[]): string {
-  return `┌   ${title} \n${lines.join("\n")}\n`;
+function humanText(title: string, lines: string[], outro?: string): string {
+  const body = lines.map((line) => `${line}\n`).join("");
+  return `┌   ${title} \n${body}${outro === undefined ? "" : `│\n└  ${outro}\n\n`}`;
 }
 
 /**
@@ -174,33 +176,33 @@ export async function runCatalogTool(
       }
     }
     case "stack_deps": {
-      if (input.json !== true) return undefined;
       const { readConfig } = await import("./entry-config.ts");
-      const { buildDepsReport } = await import("@ashlr/stack-core/reports");
+      const { buildDepsReport, depsHuman } = await import("@ashlr/stack-core/reports");
       try {
         const config = await readConfig(cwd);
-        return {
-          stdout: formatJson(await buildDepsReport(config)),
-          stderr: "",
-          code: 0,
-        };
+        const report = await buildDepsReport(config);
+        if (input.json !== true) {
+          const body = depsHuman(report, config);
+          return { stdout: humanText("stack deps", body.lines, body.outro), stderr: "", code: 0 };
+        }
+        return { stdout: formatJson(report), stderr: "", code: 0 };
       } catch (err) {
-        // deps.ts prints `{ error }` (no schema field) on stdout and exits 1.
-        return {
-          stdout: `${JSON.stringify({ error: errorMessage(err) })}\n`,
-          stderr: "",
-          code: 1,
-        };
+        // Human text: a failed read spawns the CLI for its own error output.
+        if (input.json !== true) return undefined;
+        // deps.ts's --json read failure: ashlr.stack.error/v1 on stdout, exit 1.
+        return { stdout: `${JSON.stringify(jsonError(err))}\n`, stderr: "", code: 1 };
       }
     }
     case "stack_projects_list": {
-      if (input.json !== true) return undefined;
-      const { buildProjectsReport } = await import("@ashlr/stack-core/reports");
-      return {
-        stdout: formatJson(await buildProjectsReport()),
-        stderr: "",
-        code: 0,
-      };
+      const { buildProjectsReport, projectsHuman } = await import("@ashlr/stack-core/reports");
+      if (input.json === true) {
+        return { stdout: formatJson(await buildProjectsReport()), stderr: "", code: 0 };
+      }
+      // Human text; an unreadable registry spawns the CLI for its error output.
+      const report = await buildProjectsReport().catch(() => undefined);
+      if (!report) return undefined;
+      const body = projectsHuman(report.projects);
+      return { stdout: humanText("stack projects", body.lines, body.outro), stderr: "", code: 0 };
     }
     case "stack_status": {
       // The same load and report the CLI's `status` builds, minus a Node boot

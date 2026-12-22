@@ -307,6 +307,63 @@ export async function buildDepsReport(config: StackConfig): Promise<DepsReport> 
   };
 }
 
+/** A command's human body: one `console.log` per line, then the closing line (clack `outro`, dim). */
+export interface HumanBody {
+  lines: string[];
+  outro?: string;
+}
+
+/**
+ * `stack deps` after the intro banner. `config` supplies the provider name of
+ * each unresolved service. Shared with the MCP server, which serves the
+ * default (non-JSON) `stack_deps` call in-process with `plain`.
+ */
+export function depsHuman(report: DepsReport, config: StackConfig, c: Paint = plain): HumanBody {
+  if (report.totals.services === 0) {
+    return {
+      lines: [],
+      outro: "No services yet. Add one with `stack add <provider>` (see `stack providers`).",
+    };
+  }
+  const lines = ["", `  ${c.bold(config.stack.project_id)}`];
+  if (report.template) lines.push(`  ${c.dim("template:")} ${report.template}`);
+  lines.push("");
+
+  const { categories } = report;
+  categories.forEach(({ category, services }, i) => {
+    const isLast = i === categories.length - 1;
+    const cont = isLast ? "   " : "│  ";
+    lines.push(`  ${isLast ? "└──" : "├──"} ${c.bold(category)}`);
+    services.forEach((item, j) => {
+      const subLast = j === services.length - 1;
+      const subCont = subLast ? "   " : "│  ";
+      const mcpTag = item.mcp ? c.cyan(` mcp:${item.mcp}`) : "";
+      lines.push(
+        `  ${cont} ${subLast ? "└──" : "├──"} ${c.green("●")} ${item.displayName}${mcpTag}`,
+      );
+      for (const secret of item.secrets) {
+        lines.push(`  ${cont} ${subCont} ${c.dim("·")} ${c.dim(secret)}`);
+      }
+    });
+    if (!isLast) lines.push("  │");
+  });
+  if (categories.length > 0) lines.push("");
+
+  // The footer counts every service, so say which ones the graph leaves out.
+  for (const name of report.unresolved) {
+    lines.push(
+      `  ${c.yellow("!")} ${name}: unknown provider "${config.services[name].provider}", not in the graph. Run \`stack providers\` for the supported names.`,
+    );
+  }
+  if (report.unresolved.length > 0) lines.push("");
+
+  const { totals } = report;
+  return {
+    lines,
+    outro: `${totals.services} services · ${totals.secrets} secrets · ${totals.mcp} MCP server(s)`,
+  };
+}
+
 // ── projects ────────────────────────────────────────────────────────────────
 
 /**
@@ -339,6 +396,24 @@ export async function buildProjectsReport(): Promise<ProjectsReport> {
     last_seen: p.last_seen,
   }));
   return { schema: "ashlr.stack.projects/v1", total: projects.length, projects };
+}
+
+/** `stack projects list` after the intro banner; the MCP server renders it with `plain`. */
+export function projectsHuman(projects: ProjectsReport["projects"], c: Paint = plain): HumanBody {
+  if (projects.length === 0) {
+    return { lines: [], outro: "No projects registered yet. Run `stack init` in one to start." };
+  }
+  const lines = [""];
+  for (const p of projects) {
+    const template = p.template ? c.dim(` [${p.template}]`) : "";
+    const services = c.dim(p.services.length ? ` · ${p.services.join(", ")}` : " · no services");
+    lines.push(
+      `  ${c.green("●")} ${c.bold(p.name)}${template}  ${c.dim(p.project_id)}`,
+      `    ${c.dim(p.path)}${services}`,
+    );
+  }
+  lines.push("");
+  return { lines };
 }
 
 // ── env (vault inventory) ───────────────────────────────────────────────────

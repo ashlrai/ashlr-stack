@@ -1,12 +1,7 @@
 import { resolve } from "node:path";
 import { formatJson } from "@ashlr/stack-core/json-file";
-import {
-  findProjectByName,
-  listProjects,
-  registerProject,
-  unregisterProject,
-} from "@ashlr/stack-core/registry";
-import { buildProjectsReport } from "@ashlr/stack-core/reports";
+import { findProjectByName, registerProject, unregisterProject } from "@ashlr/stack-core/registry";
+import { buildProjectsReport, projectsHuman } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { noConfigMessage } from "../lib/not-in-stack.ts";
@@ -36,23 +31,9 @@ const projectsListCommand = defineCommand({
       return;
     }
     intro("stack projects");
-    const projects = await listProjects();
-    if (projects.length === 0) {
-      outro(colors.dim("No projects registered yet. Run `stack init` in one to start."));
-      return;
-    }
-    console.log();
-    for (const p of projects) {
-      const template = p.template ? colors.dim(` [${p.template}]`) : "";
-      const services = p.services.length
-        ? colors.dim(` · ${p.services.join(", ")}`)
-        : colors.dim(" · no services");
-      console.log(
-        `  ${colors.green("●")} ${colors.bold(p.name)}${template}  ${colors.dim(p.project_id)}`,
-      );
-      console.log(`    ${colors.dim(p.path)}${services}`);
-    }
-    console.log();
+    const body = projectsHuman((await buildProjectsReport()).projects, colors);
+    for (const line of body.lines) console.log(line);
+    if (body.outro) outro(colors.dim(body.outro));
   },
 });
 
