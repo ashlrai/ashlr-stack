@@ -10,7 +10,7 @@
 import { type RetrievalHit, retrieve } from "./ai/catalog-index.ts";
 import { type RecommendOutput, formatRecommendOutput } from "./ai/recommend-output.ts";
 import { PROVIDERS_REF, PROVIDER_CATEGORIES, type ProviderRef } from "./catalog.ts";
-import type { StackConfig } from "./config.ts";
+import { type StackConfig, UNPROVISIONED_CREATED_AT } from "./config.ts";
 import {
   PhantomNotInstalledError,
   closestName,
@@ -641,7 +641,7 @@ export async function buildInfoJson(service: string, cwd?: string): Promise<Info
       auth_kind: provider.authKind,
       resource_id: entry.resource_id ?? null,
       region: entry.region ?? null,
-      created_at: entry.created_at ?? null,
+      created_at: entry.created_at === UNPROVISIONED_CREATED_AT ? null : (entry.created_at ?? null),
       created_by: entry.created_by ?? null,
       docs: provider.docs || null,
       dashboard: provider.dashboardUrl?.(entry) || null,

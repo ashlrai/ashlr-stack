@@ -153,3 +153,24 @@ describe("stack env diff --json", () => {
     }
   });
 });
+
+describe("stack info for a service never provisioned on this machine", () => {
+  // `resend` is in the committed shape but has no instance data (a fresh
+  // clone): Stack stores an epoch stamp internally, which is not a date.
+  it("--json reports created_at as null, not 1970", () => {
+    const report = JSON.parse(stack(["info", "resend", "--json"]).stdout);
+    expect(report.resource_id).toBeNull();
+    expect(report.created_at).toBeNull();
+    expect(JSON.parse(stack(["info", "openai", "--json"]).stdout).created_at).toBe(
+      "2026-10-01T00:00:00.000Z",
+    );
+  });
+
+  it("human output has no created line instead of a 1970 date", () => {
+    const { stdout } = stack(["info", "resend"]);
+    expect(stdout).toContain("resource: (not provisioned)");
+    expect(stdout).not.toContain("1970");
+    expect(stdout).not.toContain("created:");
+    expect(stack(["info", "openai"]).stdout).toContain("created:  2026-10-01T00:00:00.000Z");
+  });
+});

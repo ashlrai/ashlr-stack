@@ -5,10 +5,18 @@ import {
   resolveConfigPath,
 } from "@ashlr/stack-core/config";
 import { scanSource } from "@ashlr/stack-core/detect-source";
-import { ConfigNotFoundError } from "@ashlr/stack-core/errors";
-import { explainUnexpected } from "@ashlr/stack-core/errors";
+import {
+  ConfigNotFoundError,
+  enclosingProjectRoot,
+  explainUnexpected,
+} from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
-import { INIT_STEP, INSTALL_STEP, formatNextStep } from "@ashlr/stack-core/next-step";
+import {
+  INIT_STEP,
+  INSTALL_STEP,
+  enterRootStep,
+  formatNextStep,
+} from "@ashlr/stack-core/next-step";
 import { isPhantomInstalled, listSecrets, readVault } from "@ashlr/stack-core/phantom";
 import { addService } from "@ashlr/stack-core/pipeline";
 import { getProvider } from "@ashlr/stack-core/providers";
@@ -239,12 +247,15 @@ export const doctorCommand = defineCommand({
     // there is nothing to verify, which must not read as "healthy".
     if (!args.all && !hasConfig(process.cwd())) {
       const message = new ConfigNotFoundError(resolveConfigPath(process.cwd())).message;
+      // Inside a project's subdirectory `stack init` would start a second project.
+      const root = enclosingProjectRoot(process.cwd());
+      const step = root ? enterRootStep(root) : INIT_STEP;
       if (json) {
-        process.stdout.write(`${JSON.stringify(errorEnvelope(message, INIT_STEP))}\n`);
+        process.stdout.write(`${JSON.stringify(errorEnvelope(message, step))}\n`);
         process.exitCode = EXIT_CODES.ERROR;
         return;
       }
-      console.log(`  ${formatNextStep(INIT_STEP)}`);
+      console.log(`  ${formatNextStep(step)}`);
       outroError(message);
       return;
     }

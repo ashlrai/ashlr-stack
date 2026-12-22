@@ -226,6 +226,7 @@ export async function runCatalogTool(
           stdout: formatJson(
             buildStatusReport({
               config: loaded.config,
+              ...(loaded.projectRoot ? { projectRoot: loaded.projectRoot } : {}),
               phantomInstalled: loaded.phantomInstalled,
               secretCount: loaded.secretCount,
               ...(loaded.secretCountError ? { secretCountError: loaded.secretCountError } : {}),

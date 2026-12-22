@@ -28,6 +28,8 @@ import { ConfigInvalidError, ConfigNotFoundError, StackError, fsError } from "./
 export const CONFIG_FILENAME = ".stack.toml";
 export const LOCAL_FILENAME = ".stack.local.toml";
 export const CONFIG_VERSION = "1";
+/** `created_at` of a service that was never provisioned here (shape-only checkout, template stub). */
+export const UNPROVISIONED_CREATED_AT = "1970-01-01T00:00:00Z";
 
 export interface StackRoot {
   version: string;
@@ -537,7 +539,7 @@ function merge(shape: ShapeFile, instance: InstanceFile): StackConfig {
       ...(i.resource_id ? { resource_id: i.resource_id } : {}),
       ...(i.region ? { region: i.region } : {}),
       ...(i.meta ? { meta: i.meta } : {}),
-      created_at: i.created_at ?? "1970-01-01T00:00:00Z",
+      created_at: i.created_at ?? UNPROVISIONED_CREATED_AT,
       ...(i.created_by ? { created_by: i.created_by } : {}),
     });
   }

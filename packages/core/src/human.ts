@@ -28,7 +28,7 @@ export function statusLines(loaded: LoadedStatus, c: Paint = plain): string[] {
     "",
     c.bold("  Ashlr Stack"),
     "",
-    `  ${dot(hasStack)} .stack.toml       ${hasStack ? c.dim(config?.stack.project_id as string) : c.dim("missing — run `stack init`")}`,
+    `  ${dot(hasStack)} .stack.toml       ${hasStack ? c.dim(config?.stack.project_id as string) : c.dim(loaded.projectRoot ? `missing here — project root is ${loaded.projectRoot}` : "missing — run `stack init`")}`,
     `  ${dot(phantomInstalled)} phantom           ${c.dim(phantomDetail(loaded))}`,
     `  ${dot(hasStack && serviceCount > 0)} services          ${c.dim(`${serviceCount} configured`)}`,
     "",

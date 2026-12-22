@@ -32,6 +32,7 @@ export const statusCommand = defineCommand({
     if (args.json) {
       const report = buildStatusReport({
         config: loaded.config,
+        ...(loaded.projectRoot ? { projectRoot: loaded.projectRoot } : {}),
         phantomInstalled: loaded.phantomInstalled,
         secretCount: loaded.secretCount,
         ...(loaded.secretCountError ? { secretCountError: loaded.secretCountError } : {}),
