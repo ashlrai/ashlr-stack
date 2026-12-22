@@ -1,16 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { EventEmitter } from "node:events";
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeChild, placeInertPhantom } from "./_harness.ts";
 
 type Script = (args: string[]) => {
   code?: number;
@@ -23,28 +15,7 @@ const calls: string[][] = [];
 
 function fakeSpawn(_bin: string, args: string[]) {
   calls.push(args);
-  const child = new EventEmitter() as EventEmitter & Record<string, unknown>;
-  const out = new EventEmitter();
-  const err = new EventEmitter();
-  Object.assign(child, {
-    stdout: Object.assign(out, { destroy() {} }),
-    stderr: Object.assign(err, { destroy() {} }),
-    stdin: { on() {}, write() {}, end() {}, destroy() {} },
-    pid: undefined,
-    kill() {},
-    unref() {},
-  });
-  queueMicrotask(() => {
-    const r = script(args);
-    if (r.error) {
-      child.emit("error", Object.assign(new Error(r.error), { code: r.error }));
-      return;
-    }
-    if (r.stdout) out.emit("data", Buffer.from(r.stdout));
-    if (r.stderr) err.emit("data", Buffer.from(r.stderr));
-    child.emit("close", r.code ?? 0, null);
-  });
-  return child;
+  return fakeChild(() => script(args));
 }
 
 import { wirePhantomForRecipe } from "../ai/phantom-wire.ts";
@@ -63,13 +34,7 @@ describe("ai/phantom-wire with a stubbed failing subprocess", () => {
   beforeEach(() => {
     savedPath = process.env.PATH;
     dir = realpathSync(mkdtempSync(join(tmpdir(), "wire-stub-")));
-    // The binary is only resolved on PATH, never executed: spawn is stubbed.
-    // Link a `.sh` target like _harness.ts: macOS provenance policy rejects
-    // an extensionless file written by this process.
-    writeFileSync(join(dir, "phantom.sh"), "#!/bin/sh\n");
-    chmodSync(join(dir, "phantom.sh"), 0o755);
-    symlinkSync(join(dir, "phantom.sh"), join(dir, "phantom"));
-    if (process.platform === "win32") writeFileSync(join(dir, "phantom.exe"), "");
+    placeInertPhantom(dir);
     process.env.PATH = dir;
     calls.length = 0;
     __resetPhantomCache();

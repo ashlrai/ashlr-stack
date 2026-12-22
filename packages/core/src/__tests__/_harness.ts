@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import {
   chmodSync,
   existsSync,
@@ -302,4 +303,64 @@ export async function mapPool<T, R>(
     }),
   );
   return results;
+}
+
+/**
+ * Put an inert `phantom` on `dir` for tests that stub spawn with
+ * `__setPhantomSpawn`: the binary only has to resolve on PATH and is never
+ * executed. The `.sh` target matters on macOS, where provenance policy
+ * rejects an extensionless file written by this process.
+ */
+export function placeInertPhantom(dir: string): void {
+  writeFileSync(join(dir, "phantom.sh"), "#!/bin/sh\n");
+  chmodSync(join(dir, "phantom.sh"), 0o755);
+  symlinkSync(join(dir, "phantom.sh"), join(dir, "phantom"));
+  if (process.platform === "win32") writeFileSync(join(dir, "phantom.exe"), "");
+}
+
+/** What a {@link fakeChild} reports once the spawning code has attached its listeners. */
+export interface FakeChildResult {
+  /** Spawn error code (e.g. `ENOENT`); emits `error` and nothing else. */
+  error?: string;
+  /** Message for the spawn error; defaults to the code. */
+  errorMessage?: string;
+  /** Stdout, one `data` event per array element. */
+  stdout?: string | string[];
+  stderr?: string;
+  /** Exit code; omitted means 0, explicit null is a child with no exit status. */
+  code?: number | null;
+  signal?: NodeJS.Signals | null;
+}
+
+/**
+ * A stand-in for the `ChildProcess` that `spawn` returns, for
+ * `__setPhantomSpawn`. `respond` runs in a microtask, so it sees test state as
+ * it is when the child "runs", and no real process or socket ever exists.
+ */
+export function fakeChild(respond: () => FakeChildResult): EventEmitter {
+  const child = new EventEmitter();
+  const out = new EventEmitter();
+  const err = new EventEmitter();
+  Object.assign(child, {
+    stdout: Object.assign(out, { destroy() {} }),
+    stderr: Object.assign(err, { destroy() {} }),
+    stdin: { on() {}, write() {}, end() {}, destroy() {} },
+    pid: undefined,
+    kill() {},
+    unref() {},
+  });
+  queueMicrotask(() => {
+    const r = respond();
+    if (r.error) {
+      const message = r.errorMessage ?? r.error;
+      child.emit("error", Object.assign(new Error(message), { code: r.error }));
+      return;
+    }
+    // A string is one chunk (skipped when empty); an array is emitted as is.
+    const chunks = typeof r.stdout === "string" ? [r.stdout].filter(Boolean) : (r.stdout ?? []);
+    for (const chunk of chunks) out.emit("data", Buffer.from(chunk));
+    if (r.stderr) err.emit("data", Buffer.from(r.stderr));
+    child.emit("close", r.code === undefined ? 0 : r.code, r.signal ?? null);
+  });
+  return child;
 }
