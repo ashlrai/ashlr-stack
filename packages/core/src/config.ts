@@ -7,7 +7,7 @@ import {
   parse as parseToml,
   stringify as stringifyToml,
 } from "smol-toml";
-import { ConfigInvalidError, ConfigNotFoundError, fsError } from "./errors.ts";
+import { ConfigInvalidError, ConfigNotFoundError, StackError, fsError } from "./errors.ts";
 
 /**
  * Stack config is split across two files:
@@ -160,11 +160,139 @@ async function readTomlFile(path: string): Promise<TomlTable> {
   } catch (err) {
     throw fsError("CONFIG_UNREADABLE", "read", path, err);
   }
+  let raw: TomlTable;
   try {
-    return parseToml(text);
+    raw = parseToml(text);
   } catch (err) {
     throw new ConfigInvalidError(path, err);
   }
+  checkShape(path, raw);
+  return raw;
+}
+
+const SERVICE_STRINGS = ["provider", "mcp", "resource_id", "region", "created_at", "created_by"];
+
+/**
+ * Refuse a config whose TOML parses but whose fields have the wrong type
+ * (`secrets = "X"`, `resource_id = 123`, `services = "x"`). Reading such a
+ * field as absent hid the service's secrets from every command, and the next
+ * write then dropped it from the file. The message names the key and the
+ * spelling Stack expects, and never echoes the value: a secret pasted where a
+ * name belongs must not reach a log. Unknown keys are left alone.
+ */
+function checkShape(path: string, raw: TomlTable): void {
+  const fail = (key: string, expected: string, actual: TomlValue, fix: string): never => {
+    throw new StackError(
+      "CONFIG_INVALID",
+      `${path}: \`${key}\` must be ${expected}, but it is ${describeToml(actual)}. ${fix}, then retry.`,
+      { hint: false },
+    );
+  };
+  const strings = (table: TomlTable, prefix: string, keys: string[]) => {
+    for (const key of keys) {
+      const value = getOwn(table, key);
+      if (value === undefined || typeof value === "string") continue;
+      fail(
+        `${prefix}.${key}`,
+        "a string",
+        value,
+        typeof value === "object"
+          ? `Write it as \`${key} = "<value>"\``
+          : `Put the value in quotes (\`${key} = "<value>"\`)`,
+      );
+    }
+  };
+
+  const stack = getOwn(raw, "stack");
+  if (stack !== undefined) {
+    if (!isTomlTable(stack))
+      fail("stack", "a table", stack, 'Write it as a `[stack]` section holding `version = "1"`');
+    else strings(stack, "stack", ["version", "template", "project_id"]);
+  }
+
+  const services = getOwn(raw, "services");
+  const serviceFix = (name: string) =>
+    `Write each service as a \`[services.${name}]\` section holding \`provider = "<provider>"\`, or delete the line and run \`stack add <provider>\``;
+  if (services !== undefined && !isTomlTable(services))
+    fail("services", "a table of services", services, serviceFix("<name>"));
+  for (const [name, entry] of Object.entries(getOwnTable(raw, "services") ?? {})) {
+    const prefix = `services.${name}`;
+    if (!isTomlTable(entry)) {
+      fail(prefix, "a table", entry, serviceFix(name));
+      continue;
+    }
+    strings(entry, prefix, SERVICE_STRINGS);
+    const secrets = getOwn(entry, "secrets");
+    if (secrets !== undefined && !isStringArray(secrets))
+      fail(
+        `${prefix}.secrets`,
+        "a list of secret names",
+        secrets,
+        'Write it as `secrets = ["NAME_ONE", "NAME_TWO"]`',
+      );
+    const meta = getOwn(entry, "meta");
+    if (meta !== undefined && !isTomlTable(meta))
+      fail(`${prefix}.meta`, "a table", meta, `Write it as a \`[${prefix}.meta]\` section`);
+  }
+
+  const environments = getOwn(raw, "environments");
+  if (environments === undefined) return;
+  const envFix = 'Write each one as an `[[environments]]` section holding `name = "<name>"`';
+  if (!Array.isArray(environments)) {
+    fail("environments", "a list of environments", environments, envFix);
+    return;
+  }
+  for (const [index, item] of environments.entries()) {
+    const prefix = `environments[${index}]`;
+    if (!isTomlTable(item)) {
+      fail(prefix, "a table", item, envFix);
+      continue;
+    }
+    const name = getOwn(item, "name");
+    if (name === undefined)
+      throw new StackError(
+        "CONFIG_INVALID",
+        `${path}: \`${prefix}\` has no \`name\`. Add \`name = "<name>"\` to that \`[[environments]]\` section, then retry.`,
+        { hint: false },
+      );
+    strings(item, prefix, ["name"]);
+    const isDefault = getOwn(item, "default");
+    if (isDefault !== undefined && typeof isDefault !== "boolean")
+      fail(
+        `${prefix}.default`,
+        "true or false",
+        isDefault,
+        "Write it as `default = true` or `default = false`, without quotes",
+      );
+    const overrides = getOwn(item, "overrides");
+    if (overrides === undefined) continue;
+    if (!isTomlTable(overrides)) {
+      fail(
+        `${prefix}.overrides`,
+        "a table",
+        overrides,
+        'Write it as `overrides = { NAME = "<value>" }`',
+      );
+      continue;
+    }
+    strings(overrides, `${prefix}.overrides`, Object.keys(overrides));
+  }
+}
+
+function isStringArray(value: TomlValue): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+/** The kind of a TOML value, for an error message. Never the value itself. */
+function describeToml(value: TomlValue): string {
+  if (typeof value === "string") return "a string";
+  if (typeof value === "boolean") return "a boolean";
+  if (typeof value === "number" || typeof value === "bigint") return "a number";
+  if (value instanceof Date) return "a date";
+  if (!Array.isArray(value)) return "a table";
+  return value.every((item) => typeof item === "string")
+    ? "a list of strings"
+    : "a list with a non-string item";
 }
 
 // ---------------------------------------------------------------------------
