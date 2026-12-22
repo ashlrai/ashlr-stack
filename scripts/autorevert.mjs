@@ -227,6 +227,11 @@ export function redact(text, secret) {
     .replace(/bearer\s+\S+/gi, "bearer ***");
 }
 
+/** Redacted text of a caught value: `error.message` for an Error, else `String(error)`. */
+export function redactError(error, secret) {
+  return redact(error instanceof Error ? error.message : String(error), secret);
+}
+
 export function safeGitHubUrl(value) {
   const url = String(value ?? "").trim();
   if (!url) return "";
@@ -704,7 +709,7 @@ function loadGuard(cfg) {
     const history = collectGateHistory({ repo: cfg.repo, failedSha: cfg.sha, read: (args) => readText(cfg, args) });
     return decideRevertGuard({ failedSha: cfg.sha, history, openReverts: loadOpenReverts(cfg) });
   } catch (error) {
-    console.log(`revert guard read failed: ${redact(error instanceof Error ? error.message : String(error), cfg.token)}`);
+    console.log(`revert guard read failed: ${redactError(error, cfg.token)}`);
     return null;
   }
 }
@@ -724,7 +729,7 @@ function closeDuplicateFlag(cfg, flag, ours) {
       console.log(`closed duplicate issue #${ours} in favor of #${keep.number}`);
     }
   } catch (error) {
-    console.log(`duplicate check failed: ${redact(error instanceof Error ? error.message : String(error), cfg.token)}`);
+    console.log(`duplicate check failed: ${redactError(error, cfg.token)}`);
   }
 }
 
@@ -744,7 +749,7 @@ function reportFlag(cfg, flag) {
       console.log(`issue #${outcome.number} is already open for this range`);
     }
   } catch (error) {
-    console.log(`::error::could not open the flag issue: ${redact(error instanceof Error ? error.message : String(error), cfg.token)}`);
+    console.log(`::error::could not open the flag issue: ${redactError(error, cfg.token)}`);
   }
   appendSummary(cfg, flagSummary(flag, outcome));
 }
@@ -1167,7 +1172,7 @@ if (invoked) {
     process.exit(main(process.argv.slice(2)));
   } catch (error) {
     const secret = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "";
-    const message = redact(error instanceof Error ? error.message : String(error), secret);
+    const message = redactError(error, secret);
     console.error(`::error::${message}`);
     process.exit(1);
   }

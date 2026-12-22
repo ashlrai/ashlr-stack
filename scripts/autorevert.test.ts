@@ -45,6 +45,7 @@ import {
   queueRefsArgs,
   pushRefspec,
   redact,
+  redactError,
   ROTATION_NOTICE,
   revertBody,
   revertBranch,
@@ -352,6 +353,8 @@ describe("branch names and the loop guard", () => {
     expect(selftestBody({ runId: "15", runUrl: "https://github.com/o/r/actions/runs/15" })).toContain("revert/selftest-15");
     expect(selftestBody({ runId: "15", runUrl: "https://github.com/o/r/actions/runs/15" })).not.toContain(BOT_MARKER);
     expect(redact("bearer TESTSECRET x-access-token:TEST@", "test-token")).not.toContain("TESTSECRET");
+    expect(redactError(new Error("failed with test-token"), "test-token")).toBe("failed with ***");
+    expect(redactError("plain test-token", "test-token")).toBe("plain ***");
   });
 });
 
