@@ -78,6 +78,12 @@ export function emptyConfig(template?: string): StackConfig {
 }
 
 /**
+ * `created_at` of a service this checkout has no instance record for: a fresh
+ * clone, before `.stack.local.toml` exists. A placeholder, not a real date.
+ */
+export const UNRECORDED_CREATED_AT = "1970-01-01T00:00:00Z";
+
+/**
  * Mint a project id (`stk_` + 12 hex). The id is a non-secret label, so it uses
  * Math.random: the first `crypto.getRandomValues` call initialises WebCrypto,
  * which costs ~4 ms on Node, and readConfig mints a fallback id on every read
@@ -398,7 +404,7 @@ function merge(shape: ShapeFile, instance: InstanceFile): StackConfig {
       ...(i.resource_id ? { resource_id: i.resource_id } : {}),
       ...(i.region ? { region: i.region } : {}),
       ...(i.meta ? { meta: i.meta } : {}),
-      created_at: i.created_at ?? "1970-01-01T00:00:00Z",
+      created_at: i.created_at ?? UNRECORDED_CREATED_AT,
       ...(i.created_by ? { created_by: i.created_by } : {}),
     });
   }

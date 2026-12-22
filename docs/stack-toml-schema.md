@@ -81,7 +81,7 @@ On the normal split-file read path:
 
 - Missing local `project_id` produces a fresh random ID in the returned view;
   reading alone does not persist that generated ID.
-- Missing instance `created_at` becomes `"1970-01-01T00:00:00Z"`.
+- Missing instance `created_at` becomes `"1970-01-01T00:00:00Z"`, a placeholder that `stack info` reports as not recorded (`null` in JSON).
 - Missing or empty committed environments become `[{ name: "dev", default: true }]`.
 - A top-file `region` alone does not trigger legacy handling and is not the
   source of the merged instance region; that comes from the local file.

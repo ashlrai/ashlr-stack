@@ -1,4 +1,9 @@
-import { type ServiceEntry, getService, readConfig } from "@ashlr/stack-core/config";
+import {
+  type ServiceEntry,
+  UNRECORDED_CREATED_AT,
+  getService,
+  readConfig,
+} from "@ashlr/stack-core/config";
 import { explainUnexpected, jsonError } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { isPhantomInstalled, listSecrets } from "@ashlr/stack-core/phantom";
@@ -51,7 +56,7 @@ export const infoCommand = defineCommand({
     if (entry.region) console.log(`    ${colors.dim("region:")}   ${entry.region}`);
     console.log(`    ${colors.dim("auth:")}     ${provider.authKind}`);
     console.log(
-      `    ${colors.dim("created:")}  ${entry.created_at}${entry.created_by ? colors.dim(` by ${entry.created_by}`) : ""}`,
+      `    ${colors.dim("created:")}  ${createdAt(entry) ?? "(not recorded in this checkout)"}${entry.created_by ? colors.dim(` by ${entry.created_by}`) : ""}`,
     );
     if (provider.docs) console.log(`    ${colors.dim("docs:")}     ${provider.docs}`);
     const dashboard = provider.dashboardUrl?.(entry);
@@ -164,7 +169,7 @@ async function runInfoJson(service: string): Promise<void> {
     auth_kind: provider.authKind,
     resource_id: entry.resource_id ?? null,
     region: entry.region ?? null,
-    created_at: entry.created_at ?? null,
+    created_at: createdAt(entry) ?? null,
     created_by: entry.created_by ?? null,
     docs: provider.docs || null,
     dashboard: provider.dashboardUrl?.(entry) || null,
@@ -177,4 +182,9 @@ async function runInfoJson(service: string): Promise<void> {
     health,
   };
   process.stdout.write(formatJson(report));
+}
+
+/** When the service was set up here; nothing for a fresh clone's placeholder. */
+function createdAt(entry: ServiceEntry): string | undefined {
+  return entry.created_at === UNRECORDED_CREATED_AT ? undefined : entry.created_at;
 }

@@ -519,7 +519,10 @@ async function runDoctor(
       spinner.start(`  Re-running ${name}…`);
       try {
         await addService({
-          providerName: name,
+          // The entry names its provider, and a fresh clone has no resource id
+          // yet, so repair the entry by name instead of adding the provider.
+          providerName: entry.provider,
+          repairService: name,
           cwd,
           existingResourceId: entry.resource_id,
           interactive: process.stdout.isTTY === true,

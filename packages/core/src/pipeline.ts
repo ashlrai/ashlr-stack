@@ -19,6 +19,12 @@ export interface AddServiceOpts {
   cwd?: string;
   interactive?: boolean;
   existingResourceId?: string;
+  /**
+   * Re-run setup for the service entry of this name (`stack doctor --fix`).
+   * That entry may be replaced whether or not it records a resource id, and
+   * the result is written back under this name, not the provider's.
+   */
+  repairService?: string;
   hints?: Record<string, unknown>;
   log?: (event: LogEvent) => void;
   /** Host-owned credential prompt. The CLI pauses its spinner around this. */
@@ -50,9 +56,10 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
   const provider = await getProvider(opts.providerName);
   const config: StackConfig = await readConfig(cwd);
 
-  // Attaching to an existing resource id is always allowed — that's the path
-  // `stack doctor --fix` uses to re-run the pipeline for a degraded service.
-  if (config.services[provider.name] && !existingResourceId) {
+  // Attaching to an existing resource id (`stack add --use`) and repairing a
+  // named entry (`stack doctor --fix`) are the two ways to replace a service.
+  const serviceName = opts.repairService ?? provider.name;
+  if (config.services[serviceName] && !existingResourceId && !opts.repairService) {
     throw new StackError(
       "SERVICE_ALREADY_ADDED",
       `${provider.displayName} is already in this stack, so nothing was added. Run \`stack info ${provider.name}\` to see it, \`stack add ${provider.name} --use <id>\` to attach a different resource, or \`stack remove ${provider.name}\` first to start over.`,
@@ -73,7 +80,7 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
   beginCredentialStage(ctx);
   try {
     const auth = await provider.login(ctx).catch((err: unknown) => {
-      throw headlessAuthError(err, provider, ctx.interactive);
+      throw headlessAuthError(err, provider, ctx.interactive, opts.repairService ? "fix" : "add");
     });
     credentialPhase(ctx, "provision");
     const resource = await provider.provision(ctx, auth, {
@@ -124,7 +131,7 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
 
       failStep = "config write";
       if (opts.persist !== false) {
-        config.services[provider.name] = entry;
+        config.services[serviceName] = entry;
         await writeConfig(config, cwd);
       }
 
@@ -162,7 +169,7 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
         (keptCriticalCount > 0
           ? ` Phantom kept ${keptCriticalCount} resource credential(s); manual vault reconciliation is required before retrying.`
           : "");
-      const retryNote = `Resolve that failure and any cleanup named here, then run \`stack add ${provider.name}\` again.`;
+      const retryNote = `Resolve that failure and any cleanup named here, then run \`${opts.repairService ? "stack doctor --fix" : `stack add ${provider.name}`}\` again.`;
       // 2. Remove the MCP entry if it was written.
       if (writtenMcp) {
         try {
@@ -178,7 +185,7 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
       if (existingResourceId) {
         throw new StackError(
           "ADD_SERVICE_PARTIAL_FAILURE",
-          `Reattaching ${provider.displayName} failed at step "${failStep}". The requested existing upstream resource was preserved; no automatic upstream teardown was attempted. Original error: ${(err as Error).message}${cleanupNote} After resolving the failure, retry with \`stack add ${provider.name} --use <resource-id>\`.`,
+          `Reattaching ${provider.displayName} failed at step "${failStep}". The requested existing upstream resource was preserved; no automatic upstream teardown was attempted. Original error: ${(err as Error).message}${cleanupNote} After resolving the failure, retry with \`${opts.repairService ? "stack doctor --fix" : `stack add ${provider.name} --use <resource-id>`}\`.`,
           { hint: false },
         );
       }
@@ -232,17 +239,25 @@ export function headlessAuthError(
   err: unknown,
   provider: { name: string; displayName: string },
   interactive: boolean,
-  command: "add" | "login" = "add",
+  command: "add" | "login" | "fix" = "add",
 ): unknown {
   if (interactive || !(err instanceof StackError) || !err.code.endsWith("_AUTH_REQUIRED")) {
     return err;
   }
-  const outcome = command === "add" ? "nothing was added" : "no credential was changed";
+  const outcome =
+    command === "add"
+      ? "nothing was added"
+      : command === "fix"
+        ? "the service was left as it was"
+        : "no credential was changed";
+  // `stack add` refuses a service that is already in the stack, so a repair
+  // names the command that can re-run its setup.
+  const run = command === "fix" ? "stack doctor --fix" : `stack ${command} ${provider.name}`;
   // Replace, not extend, the provider's message: it ends in the generic
   // `stack login` hint, which contradicted the `stack add` named here.
   return new StackError(
     err.code,
-    `${provider.displayName} has no usable credential, and one can only be entered in an interactive terminal; this session has none (agent or CI). Ask the user to run \`stack ${command} ${provider.name}\` in their own terminal, then retry; ${outcome}.`,
+    `${provider.displayName} has no usable credential, and one can only be entered in an interactive terminal; this session has none (agent or CI). Ask the user to run \`${run}\` in their own terminal, then retry; ${outcome}.`,
     { cause: err, hint: false },
   );
 }
