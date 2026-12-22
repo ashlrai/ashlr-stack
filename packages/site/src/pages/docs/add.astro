@@ -72,17 +72,14 @@ stack add supabase --install=ask`}
   </p>
 
   <Code
-    code={`# Illustrative failure; inspect the actual cleanup result
+    code={`# Illustrative failure; the wording of "Original error" comes from the provider
 ┌  stack add neon
 │
-◆  Provisioning neon...
-│  ✓ Created project "my-app" (ep-quiet-frost-a1b2c3d4)
-│  ✗ Failed to write DATABASE_URL to Phantom: vault locked
+◇  Failed.
 │
-◆  Rolling back...
-│  ✓ Deleted neon project ep-quiet-frost-a1b2c3d4
-│
-└  ✗ neon was not added. Phantom vault must be unlocked.`}
+└  Rolled back Neon after failure at step "secret write". Upstream resource
+   ep-quiet-frost-a1b2c3d4 has been torn down. Original error: <provider error>
+   Resolve that failure and any cleanup named here, then run \`stack add neon\` again.`}
     lang="text"
     theme="github-dark-dimmed"
   />
