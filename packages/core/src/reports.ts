@@ -354,6 +354,22 @@ export interface EnvJsonResult {
   exitCode: 0 | 1;
 }
 
+/**
+ * `--env <name>` only labels the report (the vault is not per-environment), so
+ * a typo would silently print a report for an environment that does not
+ * exist. Returns the error for a name `.stack.toml` does not declare.
+ */
+export function unknownEnvError(
+  env: string | undefined,
+  environments: ReadonlyArray<{ name: string }>,
+): string | undefined {
+  // "dev" is the implicit default of `--env`, so it is always accepted.
+  if (env === undefined || env === "dev") return undefined;
+  const names = environments.map((e) => e.name);
+  if (names.includes(env)) return undefined;
+  return `Unknown environment "${env}". This project declares: ${names.join(", ") || "(none)"}. Pass one of those with --env, or add [[environments]] name = "${env}" to .stack.toml.`;
+}
+
 export async function buildEnvJson(opts: {
   kind: "show" | "diff";
   env?: string;
@@ -371,6 +387,9 @@ export async function buildEnvJson(opts: {
       return fail(new PhantomNotInstalledError().message);
     }
     const config = await readConfig(opts.cwd);
+    const badEnv =
+      opts.kind === "show" ? unknownEnvError(opts.env, config.environments) : undefined;
+    if (badEnv) return fail(badEnv);
     const vaultKeys = new Set(await listSecrets(opts.cwd));
     const declared = [...new Set(Object.values(config.services).flatMap((e) => e.secrets))];
     if (opts.kind === "show") {

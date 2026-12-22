@@ -7,7 +7,7 @@ import { describeFsFailure } from "@ashlr/stack-core/errors";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { listSecrets } from "@ashlr/stack-core/phantom";
-import { buildEnvJson } from "@ashlr/stack-core/reports";
+import { buildEnvJson, unknownEnvError } from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
@@ -37,6 +37,12 @@ const envShowCommand = defineCommand({
     intro(`stack env show (${args.env})`);
     await requirePhantom();
     const config = await readConfig();
+    const badEnv = unknownEnvError(String(args.env), config.environments);
+    if (badEnv) {
+      outroError(badEnv);
+      process.exitCode = EXIT_CODES.ERROR;
+      return;
+    }
     const vaultKeys = new Set(await listSecrets());
     console.log();
     for (const [name, entry] of Object.entries(config.services)) {

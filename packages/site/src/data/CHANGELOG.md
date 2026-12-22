@@ -10,6 +10,7 @@
 
 **Changed**
 
+- `stack env show --env <name>` now rejects a name `.stack.toml` does not declare, and says how to add it, instead of printing a report for it. A raw `open` failure reads "Cannot access <path>" rather than assuming a write. `stack doctor --fix --json` says on stderr that nothing was remediated, and `doctor --fix` re-runs setup under the service's provider name.
 - `stack_info` with `json: true` now runs inside the MCP server instead of spawning the CLI: about 150–200 ms down to under 20 ms per call. It shares `buildInfoJson` with `stack info --json`.
 - Every `--json` failure from `info`, `remove`, `deps`, `providers`, `ci`, `upgrade`, `onboard`, unknown flags and unknown commands now carries `"schema": "ashlr.stack.error/v1"` next to `error`, so an agent can tell a failure from a report by `schema` alone. `fleet-match` flag errors and a malformed Turso `--use` id now name the exact command to run.
 - The MCP server answers non-JSON `stack_list` and `stack_status` in-process (the same text the CLI prints) instead of spawning `stack`: about 225 ms and 390 ms per call down to about 15 ms. A failed config read still spawns the CLI for its error output.

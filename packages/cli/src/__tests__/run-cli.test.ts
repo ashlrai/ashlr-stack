@@ -258,7 +258,7 @@ describe("unexpected raw errors", () => {
     });
     const { code, text } = await run(err);
     expect(code).toBe(1);
-    expect(text).toContain("Cannot write /p/f: permission denied.");
+    expect(text).toContain("Cannot access /p/f: permission denied.");
     expect(text).toContain("chmod");
     expect(text).not.toMatch(/^\s+at /m);
   });

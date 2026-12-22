@@ -192,6 +192,21 @@ describe("stack doctor names a fix that can work", () => {
     expect(fixed.out).not.toContain("doctor --fix");
   });
 
+  it("--fix --json says on stderr that nothing was remediated, and keeps stdout pure JSON", () => {
+    h = setupFakePhantom();
+    writeProject({ vercel: ["VERCEL_TOKEN"] });
+
+    const result = spawnSync("bun", [CLI_ENTRY, "doctor", "--fix", "--json"], {
+      encoding: "utf8",
+      cwd: dir,
+      env: { ...process.env, NO_COLOR: "1", CI: "1" },
+    });
+    expect(result.status).toBe(1);
+    expect(() => JSON.parse(result.stdout)).not.toThrow();
+    expect(result.stderr).toContain("--fix does not run with --json");
+    expect(result.stderr).toContain("Re-run `stack doctor --fix` without --json.");
+  });
+
   it("still points at --fix when a recorded resource can be re-wired, but not after --fix ran", () => {
     h = setupFakePhantom();
     writeProject({ vercel: ["VERCEL_TOKEN"] });

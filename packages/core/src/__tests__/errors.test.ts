@@ -271,8 +271,8 @@ describe("explainUnexpected", () => {
 
   test("a raw fs error names the file, the reason and the fix, without the node text", () => {
     const msg = explainUnexpected(errno("EACCES", { path: "/p/.stack.toml", syscall: "open" }));
-    expect(msg).toContain("Cannot write /p/.stack.toml: permission denied.");
-    expect(msg).toContain("chmod u+w /p");
+    expect(msg).toContain("Cannot access /p/.stack.toml: permission denied.");
+    expect(msg).toContain("chmod u+rw /p/.stack.toml");
     expect(msg).not.toContain("raw node text");
   });
 
@@ -386,7 +386,7 @@ describe("explainUnexpected", () => {
 
   test("EMFILE, ENOTEMPTY and EBUSY get plain-English reasons and fixes", () => {
     const emfile = explainUnexpected(errno("EMFILE", { path: "/p/f", syscall: "open" }));
-    expect(emfile).toContain("Cannot write /p/f: too many files are open.");
+    expect(emfile).toContain("Cannot access /p/f: too many files are open.");
     expect(emfile).toContain("ulimit -n");
     const notempty = explainUnexpected(errno("ENOTEMPTY", { path: "/p/d", syscall: "rmdir" }));
     expect(notempty).toContain("the directory is not empty");
