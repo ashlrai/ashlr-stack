@@ -13,7 +13,7 @@ import { isPhantomInstalled, listSecrets, readVault } from "@ashlr/stack-core/ph
 import { addService } from "@ashlr/stack-core/pipeline";
 import { getProvider } from "@ashlr/stack-core/providers";
 import type { ProviderContext } from "@ashlr/stack-core/providers/_base";
-import { takeRevealRefusals } from "@ashlr/stack-core/providers/_helpers";
+import { collectRevealRefusals } from "@ashlr/stack-core/providers/_helpers";
 import { listProjects } from "@ashlr/stack-core/registry";
 import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
@@ -489,23 +489,33 @@ async function runDoctor(
     .then((names) => new Set(names))
     .catch(() => undefined);
 
+  // Healthchecks are independent network calls, so run them together: wall
+  // time is the slowest service, not the sum. Results print in config order.
+  const spinner = json ? undefined : prompts.spinner();
+  spinner?.start(
+    `Checking ${services.length === 1 ? services[0][0] : `${services.length} services`}…`,
+  );
+  const checks = await runDoctorChecks(config.services, ctx, inventory);
+  spinner?.stop(
+    colors.dim(`Checked ${services.length} service${services.length === 1 ? "" : "s"}`),
+  );
+
   const failingNames: string[] = [];
-  for (const [name, entry] of services) {
-    const spinner = json ? undefined : prompts.spinner();
-    spinner?.start(`Checking ${name}…`);
-    const check = await checkService(name, entry, ctx, inventory);
+  for (const check of checks) {
+    const { name } = check;
     report.services.push(check);
     if (check.status === "error") failingNames.push(name);
+    if (json) continue;
     if (check.status === "ok") {
-      spinner?.stop(
+      console.log(
         `  ${colors.green("●")} ${name}${check.latencyMs ? colors.dim(` (${check.latencyMs}ms)`) : ""}`,
       );
     } else if (check.status === "warn") {
-      spinner?.stop(`  ${colors.yellow("●")} ${name}: ${check.detail}`);
+      console.log(`  ${colors.yellow("●")} ${name}: ${check.detail}`);
     } else if (check.status === "unchecked") {
-      spinner?.stop(colors.dim(`  ${name}: ${check.detail ?? "no healthcheck implemented"}`));
+      console.log(colors.dim(`  ${name}: ${check.detail ?? "no healthcheck implemented"}`));
     } else {
-      spinner?.stop(`  ${colors.red("●")} ${name}: ${check.detail}`);
+      console.log(`  ${colors.red("●")} ${name}: ${check.detail}`);
     }
   }
 
@@ -585,6 +595,17 @@ async function runDoctor(
   return { report, fixable };
 }
 
+/** Every service's verdict, checked together and returned in config order. */
+export function runDoctorChecks(
+  services: Record<string, ServiceEntry>,
+  ctx: ProviderContext,
+  inventory: Set<string> | undefined,
+): Promise<ServiceCheck[]> {
+  return Promise.all(
+    Object.entries(services).map(([name, entry]) => checkService(name, entry, ctx, inventory)),
+  );
+}
+
 /**
  * One service's doctor verdict. `inventory` is the set of names in the
  * Phantom vault, or undefined when it could not be read.
@@ -599,12 +620,11 @@ export async function checkService(
     // The entry names its provider; a service can be called something else
     // (`[services.web]` with `provider = "vercel"`).
     const provider = await getProvider(entry.provider, name);
-    if (!provider.healthcheck) {
+    const healthcheck = provider.healthcheck?.bind(provider);
+    if (!healthcheck) {
       return { name, status: "unchecked", detail: "no healthcheck implemented" };
     }
-    takeRevealRefusals();
-    const status = await provider.healthcheck(ctx, entry);
-    const refused = takeRevealRefusals();
+    const { value: status, refused } = await collectRevealRefusals(() => healthcheck(ctx, entry));
     if (status.kind === "ok") return { name, status: "ok", latencyMs: status.latencyMs };
     if (status.kind === "warn") return { name, status: "warn", detail: status.detail };
     // The provider could not read a token Phantom holds: unverified, not broken.

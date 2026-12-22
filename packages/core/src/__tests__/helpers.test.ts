@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import type { ProviderContext } from "../providers/_base.ts";
 import {
+  collectRevealRefusals,
   credentialHealth,
   pastedLogin,
-  takeRevealRefusals,
   tryRevealSecret,
 } from "../providers/_helpers.ts";
 import { type Harness, readVault, setupFakePhantom } from "./_harness.ts";
@@ -44,18 +44,32 @@ describe("provider helpers", () => {
   test("tryRevealSecret returns undefined when Phantom refuses headless reveal", async () => {
     h.cleanup();
     h = setupFakePhantom({ PRESENT_KEY: "hello-world" });
-    takeRevealRefusals();
-    expect(await tryRevealSecret("PRESENT_KEY")).toBeUndefined();
+    const { value, refused } = await collectRevealRefusals(() => tryRevealSecret("PRESENT_KEY"));
+    expect(value).toBeUndefined();
     // The refusal is recorded by name so doctor can say "stored, unverified".
-    expect(takeRevealRefusals()).toEqual(["PRESENT_KEY"]);
-    expect(takeRevealRefusals()).toEqual([]);
+    expect(refused).toEqual(["PRESENT_KEY"]);
+    // Scoped per call: a later collection starts empty, and a bare call records nothing.
+    await tryRevealSecret("PRESENT_KEY");
+    expect((await collectRevealRefusals(async () => 1)).refused).toEqual([]);
+  });
+
+  test("concurrent collections keep their refusals apart", async () => {
+    h.cleanup();
+    h = setupFakePhantom({ PRESENT_KEY: "hello-world", OTHER_KEY: "x" });
+    const [a, b] = await Promise.all([
+      collectRevealRefusals(() => tryRevealSecret("PRESENT_KEY")),
+      collectRevealRefusals(() => tryRevealSecret("OTHER_KEY")),
+    ]);
+    expect(a.refused).toEqual(["PRESENT_KEY"]);
+    expect(b.refused).toEqual(["OTHER_KEY"]);
   });
 
   test("a readable or absent value records no refusal", async () => {
-    takeRevealRefusals();
-    await tryRevealSecret("PRESENT_KEY");
-    await tryRevealSecret("NEVER_STORED_KEY");
-    expect(takeRevealRefusals()).toEqual([]);
+    const { refused } = await collectRevealRefusals(async () => {
+      await tryRevealSecret("PRESENT_KEY");
+      await tryRevealSecret("NEVER_STORED_KEY");
+    });
+    expect(refused).toEqual([]);
   });
 
   const acme = { name: "acme" };
