@@ -8,7 +8,7 @@ import { addService } from "@ashlr/stack-core/pipeline";
 import { listProviderNames } from "@ashlr/stack-core/providers";
 import { findSwap, suggestSwaps } from "@ashlr/stack-core/swap";
 import { defineCommand } from "citty";
-import { noConfigMessage } from "../lib/not-in-stack.ts";
+import { noConfigMessage, providerOfService } from "../lib/not-in-stack.ts";
 import { removeVaultSecrets, requirePhantom } from "../lib/phantom-preflight.ts";
 import { colors, intro, outro, outroError, prompts, spinnerBridge } from "../ui.ts";
 
@@ -65,10 +65,16 @@ export const swapCommand = defineCommand({
 
     if (!fromRef || !toRef) {
       const name = fromRef ? to : from;
-      const near = closestName(name, listProviderNames());
+      // A service name (`db` for supabase) is not a provider name: say which one to pass.
+      const behind = await providerOfService(name);
+      const near = behind ?? closestName(name, listProviderNames());
       // Suggest the whole corrected command, not just the name.
       const fixed = fromRef ? `stack swap ${from} ${near}` : `stack swap ${near} ${to}`;
-      const hint = near ? ` Did you mean \`${fixed}\`?` : "";
+      const hint = behind
+        ? ` "${name}" is a service in this stack that uses provider ${behind}; swap takes provider names, so run \`${fixed}\`.`
+        : near
+          ? ` Did you mean \`${fixed}\`?`
+          : "";
       outroError(`Unknown provider "${name}".${hint} Run \`stack providers\` to see the catalog.`);
       return;
     }
