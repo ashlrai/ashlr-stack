@@ -10,6 +10,7 @@ import type { ProviderContext } from "../providers/_base.ts";
 import neon from "../providers/neon.ts";
 import supabase from "../providers/supabase.ts";
 import turso from "../providers/turso.ts";
+import { rejection } from "./_harness.ts";
 
 describe("apiError", () => {
   test("401 says the credential was rejected and to log in again", () => {
@@ -113,13 +114,6 @@ describe("providers report a refused API call with the status-specific fix", () 
       return res;
     }) as unknown as typeof fetch;
   };
-  const rejection = (p: Promise<unknown>) =>
-    p.then(
-      () => {
-        throw new Error("expected a rejection");
-      },
-      (err: StackError) => err,
-    );
 
   test("supabase create at the free-project limit", async () => {
     respond((url, method) =>
