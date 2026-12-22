@@ -13,7 +13,9 @@ import type {
 import {
   deleteUpstreamResource,
   generatedResourceName,
+  httpHealthDetail,
   jsonBearerHeaders,
+  noResourceDetail,
   patLogin,
   stringFields,
   tryRevealSecret,
@@ -59,13 +61,17 @@ const neon: Provider = {
 
   async provision(_ctx, auth, opts: ProvisionOpts): Promise<Resource> {
     if (opts.existingResourceId) {
-      const project = await fetchProject(auth.token, opts.existingResourceId);
-      if (!project)
-        throw new StackError(
-          "NEON_PROJECT_NOT_FOUND",
-          `No Neon project ${opts.existingResourceId}.`,
-        );
-      return toResource(project);
+      const found = await fetchProject(auth.token, opts.existingResourceId);
+      // A rejected key (401/403) is not a missing project; report what happened.
+      if ("status" in found)
+        throw found.status === 404
+          ? new StackError("NEON_PROJECT_NOT_FOUND", `No Neon project ${opts.existingResourceId}.`)
+          : apiError(
+              "NEON_API_ERROR",
+              `Neon refused to read project ${opts.existingResourceId}`,
+              found.status,
+            );
+      return toResource(found.project);
     }
     const name = generatedResourceName();
     const region = (opts.hints?.region as string | undefined) ?? "aws-us-east-2";
@@ -112,11 +118,13 @@ const neon: Provider = {
   async healthcheck(ctx, entry: ServiceEntry): Promise<HealthStatus> {
     const token = await tryRevealSecret(TOKEN_SECRET, ctx);
     if (!token) return { kind: "error", detail: `${TOKEN_SECRET} missing from vault` };
-    if (!entry.resource_id) return { kind: "warn", detail: "no resource_id" };
+    if (!entry.resource_id) return { kind: "warn", detail: noResourceDetail("neon") };
     const start = Date.now();
-    const project = await fetchProject(token, entry.resource_id);
+    const found = await fetchProject(token, entry.resource_id);
     const latencyMs = Date.now() - start;
-    return project ? { kind: "ok", latencyMs } : { kind: "error", detail: "project not found" };
+    return "project" in found
+      ? { kind: "ok", latencyMs }
+      : { kind: "error", detail: httpHealthDetail(found.status, "neon", entry.resource_id) };
   },
 
   dashboardUrl(entry: ServiceEntry): string {
@@ -152,15 +160,16 @@ function fetchIdentity(token: string): Promise<Record<string, string> | undefine
   );
 }
 
-async function fetchProject(token: string, id: string): Promise<NeonProject | undefined> {
+async function fetchProject(
+  token: string,
+  id: string,
+): Promise<{ project: NeonProject } | { status: number }> {
   // Idempotent GET — healthcheck + doctor both call this on every loop.
   const res = await fetchWithRetry(`${API}/projects/${id}`, {
     headers: jsonBearerHeaders(token, ACCEPT_JSON),
   });
-  if (res.status === 404) return undefined;
-  if (!res.ok) return undefined;
-  const body = (await res.json()) as { project: NeonProject };
-  return body.project;
+  if (!res.ok) return { status: res.status };
+  return (await res.json()) as { project: NeonProject };
 }
 
 async function fetchConnectionUri(token: string, projectId: string): Promise<string | undefined> {

@@ -1,4 +1,4 @@
-import { StackError, apiError } from "../errors.ts";
+import { StackError, apiError, httpStatusFix } from "../errors.ts";
 import { type RetryOptions, fetchWithRetry } from "../http.ts";
 import { revealSecret } from "../phantom.ts";
 import type { AuthHandle, HealthStatus, ProviderContext } from "./_base.ts";
@@ -238,22 +238,64 @@ export async function pastedLogin(
   return { token, identity };
 }
 
+// Healthcheck details. `stack doctor` and `stack info` print them verbatim
+// after the service name, so each says what is wrong and what to run. The
+// generic next step (`stack doctor --fix`) cannot repair any of these.
+
+/**
+ * No resource id for this service on this machine. `.stack.local.toml` is not
+ * committed, so a fresh clone of a project starts here.
+ */
+export function noResourceDetail(provider: string, idShape = "<id>"): string {
+  return `no resource id recorded on this machine. Attach the existing resource with \`stack add ${provider} --use ${idShape}\`.`;
+}
+
+/** The stored credential works, but the recorded resource did not answer to it. */
+function resourceNotFoundDetail(provider: string, id: string): string {
+  return `${id} not found (deleted, or owned by another account). Attach the right resource with \`stack add ${provider} --use <id>\`, or drop the service with \`stack remove ${provider}\`.`;
+}
+
+/** A health probe answered with a failure status. */
+export function httpHealthDetail(status: number, provider: string, id: string): string {
+  if (status === 404) return resourceNotFoundDetail(provider, id);
+  const fix = httpStatusFix(status, provider);
+  return fix ? `HTTP ${status}. ${fix}` : `HTTP ${status}`;
+}
+
+/**
+ * The stored credential did not verify. A provider's `verify` answers the
+ * same for a rejection and for a network failure, so the detail says both.
+ * Phantom never replaces a stored secret, so a revoked one has to be removed
+ * before `stack login` can store its replacement.
+ */
+export function unverifiedCredentialDetail(
+  noun: string,
+  provider: string,
+  secretNames: string[],
+): string {
+  const removals = secretNames.map((name) => `\`phantom remove ${name}\``).join(" and ");
+  return `${noun} did not verify: ${provider} rejected it, or could not be reached. Retry when online; if it was revoked, run ${removals} in your terminal, then \`stack login ${provider}\`.`;
+}
+
 /**
  * Shared `healthcheck` for providers whose only health signal is the stored
  * credential: re-run `verify` against it and time the call.
  */
 export async function credentialHealth(
   ctx: ProviderContext,
+  provider: string,
   secretName: string,
   verify: (credential: string) => Promise<unknown>,
-  invalidDetail: string,
+  noun: "token" | "key",
 ): Promise<HealthStatus> {
   const credential = await tryRevealSecret(secretName, ctx);
   if (!credential) return { kind: "error", detail: `${secretName} missing from vault` };
   const start = Date.now();
   const identity = await verify(credential);
   const latencyMs = Date.now() - start;
-  return identity ? { kind: "ok", latencyMs } : { kind: "error", detail: invalidDetail };
+  return identity
+    ? { kind: "ok", latencyMs }
+    : { kind: "error", detail: unverifiedCredentialDetail(noun, provider, [secretName]) };
 }
 
 /**

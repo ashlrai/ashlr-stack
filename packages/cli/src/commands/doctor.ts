@@ -19,6 +19,7 @@ import { defineCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { runAgentPreflight } from "../lib/agent-preflight.ts";
 import {
+  CONFIG_CHECK,
   ecosystemEnvelope,
   errorEnvelope,
   fixEnvelope,
@@ -277,12 +278,19 @@ export const doctorCommand = defineCommand({
 
     const reports: DoctorReport[] = [];
     let anyFailed = false;
+    let fixable = false;
     for (const project of scope) {
       if (!json && args.all) {
         console.log(`\n${colors.bold(project.name)} ${colors.dim(project.path)}`);
       }
-      const report = await runDoctor(project.path, project.name, Boolean(args.fix), json);
+      const { report, fixable: projectFixable } = await runDoctor(
+        project.path,
+        project.name,
+        Boolean(args.fix),
+        json,
+      );
       reports.push(report);
+      fixable ||= projectFixable;
       if (report.services.some((s) => s.status === "error")) anyFailed = true;
     }
 
@@ -299,6 +307,7 @@ export const doctorCommand = defineCommand({
       preflightJson ? { reports, phantom_preflight: preflightJson } : { reports },
       Boolean(preflight?.refuse),
       Boolean(args.all),
+      fixable,
     );
     if (json) {
       process.stdout.write(formatJson(result));
@@ -329,9 +338,18 @@ export const doctorCommand = defineCommand({
  * preflight refused; the "Next step" line just above names the command to run.
  */
 function failureSummary(reports: DoctorReport[], preflightRefused: boolean): string {
-  const all = reports.flatMap((r) => r.services);
+  const checks = reports.flatMap((r) => r.services);
+  // An unreadable config is a failed check, not a failed service.
+  const all = checks.filter((s) => s.name !== CONFIG_CHECK);
+  const unreadable = checks.length - all.length;
   const failed = all.filter((s) => s.status === "error").length;
   const parts: string[] = [];
+  if (unreadable > 0)
+    parts.push(
+      unreadable === 1
+        ? "the project config could not be read"
+        : `${unreadable} project configs could not be read`,
+    );
   if (failed > 0)
     parts.push(`${failed} of ${all.length} ${all.length === 1 ? "service" : "services"} failed`);
   if (preflightRefused) parts.push("the Phantom preflight refused this project");
@@ -423,7 +441,7 @@ async function runDoctor(
   projectName: string,
   fix: boolean,
   json: boolean,
-): Promise<DoctorReport> {
+): Promise<{ report: DoctorReport; fixable: boolean }> {
   const report: DoctorReport = { project: projectName, path: cwd, services: [] };
   let config: Awaited<ReturnType<typeof readConfig>>;
   try {
@@ -434,17 +452,17 @@ async function runDoctor(
     // file that is already there.
     if (!(err instanceof ConfigNotFoundError)) {
       const detail = explainUnexpected(err);
-      report.services.push({ name: ".stack.toml", status: "error", detail });
-      if (!json) console.log(`  ${colors.red("●")} .stack.toml: ${detail}`);
-      return report;
+      report.services.push({ name: CONFIG_CHECK, status: "error", detail });
+      if (!json) console.log(`  ${colors.red("●")} ${CONFIG_CHECK}: ${detail}`);
+      return { report, fixable: false };
     }
     if (!json) console.log(colors.dim("  (no .stack.toml)"));
-    return report;
+    return { report, fixable: false };
   }
   const services = Object.entries(config.services);
   if (services.length === 0) {
     if (!json) console.log(colors.dim("  (no services configured)"));
-    return report;
+    return { report, fixable: false };
   }
 
   const ctx: ProviderContext = {
@@ -479,6 +497,9 @@ async function runDoctor(
     }
   }
 
+  // `--fix` re-runs setup against the recorded resource; without one there is
+  // nothing for it to re-wire.
+  const fixable = failingNames.some((name) => config.services[name].resource_id);
   if (fix && failingNames.length > 0 && !json) {
     console.log();
     prompts.log.info(colors.bold("  Attempting remediation…"));
@@ -489,9 +510,12 @@ async function runDoctor(
     try {
       vaultNames = new Set(await listSecrets(cwd));
     } catch {
-      if (!json)
-        console.log(colors.yellow("  Phantom inventory is unavailable; remediation skipped."));
-      return report;
+      console.log(
+        colors.yellow(
+          "  Phantom inventory is unavailable; remediation skipped. Run `phantom list` in your terminal to see why, then `stack doctor --fix` again.",
+        ),
+      );
+      return { report, fixable: false };
     }
     for (const name of failingNames) {
       const entry = config.services[name];
@@ -499,6 +523,12 @@ async function runDoctor(
       if (stored.length > 0) {
         console.log(
           `  ${colors.dim("·")} ${name}: skipped — still stored in Phantom: ${stored.join(", ")}. Run \`phantom remove <NAME>\` for each in a terminal, then \`stack doctor --fix\`.`,
+        );
+        continue;
+      }
+      if (!entry.resource_id) {
+        console.log(
+          `  ${colors.dim("·")} ${name}: skipped — no resource id is recorded on this machine, so there is nothing to re-wire. Attach the existing resource with \`stack add ${entry.provider} --use <id>\`, or run \`stack remove ${name}\` then \`stack add ${entry.provider}\` to create a new one.`,
         );
         continue;
       }
@@ -530,9 +560,11 @@ async function runDoctor(
         spinner.stop(`  ${colors.red("●")} ${name}: ${explainUnexpected(err)}`);
       }
     }
+    // Remediation ran; pointing at `--fix` again would loop.
+    return { report, fixable: false };
   }
 
-  return report;
+  return { report, fixable };
 }
 
 /**

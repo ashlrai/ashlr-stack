@@ -13,7 +13,9 @@ import type {
 import {
   deleteUpstreamResource,
   generatedResourceName,
+  httpHealthDetail,
   jsonBearerHeaders,
+  noResourceDetail,
   patLogin,
   stringFields,
   tryRevealSecret,
@@ -97,7 +99,7 @@ const vercel: Provider = {
   async healthcheck(ctx, entry: ServiceEntry): Promise<HealthStatus> {
     const token = await tryRevealSecret(TOKEN_SECRET, ctx);
     if (!token) return { kind: "error", detail: `${TOKEN_SECRET} missing from vault` };
-    if (!entry.resource_id) return { kind: "warn", detail: "no resource_id" };
+    if (!entry.resource_id) return { kind: "warn", detail: noResourceDetail("vercel") };
     const start = Date.now();
     const found = await fetchProject(token, entry.resource_id);
     const latencyMs = Date.now() - start;
@@ -105,7 +107,7 @@ const vercel: Provider = {
     // A revoked token (401/403) is not a missing project; report what happened.
     return {
       kind: "error",
-      detail: found.status === 404 ? "project not found" : `HTTP ${found.status}`,
+      detail: httpHealthDetail(found.status, "vercel", entry.resource_id),
     };
   },
 

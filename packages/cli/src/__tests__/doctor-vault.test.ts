@@ -137,3 +137,75 @@ describe("stack doctor without a .stack.toml", () => {
     expect(code).toBe(1);
   });
 });
+
+// `stack doctor --fix` re-runs setup against the recorded resource. When it
+// cannot repair what failed, the next step must not send the user back to it.
+describe("stack doctor names a fix that can work", () => {
+  function doctor(args: string[]): { code: number; out: string } {
+    const result = spawnSync("bun", [CLI_ENTRY, "doctor", ...args], {
+      encoding: "utf8",
+      cwd: dir,
+      env: { ...process.env, NO_COLOR: "1", CI: "1" },
+    });
+    return { code: result.status ?? 0, out: result.stdout + result.stderr };
+  }
+  const nextStep = (out: string) => /Next step: .*/.exec(out)?.[0];
+
+  it("an unreadable config is not a failed service, and --fix is not suggested", () => {
+    h = setupFakePhantom();
+    writeFileSync(join(dir, ".stack.toml"), "[stack\n");
+
+    const human = doctor([]);
+    expect(human.code).toBe(1);
+    expect(human.out).toContain("is not valid TOML at line 1");
+    expect(nextStep(human.out)).toBe(
+      "Next step: Apply the fix named on each failed check, then check again. Run `stack doctor`.",
+    );
+    expect(human.out).toContain("The project config could not be read; see the red lines above.");
+    expect(human.out).not.toContain("service failed");
+
+    const json = JSON.parse(doctor(["--json"]).out) as { next_step: { command: string } };
+    expect(json.next_step.command).toBe("stack doctor");
+  });
+
+  it("a service with no recorded resource gets the attach command, not a --fix loop", () => {
+    h = setupFakePhantom();
+    // A fresh clone: the committed shape, no `.stack.local.toml` instance data.
+    writeFileSync(
+      join(dir, ".stack.toml"),
+      '[stack]\nversion = "1"\n\n[services.supabase]\nprovider = "supabase"\nsecrets = ["SUPABASE_URL"]\n',
+    );
+
+    const plain = doctor([]);
+    expect(plain.code).toBe(1);
+    expect(plain.out).toContain(
+      "supabase: no resource id recorded on this machine. Attach the existing resource with `stack add supabase --use <project-ref>`.",
+    );
+    expect(nextStep(plain.out)).toContain("Run `stack doctor`.");
+
+    const fixed = doctor(["--fix"]);
+    expect(fixed.code).toBe(1);
+    expect(fixed.out).toContain(
+      "supabase: skipped — no resource id is recorded on this machine, so there is nothing to re-wire. Attach the existing resource with `stack add supabase --use <id>`, or run `stack remove supabase` then `stack add supabase` to create a new one.",
+    );
+    expect(fixed.out).not.toContain("already in this stack");
+    expect(fixed.out).not.toContain("doctor --fix");
+  });
+
+  it("still points at --fix when a recorded resource can be re-wired, but not after --fix ran", () => {
+    h = setupFakePhantom();
+    writeProject({ vercel: ["VERCEL_TOKEN"] });
+
+    expect(nextStep(doctor([]).out)).toBe(
+      "Next step: Try repairing the failed services. Run `stack doctor --fix`.",
+    );
+    const json = JSON.parse(doctor(["--json"]).out) as { next_step: { command: string } };
+    expect(json.next_step.command).toBe("stack doctor --fix");
+
+    const fixed = doctor(["--fix"]);
+    expect(fixed.out).toContain("Attempting remediation");
+    expect(nextStep(fixed.out)).toBe(
+      "Next step: Apply the fix named on each failed check, then check again. Run `stack doctor`.",
+    );
+  });
+});

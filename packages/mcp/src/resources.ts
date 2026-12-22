@@ -4,8 +4,9 @@
  * them verbatim, so each says what was asked, why it failed, and what to do.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fsError } from "@ashlr/stack-core/errors";
 
 const RESOURCE_FILES = [".stack.toml", ".stack.local.toml", ".mcp.json"] as const;
 
@@ -37,4 +38,20 @@ export function resolveResource(uri: string, cwd: string): { rel: string; path: 
     );
   }
   return { rel, path };
+}
+
+/**
+ * Text and MIME type behind a resource URI. A file that exists but cannot be
+ * read (no permission, a directory of that name) fails with the path, the
+ * reason and the fix instead of Node's bare `EACCES: ...`.
+ */
+export function readResource(uri: string, cwd: string): { mimeType: string; text: string } {
+  const { rel, path } = resolveResource(uri, cwd);
+  let text: string;
+  try {
+    text = readFileSync(path, "utf-8");
+  } catch (err) {
+    throw fsError("RESOURCE_UNREADABLE", "read", path, err);
+  }
+  return { mimeType: rel.endsWith(".json") ? "application/json" : "application/toml", text };
 }

@@ -90,8 +90,8 @@ exports[`doctor CLI output snapshots --json with a failing service 1`] = `
   "kind": "ashlr.doctor",
   "native_status": "failed",
   "next_step": {
-    "command": "stack doctor --fix",
-    "summary": "Try repairing the failed services.",
+    "command": "stack doctor",
+    "summary": "Apply the fix named on each failed check, then check again.",
   },
   "reports": [
     {

@@ -60,8 +60,10 @@ describe("stack doctor output on a pipe", () => {
     for (const name of names)
       expect(stdout).toContain(`${name}: Service "${name}" in .stack.toml uses provider "${name}"`);
     expect(stdout).toContain("40 of 40 services failed; see the red lines above.");
+    // No resource is recorded for these, so `--fix` has nothing to re-wire;
+    // each red line names its own fix.
     expect(stdout).toContain(
-      "Next step: Try repairing the failed services. Run `stack doctor --fix`.",
+      "Next step: Apply the fix named on each failed check, then check again. Run `stack doctor`.",
     );
     expect(stdout.match(/Next step:/g)).toHaveLength(1);
   });

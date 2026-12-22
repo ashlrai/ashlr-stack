@@ -124,17 +124,25 @@ describe("turso provider contract (mocked fetch)", () => {
     respond(() => new Response("gone", { status: 404 }));
     expect(await turso.healthcheck?.(ctx, entry("a/db1"))).toEqual({
       kind: "error",
-      detail: "HTTP 404",
+      detail:
+        "a/db1 not found (deleted, or owned by another account). Attach the right resource with `stack add turso --use <id>`, or drop the service with `stack remove turso`.",
+    });
+    respond(() => new Response("busy", { status: 503 }));
+    expect(await turso.healthcheck?.(ctx, entry("a/db1"))).toEqual({
+      kind: "error",
+      detail:
+        "HTTP 503. turso had a server error, so this is not your setup. Wait a few minutes, then retry.",
     });
     expect(await turso.healthcheck?.(ctx, entry())).toEqual({
       kind: "warn",
-      detail: "no resource_id",
+      detail:
+        "no resource id recorded on this machine. Attach the existing resource with `stack add turso --use <org-slug>/<database>`.",
     });
     h.cleanup();
     h = setupFakePhantom({}, { legacyHeadlessReveal: true });
     expect(await turso.healthcheck?.(ctx, entry("a/db1"))).toEqual({
       kind: "error",
-      detail: "TURSO_PLATFORM_TOKEN missing",
+      detail: "TURSO_PLATFORM_TOKEN missing from vault",
     });
   });
 

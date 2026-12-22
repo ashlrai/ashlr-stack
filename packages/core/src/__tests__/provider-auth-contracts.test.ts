@@ -135,6 +135,15 @@ describe("neon", () => {
     await expect(neon.provision(ctx(), auth, { existingResourceId: "gone" })).rejects.toMatchObject(
       { code: "NEON_PROJECT_NOT_FOUND" },
     );
+    // A rejected key is not a missing project: say so, with the login fix.
+    mockFetch(() => new Response("no", { status: 401 }));
+    const refused = await neon
+      .provision(ctx(), auth, { existingResourceId: "p-1" })
+      .catch((e) => e);
+    expect(refused).toMatchObject({ code: "NEON_API_ERROR" });
+    expect(refused.message).toBe(
+      "Neon refused to read project p-1 (HTTP 401). The stored neon credential was rejected (expired or revoked). Run `stack login neon`, then retry.",
+    );
     // Attaching must never create anything.
     expect(requests.every((r) => r.method === "GET")).toBe(true);
   });
@@ -169,13 +178,22 @@ describe("neon", () => {
     h = setupFakePhantom({ NEON_API_KEY: "k" }, { legacyHeadlessReveal: true });
     expect(await neon.healthcheck?.(ctx(), entry("neon"))).toEqual({
       kind: "warn",
-      detail: "no resource_id",
+      detail:
+        "no resource id recorded on this machine. Attach the existing resource with `stack add neon --use <id>`.",
     });
 
     mockFetch(() => new Response("gone", { status: 404 }));
     expect(await neon.healthcheck?.(ctx(), e)).toEqual({
       kind: "error",
-      detail: "project not found",
+      detail:
+        "p-1 not found (deleted, or owned by another account). Attach the right resource with `stack add neon --use <id>`, or drop the service with `stack remove neon`.",
+    });
+    // A rejected key is not a missing project.
+    mockFetch(() => new Response("no", { status: 401 }));
+    expect(await neon.healthcheck?.(ctx(), e)).toEqual({
+      kind: "error",
+      detail:
+        "HTTP 401. The stored neon credential was rejected (expired or revoked). Run `stack login neon`, then retry.",
     });
 
     mockFetch(
@@ -435,7 +453,8 @@ describe("aws", () => {
     mockFetch(() => new Response("denied", { status: 403 }));
     expect(await aws.healthcheck?.(ctx(), entry("aws"))).toEqual({
       kind: "error",
-      detail: "credentials invalid",
+      detail:
+        "credentials did not verify: aws rejected it, or could not be reached. Retry when online; if it was revoked, run `phantom remove AWS_ACCESS_KEY_ID` and `phantom remove AWS_SECRET_ACCESS_KEY` in your terminal, then `stack login aws`.",
     });
   });
 

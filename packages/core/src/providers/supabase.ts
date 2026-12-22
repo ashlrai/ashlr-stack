@@ -1,6 +1,6 @@
 import type { ServiceEntry } from "../config.ts";
 import { resolveOAuthClientId } from "../env.ts";
-import { StackError, apiError } from "../errors.ts";
+import { StackError, apiError, explainUnexpected } from "../errors.ts";
 import { fetchWithRetry, responseReason } from "../http.ts";
 import * as oauth from "../oauth.ts";
 import type {
@@ -22,6 +22,7 @@ import {
   deleteUpstreamResource,
   generatedResourceName,
   jsonBearerHeaders,
+  noResourceDetail,
   pastedLogin,
   stringFields,
   tryRevealSecret,
@@ -192,7 +193,8 @@ const supabase: Provider = {
   },
 
   async healthcheck(ctx: ProviderContext, entry: ServiceEntry): Promise<HealthStatus> {
-    if (!entry.resource_id) return { kind: "error", detail: "missing resource_id" };
+    if (!entry.resource_id)
+      return { kind: "error", detail: noResourceDetail("supabase", "<project-ref>") };
     const anon = await tryRevealSecret("SUPABASE_ANON_KEY", ctx);
     if (!anon) return { kind: "error", detail: "SUPABASE_ANON_KEY missing from vault" };
     const start = Date.now();
@@ -205,7 +207,7 @@ const supabase: Provider = {
       if (res.ok) return { kind: "ok", latencyMs };
       return { kind: "warn", detail: `HTTP ${res.status}` };
     } catch (err) {
-      return { kind: "error", detail: (err as Error).message };
+      return { kind: "error", detail: explainUnexpected(err) };
     }
   },
 

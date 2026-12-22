@@ -11,7 +11,7 @@
  * the source; the build script gives dist/server.js its node shebang.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -26,7 +26,7 @@ import { windowsGitBash } from "../../core/src/phantom-process.ts";
 import { planToolCall, unknownToolMessage } from "./cwd.ts";
 import { runCatalogTool } from "./local-tools.ts";
 import { compactJsonOutput } from "./output.ts";
-import { resolveResource } from "./resources.ts";
+import { readResource } from "./resources.ts";
 import { planStackLaunch, readServerVersion, resolveStackCommand } from "./stack-bin.ts";
 import { TOOLS } from "./tools.ts";
 
@@ -175,17 +175,7 @@ server.setRequestHandler(ListResourcesRequestSchema, async () => {
 
 server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
   const uri = request.params.uri;
-  const { rel, path } = resolveResource(uri, process.cwd());
-  const text = readFileSync(path, "utf-8");
-  return {
-    contents: [
-      {
-        uri,
-        mimeType: rel.endsWith(".json") ? "application/json" : "application/toml",
-        text,
-      },
-    ],
-  };
+  return { contents: [{ uri, ...readResource(uri, process.cwd()) }] };
 });
 
 const transport = new StdioServerTransport();

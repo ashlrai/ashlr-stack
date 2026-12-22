@@ -186,7 +186,8 @@ describe("vercel materialize, healthcheck and dashboard", () => {
     await addSecret("VERCEL_TOKEN", "synthetic-cached");
     expect(await vercel.healthcheck?.(ctx(), entry())).toEqual({
       kind: "warn",
-      detail: "no resource_id",
+      detail:
+        "no resource id recorded on this machine. Attach the existing resource with `stack add vercel --use <id>`.",
     });
   });
 
@@ -199,11 +200,13 @@ describe("vercel materialize, healthcheck and dashboard", () => {
     expect((await vercel.healthcheck?.(ctx(), entry("prj_123")))?.kind).toBe("ok");
     expect(await vercel.healthcheck?.(ctx(), entry("prj_gone"))).toEqual({
       kind: "error",
-      detail: "project not found",
+      detail:
+        "prj_gone not found (deleted, or owned by another account). Attach the right resource with `stack add vercel --use <id>`, or drop the service with `stack remove vercel`.",
     });
     expect(await vercel.healthcheck?.(ctx(), entry("prj_locked"))).toEqual({
       kind: "error",
-      detail: "HTTP 401",
+      detail:
+        "HTTP 401. The stored vercel credential was rejected (expired or revoked). Run `stack login vercel`, then retry.",
     });
   });
 

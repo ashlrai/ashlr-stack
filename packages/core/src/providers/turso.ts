@@ -14,7 +14,9 @@ import {
   bearerHeaders,
   deleteUpstreamResource,
   generatedResourceName,
+  httpHealthDetail,
   jsonBearerHeaders,
+  noResourceDetail,
   patLogin,
   stringFields,
   tryRevealSecret,
@@ -120,8 +122,9 @@ const turso: Provider = {
 
   async healthcheck(ctx, entry: ServiceEntry): Promise<HealthStatus> {
     const token = await tryRevealSecret(PLATFORM_TOKEN_SECRET, ctx);
-    if (!token) return { kind: "error", detail: `${PLATFORM_TOKEN_SECRET} missing` };
-    if (!entry.resource_id) return { kind: "warn", detail: "no resource_id" };
+    if (!token) return { kind: "error", detail: `${PLATFORM_TOKEN_SECRET} missing from vault` };
+    if (!entry.resource_id)
+      return { kind: "warn", detail: noResourceDetail("turso", "<org-slug>/<database>") };
     const [orgSlug, dbName] = entry.resource_id.split("/");
     const start = Date.now();
     // Idempotent GET — healthcheck loops on this.
@@ -129,7 +132,9 @@ const turso: Provider = {
       headers: bearerHeaders(token),
     });
     const latencyMs = Date.now() - start;
-    return res.ok ? { kind: "ok", latencyMs } : { kind: "error", detail: `HTTP ${res.status}` };
+    return res.ok
+      ? { kind: "ok", latencyMs }
+      : { kind: "error", detail: httpHealthDetail(res.status, "turso", entry.resource_id) };
   },
 
   dashboardUrl(entry: ServiceEntry): string {

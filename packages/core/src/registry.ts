@@ -39,15 +39,32 @@ export function registryPath(): string {
   return resolve(base, "projects.json");
 }
 
+/**
+ * The registry is a cache Stack rebuilds as projects are touched, so anything
+ * unreadable in it is dropped, not reported: a file that is not JSON, a
+ * `projects` that is not a list, or an entry without the fields every reader
+ * relies on (a hand edit, or a file from an older Stack).
+ */
 async function readRegistryRaw(): Promise<RegistryFile> {
   const path = registryPath();
   if (!existsSync(path)) return { version: "1", projects: [] };
   try {
-    const parsed = await readJsonFile<Partial<RegistryFile>>(path);
-    return { version: "1", projects: parsed.projects ?? [] };
+    const parsed = await readJsonFile<{ projects?: unknown }>(path);
+    const projects = Array.isArray(parsed?.projects) ? parsed.projects.filter(isEntry) : [];
+    return { version: "1", projects };
   } catch {
     return { version: "1", projects: [] };
   }
+}
+
+function isEntry(value: unknown): value is RegistryEntry {
+  if (typeof value !== "object" || value === null) return false;
+  const entry = value as Partial<RegistryEntry>;
+  return (
+    typeof entry.path === "string" &&
+    typeof entry.name === "string" &&
+    Array.isArray(entry.services)
+  );
 }
 
 async function writeRegistryRaw(file: RegistryFile): Promise<void> {
