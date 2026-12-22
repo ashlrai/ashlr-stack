@@ -1,5 +1,7 @@
 # Ashlr Stack
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-ashlrai-ashlr-stack-8329159d/badge.svg)](https://www.tensorblock.co/mcp/servers/github-ashlrai-ashlr-stack-8329159d)
+
 [![CI](https://github.com/ashlrai/ashlr-stack/actions/workflows/ci.yml/badge.svg)](https://github.com/ashlrai/ashlr-stack/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ashlrai/ashlr-stack/badge)](https://scorecard.dev/viewer/?uri=github.com/ashlrai/ashlr-stack)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)

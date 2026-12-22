@@ -1,5 +1,7 @@
 # ashlr-stack-mcp
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-ashlrai-ashlr-stack-8329159d/badge.svg)](https://www.tensorblock.co/mcp/servers/github-ashlrai-ashlr-stack-8329159d)
+
 > MCP server for [Ashlr Stack](https://stack.ashlr.ai). Exposes 19 tools and up to 3 resources for inspecting and configuring supported services from MCP clients.
 
 ## What it does
