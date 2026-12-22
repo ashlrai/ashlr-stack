@@ -1,5 +1,10 @@
 import { findProviderRef } from "@ashlr/stack-core/catalog";
-import { hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
+import {
+  hasConfig,
+  readConfig,
+  serviceNameForProvider,
+  writeConfig,
+} from "@ashlr/stack-core/config";
 import { closestName } from "@ashlr/stack-core/errors";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { removeMcpEntry } from "@ashlr/stack-core/mcp-writer";
@@ -94,11 +99,14 @@ export const swapCommand = defineCommand({
     }
 
     const config = await readConfig();
-    const fromEntry = config.services[from];
-    if (!fromEntry) {
+    // The service may be named differently from its provider (`[services.db]`
+    // with `provider = "supabase"`); swap takes the provider name either way.
+    const fromService = serviceNameForProvider(config, from);
+    const fromEntry = fromService ? config.services[fromService] : undefined;
+    if (!fromService || !fromEntry) {
       outroError(
         `"${from}" is not in this stack, so there is nothing to swap from. ${
-          config.services[to]
+          serviceNameForProvider(config, to)
             ? `${to} is already configured; run \`stack list\` to see the stack.`
             : `Run \`stack add ${to}\` to add ${to} directly, or \`stack list\` to see what is configured.`
         }`,
@@ -156,7 +164,7 @@ export const swapCommand = defineCommand({
       );
     } else {
       console.log(
-        `    ${colors.cyan("3.")} Remove  ${colors.bold(from)}  (${fromEntry.secrets.length} secret(s))`,
+        `    ${colors.cyan("3.")} Remove  ${colors.bold(from)}${fromService === from ? "" : ` (service ${fromService})`}  (${fromEntry.secrets.length} secret(s))`,
       );
     }
     console.log();
@@ -234,7 +242,9 @@ export const swapCommand = defineCommand({
       console.log(colors.dim(`  Removing ${from}…`));
       try {
         const freshConfig = await readConfig();
-        const entry = freshConfig.services[from];
+        const entry = Object.hasOwn(freshConfig.services, fromService)
+          ? freshConfig.services[fromService]
+          : undefined;
         if (entry) {
           await removeVaultSecrets(entry.secrets);
           if (entry.mcp) {
@@ -244,7 +254,7 @@ export const swapCommand = defineCommand({
               /* best-effort */
             }
           }
-          delete freshConfig.services[from];
+          delete freshConfig.services[fromService];
           await writeConfig(freshConfig);
         }
         console.log(`  ${colors.green("✓")} ${from} removed.`);

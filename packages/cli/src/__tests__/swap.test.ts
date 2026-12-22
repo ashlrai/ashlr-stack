@@ -1,8 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { writeShimmedExecutable } from "../../../core/src/__tests__/_harness.ts";
 import { CLI_ENTRY, runCli, tmpDirs } from "./_cli.ts";
 
 const newTmp = tmpDirs();
@@ -122,92 +121,18 @@ describe("stack swap — validation errors", () => {
   });
 });
 
-// ─── integration: execute with mocked providers ───────────────────────────────
+// ─── dry-run writes nothing (the run itself is covered by swap-run.test.ts) ────
 
-describe("stack swap — integration (mocked)", () => {
-  let phantomDir: string;
-  let originalPath: string;
-  let originalCwd: string;
-  let tmpDir: string;
-
-  beforeEach(() => {
-    originalPath = process.env.PATH ?? "";
-    originalCwd = process.cwd();
-
-    // Set up fake phantom binary
-    phantomDir = newTmp("swap-phantom-");
-
-    const vaultPath = join(phantomDir, "vault.json");
-    writeFileSync(vaultPath, JSON.stringify({}));
-
-    const script = `#!/usr/bin/env bash
-VAULT=${JSON.stringify(vaultPath)}
-case "\${1:-}" in
-  --version) echo "phantom fake 0.0.1" ;;
-  status)    echo "ok" ;;
-  add)
-    python3 -c 'import json,sys
-with open(sys.argv[1]) as f: v=json.load(f)
-v[sys.argv[2]]=sys.argv[3]
-with open(sys.argv[1],"w") as f: json.dump(v,f)
-' "$VAULT" "$2" "$3" ;;
-  remove)
-    python3 -c 'import json,sys
-with open(sys.argv[1]) as f: v=json.load(f)
-v.pop(sys.argv[2],None)
-with open(sys.argv[1],"w") as f: json.dump(v,f)
-' "$VAULT" "$2" ;;
-  list)
-    # Mirrors real Phantom Secrets output (crates/phantom-cli/src/commands/list.rs):
-    # --json prints a pretty array of { name, detected_service }; the human
-    # format prints a header, indented names and a note, or "! No secrets stored.".
-    python3 -c 'import json,sys
-with open(sys.argv[1]) as f: v = json.load(f)
-if "--json" in sys.argv[2:]:
-    print(json.dumps([{"name": k, "detected_service": None} for k in v], indent=2))
-elif not v:
-    print("! No secrets stored.")
-else:
-    print("-> %d secret(s) in vault (fake):\\n" % len(v))
-    for k in v: print("   - " + k)
-    print("\\nnote Values are never displayed. Use phantom add/remove to manage.")
-' "$VAULT" "$@" ;;
-  reveal)
-    python3 -c 'import json,sys
-with open(sys.argv[1]) as f: v=json.load(f)
-print(v.get(sys.argv[2],""))
-' "$VAULT" "$2" ;;
-  init)    echo "initialized" ;;
-  *)       echo "fake: unknown: \${1:-}" >&2; exit 0 ;;
-esac
-`;
-    writeShimmedExecutable(phantomDir, "phantom", script);
-
-    process.env.PATH = `${phantomDir}:${originalPath}`;
-
-    tmpDir = newTmp("swap-int-");
-  });
-
-  afterEach(() => {
-    process.env.PATH = originalPath;
-    process.chdir(originalCwd);
-  });
-
-  it("dry-run: does not provision or remove in real mode", () => {
-    seedConfig(tmpDir, "clerk");
-    const { stdout, stderr, code } = runCli(["swap", "clerk", "auth0", "--dryRun"], tmpDir);
-    const out = stdout + stderr;
+describe("stack swap --dryRun writes nothing", () => {
+  it("leaves .stack.toml byte-for-byte unchanged and creates no local file", () => {
+    const dir = mkTmp();
+    seedConfig(dir, "clerk");
+    const before = readFileSync(join(dir, ".stack.toml"), "utf8");
+    const { stdout, stderr, code } = runCli(["swap", "clerk", "auth0", "--dryRun"], dir);
     expect(code).toBe(0);
-    expect(out).toContain("dry-run");
-
-    // The .stack.toml should still only have clerk (nothing changed)
-    const after = spawnSync("bun", [CLI_ENTRY, "list"], {
-      encoding: "utf8",
-      cwd: tmpDir,
-      env: { ...process.env, NO_COLOR: "1", CI: "1" },
-    });
-    // Both list outputs should reference clerk and not auth0
-    expect(after.stdout + after.stderr).toContain("clerk");
+    expect(stdout + stderr).toContain("dry-run");
+    expect(readFileSync(join(dir, ".stack.toml"), "utf8")).toBe(before);
+    expect(existsSync(join(dir, ".stack.local.toml"))).toBe(false);
   });
 });
 

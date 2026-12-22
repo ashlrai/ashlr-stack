@@ -1,4 +1,10 @@
-import { hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
+import {
+  emptyConfig,
+  hasConfig,
+  readConfig,
+  serviceNameForProvider,
+  writeConfig,
+} from "@ashlr/stack-core/config";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { assertPhantomInstalled } from "@ashlr/stack-core/phantom";
@@ -74,15 +80,8 @@ export const templatesCommand = defineCommand({
         // If there's no .stack.toml, seed one from the template up front so
         // subsequent addService calls have a place to write.
         if (!hasConfig()) {
-          await writeConfig({
-            stack: {
-              version: "1",
-              project_id: `stk_${Math.random().toString(16).slice(2, 14)}`,
-              template: name,
-            },
-            services: {},
-            environments: template.environments ?? [{ name: "dev", default: true }],
-          });
+          const seed = emptyConfig(name);
+          await writeConfig({ ...seed, environments: template.environments ?? seed.environments });
         }
 
         const config = await readConfig();
@@ -100,7 +99,7 @@ export const templatesCommand = defineCommand({
             results.push({ name, status: "skip", detail: "provider not registered" });
             continue;
           }
-          if (config.services[providerName]) {
+          if (serviceNameForProvider(config, providerName)) {
             results.push({ name, status: "skip", detail: "already in stack" });
             continue;
           }

@@ -1,5 +1,11 @@
 import { resolve } from "node:path";
-import { type ServiceEntry, type StackConfig, readConfig, writeConfig } from "./config.ts";
+import {
+  type ServiceEntry,
+  type StackConfig,
+  readConfig,
+  serviceNameForProvider,
+  writeConfig,
+} from "./config.ts";
 import { StackError } from "./errors.ts";
 import { mergeMcpEntry, removeMcpEntry } from "./mcp-writer.ts";
 import { assertPhantomInstalled, assertProjectInitialized, removeSecret } from "./phantom.ts";
@@ -52,10 +58,13 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
 
   // Attaching to an existing resource id is always allowed — that's the path
   // `stack doctor --fix` uses to re-run the pipeline for a degraded service.
-  if (config.services[provider.name] && !existingResourceId) {
+  // The service may be named differently from its provider (`[services.db]`
+  // with `provider = "supabase"`): attach to that entry, never add a second.
+  const serviceName = serviceNameForProvider(config, provider.name) ?? provider.name;
+  if (Object.hasOwn(config.services, serviceName) && !existingResourceId) {
     throw new StackError(
       "SERVICE_ALREADY_ADDED",
-      `${provider.displayName} is already in this stack, so nothing was added. Run \`stack info ${provider.name}\` to see it, \`stack add ${provider.name} --use <id>\` to attach a different resource, or \`stack remove ${provider.name}\` first to start over.`,
+      `${provider.displayName} is already in this stack, so nothing was added. Run \`stack info ${serviceName}\` to see it, \`stack add ${provider.name} --use <id>\` to attach a different resource, or \`stack remove ${serviceName}\` first to start over.`,
     );
   }
 
@@ -124,7 +133,7 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
 
       failStep = "config write";
       if (opts.persist !== false) {
-        config.services[provider.name] = entry;
+        config.services[serviceName] = entry;
         await writeConfig(config, cwd);
       }
 

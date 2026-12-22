@@ -88,6 +88,18 @@ describe("stack import", () => {
     expect(toml).not.toContain("RESEND_API_KEY");
   });
 
+  it("a provider already used by a differently named service gets no second entry", () => {
+    const original = '[services.mail]\nprovider = "resend"\nsecrets = ["RESEND_API_KEY"]\n';
+    writeFileSync(join(dir, ".stack.toml"), original);
+    writeEnv(`RESEND_API_KEY=${NEW_VALUE}\n`);
+    const { code } = stack(["import"]);
+    expect(code).toBe(0);
+    expect(vault().RESEND_API_KEY).toBe(NEW_VALUE);
+    const toml = readFileSync(join(dir, ".stack.toml"), "utf8");
+    expect(toml).toContain("[services.mail]");
+    expect(toml).not.toContain("[services.resend]");
+  });
+
   it("--dryRun previews detection and writes nothing", () => {
     writeEnv(`RESEND_API_KEY=${NEW_VALUE}\n`);
     const { code, out } = stack(["import", "--dryRun"]);

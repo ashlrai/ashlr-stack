@@ -1,7 +1,13 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
+import {
+  emptyConfig,
+  hasConfig,
+  readConfig,
+  serviceNameForProvider,
+  writeConfig,
+} from "@ashlr/stack-core/config";
 import { groupByProvider, parseEnv, toServiceEntry } from "@ashlr/stack-core/detect";
 import { describeFsFailure } from "@ashlr/stack-core/errors";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
@@ -188,7 +194,7 @@ export const importCommand = defineCommand({
     // 2. Update .stack.toml — create one if missing, then populate service entries.
     const config = hasConfig() ? await readConfig() : emptyConfig();
     for (const provider of detectedProviders) {
-      if (config.services[provider]) continue; // don't clobber pre-existing entries
+      if (serviceNameForProvider(config, provider)) continue; // don't clobber pre-existing entries
       config.services[provider] = toServiceEntry(provider, grouped[provider]);
     }
     await writeConfig(config);
@@ -261,7 +267,7 @@ async function runImportJson(from: string, dryRun: boolean): Promise<void> {
       }
       const config = hasConfig() ? await readConfig() : emptyConfig();
       for (const provider of detected) {
-        if (config.services[provider]) {
+        if (serviceNameForProvider(config, provider)) {
           servicesKept.push(provider);
           continue;
         }
