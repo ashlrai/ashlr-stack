@@ -362,15 +362,18 @@ function failureSummary(reports: DoctorReport[], preflightRefused: boolean): str
 }
 
 async function runReconcile(cwd: string, json: boolean): Promise<void> {
-  let configured: string[];
+  // Service name -> provider. A service can be named differently from its
+  // provider (`[services.db]` with `provider = "supabase"`), and source
+  // detection reports providers, so drift is judged on the provider.
+  let services: Record<string, { provider: string }>;
   try {
-    configured = Object.keys((await readConfig(cwd)).services);
+    services = (await readConfig(cwd)).services;
   } catch (err) {
     // A missing config legitimately means nothing is configured; a config
     // that exists but cannot be read is an error — reporting "No drift" on
     // it would be a lie.
     if (err instanceof ConfigNotFoundError) {
-      configured = [];
+      services = {};
     } else {
       const message = explainUnexpected(err);
       if (json) {
@@ -386,11 +389,12 @@ async function runReconcile(cwd: string, json: boolean): Promise<void> {
   const detections = await scanSource(cwd);
   const detected = detections.map((d) => d.provider);
 
+  const configured = Object.keys(services);
   const detectedSet = new Set(detected);
-  const configuredSet = new Set(configured);
+  const configuredProviders = new Set(configured.map((name) => services[name].provider));
 
-  const orphans = configured.filter((name) => !detectedSet.has(name));
-  const untracked = detected.filter((name) => !configuredSet.has(name));
+  const orphans = configured.filter((name) => !detectedSet.has(services[name].provider));
+  const untracked = detected.filter((provider) => !configuredProviders.has(provider));
 
   const report: ReconcileReport = { configured, detected, orphans, untracked };
 

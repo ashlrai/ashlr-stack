@@ -15,7 +15,7 @@ export const openCommand = defineCommand({
     const config = await readConfig();
     const entry = getService(config, args.service);
     if (!entry) {
-      outroError(notInStackMessage(args.service, Object.keys(config.services)));
+      outroError(notInStackMessage(args.service, config.services));
       return;
     }
     // A service can be named differently from its provider (`[services.web]`

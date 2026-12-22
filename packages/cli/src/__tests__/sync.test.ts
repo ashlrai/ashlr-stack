@@ -138,6 +138,19 @@ describe("stack sync", () => {
     ]);
   });
 
+  it("finds a platform service named differently from its provider", () => {
+    // `[services.web]` with `provider = "vercel"`: sync targets its resource.
+    const f = fixture({
+      toml: `[stack]\nversion = "1"\nproject_id = "stk_sync"\n\n[services.web]\nprovider = "vercel"\nresource_id = "prj_web456"\nsecrets = []\n`,
+    });
+    const { stdout, stderr, code } = sync(f, "vercel");
+    expect(code).toBe(0);
+    expect(stdout + stderr).toContain("Secrets synced to vercel.");
+    expect(callLog(f).filter((c) => c.startsWith("sync"))).toEqual([
+      "sync --platform vercel --project prj_web456",
+    ]);
+  });
+
   it("a failing `phantom sync` exits non-zero and does not claim success", () => {
     const f = fixture({ toml: VERCEL_TOML, syncExit: 3 });
     const { stdout, stderr, code } = sync(f, "vercel");

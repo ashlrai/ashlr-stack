@@ -155,7 +155,7 @@ async function runRemoveOne(serviceName: string, keepRemote: boolean): Promise<v
   const config = await readConfig();
   const entry = getService(config, serviceName);
   if (!entry) {
-    outroError(notInStackMessage(serviceName, Object.keys(config.services)));
+    outroError(notInStackMessage(serviceName, config.services));
     return;
   }
 
@@ -269,7 +269,7 @@ async function runRemoveJson(
       return;
     }
     if (!getService(config, service)) {
-      fail(notInStackMessage(service, Object.keys(config.services)));
+      fail(notInStackMessage(service, config.services));
       return;
     }
     targets = [service];

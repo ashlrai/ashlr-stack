@@ -595,15 +595,15 @@ export async function buildInfoJson(service: string, cwd?: string): Promise<Info
     "./entry-env-report.ts"
   );
   let entry: ReturnType<typeof getService>;
-  let configured: string[] = [];
+  let services: Record<string, { provider: string }> = {};
   try {
     const config = await readConfig(cwd);
-    configured = Object.keys(config.services);
+    services = config.services;
     entry = getService(config, service);
   } catch (err) {
     return fail(explainUnexpected(err));
   }
-  if (!entry) return fail(notInStackMessage(service, configured));
+  if (!entry) return fail(notInStackMessage(service, services));
   let provider: Awaited<ReturnType<typeof getProvider>>;
   try {
     provider = await getProvider(entry.provider, service);

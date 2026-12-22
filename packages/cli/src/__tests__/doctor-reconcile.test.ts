@@ -105,6 +105,46 @@ describe("doctor --reconcile", () => {
     expect(out).toContain("No drift");
   });
 
+  it("a renamed service still used in source is neither orphan nor untracked", () => {
+    // `[services.db]` with `provider = "supabase"` and supabase in package.json:
+    // drift is judged on the provider, so this is clean, and doctor must not
+    // advise `stack remove db` (deleting a live service) or `stack add supabase`.
+    const dir = mkTmp();
+    writeFileSync(
+      join(dir, ".stack.toml"),
+      '[stack]\nversion = "1"\n\n[services.db]\nprovider = "supabase"\nsecrets = []\n',
+    );
+    writeFileSync(join(dir, ".stack.local.toml"), '[stack]\nproject_id = "stk_test01"\n');
+    writePackageJson(dir, { supabase: ["@supabase/supabase-js"] });
+
+    const human = runCli(["doctor", "--reconcile"], dir);
+    expect(human.code).toBe(0);
+    expect(human.stdout + human.stderr).toContain("No drift");
+    expect(human.stdout + human.stderr).not.toContain("stack remove db");
+
+    const json = runCli(["doctor", "--reconcile", "--json"], dir);
+    expect(json.code).toBe(0);
+    const report = JSON.parse(json.stdout);
+    expect(report.configured).toEqual(["db"]);
+    expect(report.detected).toEqual(["supabase"]);
+    expect(report.orphans).toEqual([]);
+    expect(report.untracked).toEqual([]);
+  });
+
+  it("a renamed service whose provider left source is an orphan by its service name", () => {
+    const dir = mkTmp();
+    writeFileSync(
+      join(dir, ".stack.toml"),
+      '[stack]\nversion = "1"\n\n[services.db]\nprovider = "supabase"\nsecrets = []\n',
+    );
+    writeFileSync(join(dir, ".stack.local.toml"), '[stack]\nproject_id = "stk_test01"\n');
+    writePackageJson(dir, {});
+
+    const { stdout, stderr, code } = runCli(["doctor", "--reconcile"], dir);
+    expect(code).toBe(2);
+    expect(stdout + stderr).toContain("stack remove db");
+  });
+
   it("both orphan and untracked in same project", () => {
     const dir = mkTmp();
     // clerk is configured but not in source; resend is in source but not configured

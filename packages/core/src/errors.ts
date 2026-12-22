@@ -565,16 +565,30 @@ export interface JsonError {
 /**
  * The error for a service name that is not in .stack.toml. Names what is
  * configured (or says nothing is), so the caller can retry with a real name
- * instead of running `stack list` first.
+ * instead of running `stack list` first. Pass the services table, not just
+ * the names, and a provider name (`supabase`) points at the service that
+ * uses it (`[services.db]` with `provider = "supabase"`).
  */
-export function notInStackMessage(service: string, configured: string[]): string {
+export function notInStackMessage(
+  service: string,
+  services: readonly string[] | Readonly<Record<string, { provider: string }>>,
+): string {
+  const table = Array.isArray(services)
+    ? undefined
+    : (services as Record<string, { provider: string }>);
+  const configured = table ? Object.keys(table) : [...(services as readonly string[])];
   if (configured.length === 0) {
     return `${service} is not in this stack, which has no services yet. Add one with \`stack add <provider>\` (see \`stack providers\`).`;
   }
+  const usesProvider = table && configured.find((name) => table[name].provider === service);
   // Case-insensitive, within two edits: `Supabase` and `supabse` both name supabase.
   const near = closestName(service, configured);
-  const hint = near ? ` Did you mean ${near}?` : "";
-  return `${service} is not in this stack.${hint} Configured services: ${[...configured].sort().join(", ")}.`;
+  const hint = usesProvider
+    ? ` Did you mean ${usesProvider}? It uses provider ${service}.`
+    : near
+      ? ` Did you mean ${near}?`
+      : "";
+  return `${service} is not in this stack.${hint} Configured services: ${configured.sort().join(", ")}.`;
 }
 
 export function jsonError(err: unknown): JsonError {

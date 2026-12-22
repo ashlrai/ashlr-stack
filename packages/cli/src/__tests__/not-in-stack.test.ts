@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { notInStackMessage } from "../lib/not-in-stack.ts";
 import { CLI_ENTRY, tmpDirs } from "./_cli.ts";
@@ -50,6 +50,19 @@ describe("notInStackMessage", () => {
     );
   });
 
+  it("points a provider name at the renamed service that uses it", () => {
+    // `[services.db]` with `provider = "supabase"`: `supabase` is not a
+    // service name, but the caller plainly means db.
+    const services = { db: { provider: "supabase" }, openai: { provider: "openai" } };
+    expect(notInStackMessage("supabase", services)).toBe(
+      "supabase is not in this stack. Did you mean db? It uses provider supabase. Configured services: db, openai.",
+    );
+    // Without a provider match the table behaves like the name list.
+    expect(notInStackMessage("nosuch", services)).toBe(
+      "nosuch is not in this stack. Configured services: db, openai.",
+    );
+  });
+
   it("points at stack add when nothing is configured", () => {
     expect(notInStackMessage("openai", [])).toContain("no services yet");
     expect(notInStackMessage("openai", [])).toContain("stack add <provider>");
@@ -72,6 +85,31 @@ describe("unknown service names", () => {
       const { out, code } = run([cmd, "nosuch"], dir, tmp());
       expect(code).toBe(1);
       expect(out).toContain("nosuch is not in this stack. Configured services: openai.");
+    });
+  }
+});
+
+describe("a provider name for a renamed service", () => {
+  /** A stack whose supabase service is called `db`. */
+  function renamedProject(): string {
+    const d = tmp();
+    writeFileSync(
+      join(d, ".stack.toml"),
+      '[stack]\nversion = "1"\n\n[services.db]\nprovider = "supabase"\nresource_id = "proj_db"\nsecrets = []\n',
+    );
+    return d;
+  }
+  const HINT = "supabase is not in this stack. Did you mean db? It uses provider supabase.";
+
+  for (const args of [["remove"], ["remove", "--json"], ["open"], ["info"], ["info", "--json"]]) {
+    it(`stack ${args.join(" ")} supabase names db, exits 1 and changes nothing`, () => {
+      const dir = renamedProject();
+      const before = readFileSync(join(dir, ".stack.toml"), "utf8");
+      const { out, code } = run([args[0], "supabase", ...args.slice(1)], dir, tmp());
+      expect(code).toBe(1);
+      expect(out).toContain(HINT);
+      // `remove` resolves names only; a provider name never deletes a service.
+      expect(readFileSync(join(dir, ".stack.toml"), "utf8")).toBe(before);
     });
   }
 });

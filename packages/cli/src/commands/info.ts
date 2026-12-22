@@ -39,7 +39,7 @@ export const infoCommand = defineCommand({
     const config = await readConfig();
     const entry = getService(config, String(args.service));
     if (!entry) {
-      outroError(notInStackMessage(String(args.service), Object.keys(config.services)));
+      outroError(notInStackMessage(String(args.service), config.services));
       return;
     }
 
