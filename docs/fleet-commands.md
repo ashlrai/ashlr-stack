@@ -125,7 +125,28 @@ The merge target defaults to the local `origin/HEAD` reference, falling back to 
 
 Sizes sum filesystem allocated blocks, including ignored files, directory metadata and each worktree's `.git` entry. The main worktree usually includes the shared Git object store; linked worktrees do not. Symlinks are counted but not followed, and hard links are counted for each directory entry. Sizes are estimates, not guaranteed reclaimable space. An incomplete scan is marked with `+` in text and `complete: false` in JSON; its bytes are a lower bound. Missing registered paths are included with an incomplete size and unknown dirty state.
 
-`stack fleet-gc` classifies the job worktrees themselves; its rules are in the [safe fleet worktree GC proposal](worktree-gc-proposal.md).
+## Worktree GC report
+
+`stack fleet-gc` classifies the job worktrees directly under the worktree root (default `~/Projects/ashlrai/wt`) against fleet state in `~/.ashlr-runs` and each owning repository's `git worktree list`. It is always a dry run. It deletes, moves, fetches and prunes nothing, and there is no delete or quarantine mode. Collection stays with the dispatcher's lock-aware reapers (`dispatchd.py`, `reap-one.sh`, `reap-merged.sh`), whose gates this report mirrors.
+
+Each entry is `preserve`, with every reason found, or `collect-candidate`, with its evidence `basis`. An entry is a candidate only when all of these hold:
+
+- Its name is a valid job id, and `<runs>/<job>.base` records a 40-hex base SHA, a branch and a worktree path that resolves to this entry.
+- There is no liveness or claim signal: no `.dispatched`, `.reaping` or lock file, no pid file (live, stale or unreadable), no keep, kept or reaping status, no queued job, and no activity in the last 15 minutes.
+- It has one evidence basis:
+  - `result-pr`: the last `RESULT` line in `<job>.publish` is a well-formed PR URL.
+  - `result-empty`: the last `RESULT` line is `RESULT EMPTY`.
+  - `done-noop`: the dispatcher recorded a precheck skip for the job.
+  - `empty-inferred`: there is no publish record, and the job log ends with a finished-run marker and has stopped growing.
+
+  Any other last `RESULT` line (archived, denied, abort or unrecognised) preserves as `kept-supervisor:<class>`.
+- It is a registered, unlocked, non-prunable linked worktree, and `lsof` shows no process holding it.
+- It is not on the hold list or a publish queue. `codex/*` branches always preserve, and so do `claude/*` branches without a PR. A `claude/*` PR must have been published at least 30 minutes ago.
+- The tree is clean. For `result-pr`, HEAD must be reachable from a remote-tracking ref. For the other bases, HEAD and the tree must equal the recorded base. For `empty-inferred`, ignored files are allowed only under build directories such as `node_modules`, `dist` and `coverage`.
+- It has been idle for at least `--reapIdleHours` (default 2) for `result-pr`, or `--emptyIdleHours` (default 6) otherwise. Idle time is measured from the newest of the run markers and a full walk of the tree.
+- For `result-pr`, `gh pr view` reports the PR as `MERGED` or `CLOSED`.
+
+Unknown, unreadable or contradictory evidence preserves the entry. That covers a git or `gh` error or timeout, a missing `lsof`, an incomplete tree walk, an unreadable hold list, and running out of `--budgetSeconds` or `--ghMax`. The JSON report (`schemaVersion: 1`, `mode: "dry-run"`) gives counts by class, basis, reason and `RESULT` class, the status of every `sources` file it read, `scan.complete`, and registered worktrees whose directories are missing (`staleRegistrations`). A candidate is not an instruction to delete anything, because the reapers re-check every gate under their own locks.
 
 ## Repo hygiene report
 

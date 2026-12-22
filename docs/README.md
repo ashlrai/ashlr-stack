@@ -37,9 +37,8 @@ Many docs below are dated snapshots, research notes or proposals. Each one says 
 
 The fleet commands read the state of the agent fleet that works on the Ashlr repos.
 
-- [Fleet commands](fleet-commands.md): what each `fleet-*` command reads and reports, plus the worktree disk, repo hygiene and outcome trends reports and job run records.
+- [Fleet commands](fleet-commands.md): what each `fleet-*` command reads and reports, plus the worktree disk, worktree GC, repo hygiene and outcome trends reports and job run records.
 - [Fleet job prompts](fleet-job-prompts.md).
-- [Safe fleet worktree GC proposal](worktree-gc-proposal.md): the rules behind `stack fleet-gc`.
 
 ## Phantom wiring in `stack apply`
 

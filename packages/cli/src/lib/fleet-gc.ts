@@ -49,7 +49,7 @@ export function ghBinaryCandidates(
  *
  * Nothing here mutates: no deletes, no git writes, no fetches, no prunes. Actual
  * collection stays with the dispatcher's lock-aware reapers; see
- * docs/worktree-gc-proposal.md.
+ * docs/fleet-commands.md#worktree-gc-report.
  */
 
 /** Job ids in the dispatcher's accepted shape (reap-merged bad_name rejects leading dots). */
