@@ -95,6 +95,64 @@ describe("addService full loop", () => {
     Reflect.deleteProperty(providers, "stubsvc");
   });
 
+  test("a provider used by a differently named service is attached to that service, not added twice", async () => {
+    // `[services.db]` with `provider = "stubdb"`: the shape a fresh clone has
+    // when the committed service name is not the provider name.
+    const config = emptyConfig();
+    config.services.db = {
+      provider: "stubdb",
+      secrets: ["STUBDB_URL"],
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    await writeConfig(config, cwd);
+    providers.stubdb = async () => ({
+      name: "stubdb",
+      displayName: "Stub DB",
+      category: "database",
+      authKind: "api_key",
+      async login() {
+        return { token: "stub-token" };
+      },
+      async provision(_ctx, _auth, opts) {
+        const id = opts.existingResourceId ?? "stubdb-new";
+        return { id, displayName: id };
+      },
+      async materialize() {
+        return { secrets: { STUBDB_URL: "https://stubdb.example.com" } };
+      },
+    });
+    const { readConfig } = await import("../config.ts");
+
+    try {
+      // Without --use the provider is already in the stack, under `db`.
+      const refused = await addService({ providerName: "stubdb", cwd, interactive: false }).catch(
+        (err: Error) => err,
+      );
+      expect(refused).toMatchObject({ code: "SERVICE_ALREADY_ADDED" });
+      expect((refused as Error).message).toContain("`stack info db`");
+      expect((refused as Error).message).toContain("`stack remove db`");
+      expect(await readVault(h.dir)).toEqual({});
+
+      // `stack add stubdb --use <id>`, the fix `stack doctor` and `stack info`
+      // name for a service with no resource id on this machine.
+      await addService({
+        providerName: "stubdb",
+        existingResourceId: "stubdb-existing",
+        cwd,
+        interactive: false,
+      });
+      const after = await readConfig(cwd);
+      expect(Object.keys(after.services)).toEqual(["db"]);
+      expect(after.services.db).toMatchObject({
+        provider: "stubdb",
+        resource_id: "stubdb-existing",
+        secrets: ["STUBDB_URL"],
+      });
+    } finally {
+      Reflect.deleteProperty(providers, "stubdb");
+    }
+  });
+
   test("stack apply reports every missing value without writing placeholders", async () => {
     const vault = { NEON_API_KEY: "existing-value", UNRELATED_KEY: "keep-me" };
     writeFileSync(h.vaultPath, JSON.stringify(vault));

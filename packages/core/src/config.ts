@@ -345,6 +345,17 @@ export function getService(config: StackConfig, name: string): ServiceEntry | un
   return Object.hasOwn(config.services, name) ? config.services[name] : undefined;
 }
 
+/**
+ * The name of the service that uses `provider`: the service named after it,
+ * else the first whose `provider` field is it (`[services.db]` with
+ * `provider = "supabase"`). Commands that take a provider name look the
+ * service up here, so a renamed service is found instead of duplicated.
+ */
+export function serviceNameForProvider(config: StackConfig, provider: string): string | undefined {
+  if (Object.hasOwn(config.services, provider)) return provider;
+  return Object.keys(config.services).find((name) => config.services[name].provider === provider);
+}
+
 function setOwnProperty<T>(target: Record<string, T>, key: string, value: T): void {
   // Keys are data, including __proto__; never invoke prototype setters.
   Object.defineProperty(target, key, {

@@ -1,5 +1,11 @@
 import { resolve } from "node:path";
-import { emptyConfig, hasConfig, readConfig, writeConfig } from "@ashlr/stack-core/config";
+import {
+  emptyConfig,
+  hasConfig,
+  readConfig,
+  serviceNameForProvider,
+  writeConfig,
+} from "@ashlr/stack-core/config";
 import { buildScanReport } from "@ashlr/stack-core/detect-source";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
@@ -144,7 +150,7 @@ export const scanCommand = defineCommand({
 
     for (const h of filtered) {
       if (!registered.has(h.provider)) continue;
-      if (config.services[h.provider]) {
+      if (serviceNameForProvider(config, h.provider)) {
         prompts.log.info(colors.dim(`${h.provider}: already in stack, skipping`));
         continue;
       }
