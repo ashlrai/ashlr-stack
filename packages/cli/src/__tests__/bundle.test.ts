@@ -123,19 +123,26 @@ describe("@ashlr/stack-core imports", () => {
     expect(offenders.map((file) => file.slice(packageDir.length + 1))).toEqual([]);
   });
 
-  test("a fleet report command loads no provisioning code", () => {
+  // Read-only commands whose module statically loads no provisioning code:
+  // the pipeline, the Phantom client (child_process) and the TOML parser
+  // load only when a subcommand that needs them runs. `stack templates`
+  // (list) paid ~7 ms per run for `templates apply`'s imports.
+  test.each([
+    ["fleetWasteCommand", "../core/src/fleet/is-record.ts", ["smol-toml/"]],
+    ["templatesCommand", "../core/src/templates.ts", []],
+  ])("%s loads no provisioning code", (command, uses, alsoAbsent) => {
     // src/build.ts names chunks by hash only, so find the chunk through the
     // command it exports.
     const chunk = entry.match(
-      /import\("\.\/([\w-]+\.js)"\)\.then\(\(m\) => m\.fleetWasteCommand\)/,
+      new RegExp(`import\\("\\./([\\w-]+\\.js)"\\)\\.then\\(\\(m\\) => m\\.${command}\\)`),
     )?.[1];
     expect(chunk).toBeDefined();
     // Bun heads each bundled module with a `// <source path>` comment.
     const modules = [...staticClosure(chunk).values()].flatMap((text) =>
       [...text.matchAll(/^\/\/ (\S+\.[cm]?[jt]s)$/gm)].map((match) => match[1]),
     );
-    expect(modules).toContain("../core/src/fleet/is-record.ts");
-    for (const heavy of ["core/src/pipeline.ts", "core/src/phantom.ts", "smol-toml/"]) {
+    expect(modules).toContain(uses);
+    for (const heavy of ["core/src/pipeline.ts", "core/src/phantom.ts", ...alsoAbsent]) {
       expect(modules.filter((module) => module.includes(heavy))).toEqual([]);
     }
   });

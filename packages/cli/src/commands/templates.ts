@@ -1,15 +1,5 @@
-import {
-  emptyConfig,
-  hasConfig,
-  readConfig,
-  serviceNameForProvider,
-  writeConfig,
-} from "@ashlr/stack-core/config";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
-import { assertPhantomInstalled } from "@ashlr/stack-core/phantom";
-import { addService } from "@ashlr/stack-core/pipeline";
-import { listProviderNames } from "@ashlr/stack-core/providers";
 import { buildTemplatesReport, templatesLines } from "@ashlr/stack-core/reports";
 import { listTemplates, loadTemplate } from "@ashlr/stack-core/templates";
 import { defineCommand, runCommand } from "citty";
@@ -69,6 +59,21 @@ export const templatesCommand = defineCommand({
           outroError(unknownTemplateMessage(name));
           return;
         }
+
+        // Loaded here, not at the top: `stack templates` (list) is the common
+        // path, and the provisioning pipeline plus the Phantom client
+        // (child_process) cost it about 7 ms per run for code it never calls.
+        const [
+          { emptyConfig, hasConfig, readConfig, serviceNameForProvider, writeConfig },
+          { assertPhantomInstalled },
+          { addService },
+          { listProviderNames },
+        ] = await Promise.all([
+          import("@ashlr/stack-core/config"),
+          import("@ashlr/stack-core/phantom"),
+          import("@ashlr/stack-core/pipeline"),
+          import("@ashlr/stack-core/providers"),
+        ]);
 
         try {
           await assertPhantomInstalled();
