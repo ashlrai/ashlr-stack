@@ -71,6 +71,17 @@ const sync = (f: Fixture, platform: string) =>
   runCli(["sync", "--platform", platform], f.project, f.env, { timeout: 20_000, fallbackCode: -1 });
 
 describe("stack sync", () => {
+  it("finds a renamed service by its provider", () => {
+    const f = fixture({
+      toml: VERCEL_TOML.replace("[services.vercel]", "[services.web]"),
+    });
+    const { code } = sync(f, "vercel");
+    expect(code).toBe(0);
+    expect(callLog(f).filter((l) => l.startsWith("sync"))).toEqual([
+      "sync --platform vercel --project prj_sync123",
+    ]);
+  });
+
   it("suggests the nearest platform for a typo", () => {
     const f = fixture({ phantom: false });
     const { stdout, stderr, code } = sync(f, "verce");

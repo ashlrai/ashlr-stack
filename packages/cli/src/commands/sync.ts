@@ -1,4 +1,4 @@
-import { readConfig } from "@ashlr/stack-core/config";
+import { getService, readConfig, serviceNameForProvider } from "@ashlr/stack-core/config";
 import { closestName } from "@ashlr/stack-core/errors";
 import { syncToPlatform } from "@ashlr/stack-core/phantom";
 import { defineCommand } from "citty";
@@ -33,7 +33,10 @@ export const syncCommand = defineCommand({
     }
     await requirePhantom();
     const config = await readConfig();
-    const entry = config.services[args.platform];
+    // The service may be named differently (`[services.web]` with
+    // `provider = "vercel"`), so look it up by provider.
+    const serviceName = serviceNameForProvider(config, args.platform);
+    const entry = serviceName ? getService(config, serviceName) : undefined;
     if (!entry?.resource_id) {
       outroError(
         `No ${args.platform} project in .stack.toml, so there is nowhere to sync to. Run \`stack add ${args.platform}\`, then \`stack sync --platform ${args.platform}\` again.`,
