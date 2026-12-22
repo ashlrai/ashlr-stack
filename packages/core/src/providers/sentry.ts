@@ -10,7 +10,15 @@ import type {
   ProvisionOpts,
   Resource,
 } from "./_base.ts";
-import { bearerHeaders, patLogin, stringFields, tryRevealSecret, verifyJson } from "./_helpers.ts";
+import {
+  bearerHeaders,
+  httpHealthDetail,
+  noResourceDetail,
+  patLogin,
+  stringFields,
+  tryRevealSecret,
+  verifyJson,
+} from "./_helpers.ts";
 
 /**
  * Sentry — error tracking. v1 uses an Auth Token (users create one at
@@ -23,6 +31,7 @@ import { bearerHeaders, patLogin, stringFields, tryRevealSecret, verifyJson } fr
 
 const API = "https://sentry.io/api/0";
 const TOKEN_SECRET = "SENTRY_AUTH_TOKEN";
+const RESOURCE_ID_SHAPE = "<org-slug>/<project-slug>";
 
 const sentry: Provider = {
   name: "sentry",
@@ -109,9 +118,14 @@ const sentry: Provider = {
   async healthcheck(ctx, entry: ServiceEntry): Promise<HealthStatus> {
     const token = await tryRevealSecret(TOKEN_SECRET, ctx);
     if (!token) return { kind: "error", detail: `${TOKEN_SECRET} missing from vault` };
-    if (!entry.resource_id) return { kind: "warn", detail: "no resource_id" };
+    if (!entry.resource_id)
+      return { kind: "warn", detail: noResourceDetail("sentry", RESOURCE_ID_SHAPE) };
     const ref = parseResourceId(entry.resource_id);
-    if (!ref) return { kind: "error", detail: "resource_id is not `org-slug/project-slug`" };
+    if (!ref)
+      return {
+        kind: "error",
+        detail: `resource id ${JSON.stringify(entry.resource_id)} is not \`org-slug/project-slug\`. Attach it again with \`stack add sentry --use ${RESOURCE_ID_SHAPE}\`.`,
+      };
     const { orgSlug, projectSlug } = ref;
     const start = Date.now();
     // Idempotent GET — retry transient 429/5xx so a Sentry hiccup doesn't
@@ -120,7 +134,9 @@ const sentry: Provider = {
       headers: bearerHeaders(token),
     });
     const latencyMs = Date.now() - start;
-    return res.ok ? { kind: "ok", latencyMs } : { kind: "error", detail: `HTTP ${res.status}` };
+    return res.ok
+      ? { kind: "ok", latencyMs }
+      : { kind: "error", detail: httpHealthDetail(res.status, "sentry", entry.resource_id) };
   },
 
   dashboardUrl(entry: ServiceEntry): string {

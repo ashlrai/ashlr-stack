@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyConfig, writeConfig } from "../config.ts";
@@ -35,6 +35,35 @@ describe("cross-project registry", () => {
     expect(projects.length).toBe(1);
     expect(projects[0].path).toBe(cwd);
     expect(projects[0].template).toBe("auto");
+  });
+
+  // A hand-edited or older registry must not surface as "looks like a Stack
+  // bug": anything unusable in this cache is dropped and rebuilt.
+  test("a registry of the wrong shape reads as its usable entries", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "stack-shape-reg-"));
+    await writeConfig(emptyConfig(), cwd);
+    const good = (await listProjects())[0];
+    for (const projects of [
+      "x",
+      { a: 1 },
+      null,
+      [5, null, "p", { name: "no-path" }, { path: cwd }],
+    ]) {
+      writeFileSync(registryPath(), JSON.stringify({ version: "1", projects }));
+      expect(await listProjects()).toEqual([]);
+      expect(await findProjectByName("no-path")).toBeUndefined();
+      expect(await unregisterProject(cwd)).toBe(false);
+    }
+    writeFileSync(registryPath(), JSON.stringify({ projects: [7, good, { name: "x" }] }));
+    expect(await listProjects()).toEqual([good]);
+    writeFileSync(registryPath(), "[]");
+    expect(await listProjects()).toEqual([]);
+    writeFileSync(registryPath(), "null");
+    expect(await listProjects()).toEqual([]);
+    // Registering over a damaged file rewrites it whole.
+    writeFileSync(registryPath(), JSON.stringify({ projects: "x" }));
+    expect((await registerProject(cwd))?.path).toBe(cwd);
+    expect((await listProjects()).map((p) => p.path)).toEqual([cwd]);
   });
 
   test("registerProject noops on directories without .stack.toml", async () => {

@@ -76,7 +76,7 @@ const cloudflare: Provider = {
   },
 
   healthcheck(ctx, _entry: ServiceEntry): Promise<HealthStatus> {
-    return credentialHealth(ctx, TOKEN_SECRET, verifyToken, "token invalid");
+    return credentialHealth(ctx, "cloudflare", TOKEN_SECRET, verifyToken, "token");
   },
 
   dashboardUrl(entry: ServiceEntry): string {

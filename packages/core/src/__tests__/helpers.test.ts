@@ -136,20 +136,26 @@ describe("provider helpers", () => {
   test("credentialHealth reports a missing, rejected and accepted credential", async () => {
     const ctx = ctxWith("");
     expect(
-      await credentialHealth(ctx, "NEVER_STORED_KEY", async () => true, "token invalid"),
+      await credentialHealth(ctx, "acme", "NEVER_STORED_KEY", async () => true, "token"),
     ).toEqual({ kind: "error", detail: "NEVER_STORED_KEY missing from vault" });
+    // Phantom never replaces a stored secret, so the fix names both commands.
     expect(
-      await credentialHealth(ctx, "PRESENT_KEY", async () => undefined, "token invalid"),
-    ).toEqual({ kind: "error", detail: "token invalid" });
+      await credentialHealth(ctx, "acme", "PRESENT_KEY", async () => undefined, "token"),
+    ).toEqual({
+      kind: "error",
+      detail:
+        "token did not verify: acme rejected it, or could not be reached. Retry when online; if it was revoked, run `phantom remove PRESENT_KEY` in your terminal, then `stack login acme`.",
+    });
     const seen: string[] = [];
     const ok = await credentialHealth(
       ctx,
+      "acme",
       "PRESENT_KEY",
       async (value) => {
         seen.push(value);
         return { id: "u1" };
       },
-      "token invalid",
+      "token",
     );
     expect(ok).toMatchObject({ kind: "ok" });
     expect(seen).toEqual(["hello-world"]);

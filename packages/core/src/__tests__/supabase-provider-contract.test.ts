@@ -138,7 +138,8 @@ describe("supabase provider contract (mocked fetch)", () => {
     expect(down).toMatchObject({ detail: expect.stringContaining("abcdefghij.supabase.co") });
     expect(await supabase.healthcheck?.(ctx, entry())).toEqual({
       kind: "error",
-      detail: "missing resource_id",
+      detail:
+        "no resource id recorded on this machine. Attach the existing resource with `stack add supabase --use <project-ref>`.",
     });
     h.cleanup();
     h = setupFakePhantom({}, { legacyHeadlessReveal: true });

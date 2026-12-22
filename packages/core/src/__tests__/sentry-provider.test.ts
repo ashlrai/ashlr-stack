@@ -216,7 +216,13 @@ describe("sentry healthcheck and dashboard", () => {
     await addSecret("SENTRY_AUTH_TOKEN", "synthetic-cached");
     expect(await sentry.healthcheck?.(ctx(), entry())).toEqual({
       kind: "warn",
-      detail: "no resource_id",
+      detail:
+        "no resource id recorded on this machine. Attach the existing resource with `stack add sentry --use <org-slug>/<project-slug>`.",
+    });
+    expect(await sentry.healthcheck?.(ctx(), entry("not-a-pair"))).toEqual({
+      kind: "error",
+      detail:
+        'resource id "not-a-pair" is not `org-slug/project-slug`. Attach it again with `stack add sentry --use <org-slug>/<project-slug>`.',
     });
   });
 
@@ -227,7 +233,8 @@ describe("sentry healthcheck and dashboard", () => {
     expect((await sentry.healthcheck?.(ctx(), entry("acme/web")))?.kind).toBe("ok");
     expect(await sentry.healthcheck?.(ctx(), entry("acme/gone"))).toEqual({
       kind: "error",
-      detail: "HTTP 404",
+      detail:
+        "acme/gone not found (deleted, or owned by another account). Attach the right resource with `stack add sentry --use <id>`, or drop the service with `stack remove sentry`.",
     });
   });
 

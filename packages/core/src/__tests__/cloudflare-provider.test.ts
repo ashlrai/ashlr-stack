@@ -101,7 +101,11 @@ describe("cloudflare provider (mocked fetch)", () => {
         secrets: ["CLOUDFLARE_API_TOKEN"],
         created_at: new Date().toISOString(),
       }),
-    ).toEqual({ kind: "error", detail: "token invalid" });
+    ).toEqual({
+      kind: "error",
+      detail:
+        "token did not verify: cloudflare rejected it, or could not be reached. Retry when online; if it was revoked, run `phantom remove CLOUDFLARE_API_TOKEN` in your terminal, then `stack login cloudflare`.",
+    });
     await expect(cloudflare.login(ctx)).rejects.toMatchObject({ code: "CLOUDFLARE_AUTH_REQUIRED" });
     expect(requests).toBe(2);
   });

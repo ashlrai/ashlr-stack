@@ -71,5 +71,13 @@ describe("one next step from doctor", () => {
     expect(reportsEnvelope(native, true).next_step.command).toBe("phantom agent doctor");
     expect(reportsEnvelope(native, false, true).next_step.command).toBe("stack doctor --all --fix");
     expect(reportsEnvelope({ reports: [] }, false).next_step.command).toBe("stack providers");
+    // What failed is beyond `--fix` (or it already ran): never loop back to it.
+    expect(reportsEnvelope(native, false, false, false).next_step).toEqual({
+      summary: "Apply the fix named on each failed check, then check again.",
+      command: "stack doctor",
+    });
+    expect(reportsEnvelope(native, false, true, false).next_step.command).toBe(
+      "stack doctor --all",
+    );
   });
 });

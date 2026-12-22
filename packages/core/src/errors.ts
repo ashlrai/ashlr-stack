@@ -60,7 +60,7 @@ export function fixHintFor(code: string): string | undefined {
   if (code.endsWith("_DELETE_UNCONFIRMED") || code.endsWith("_DELETE_FAILED"))
     return `Check the resource in the ${provider} dashboard; Stack kept your local config, so retry once it is gone or reachable.`;
   if (
-    /^(SUPABASE_(ORGS|PROJECT|KEYS)_FAILED|TURSO_TOKEN_FAILED|SENTRY_API_ERROR|VERCEL_API_ERROR)$/.test(
+    /^(SUPABASE_(ORGS|PROJECT|KEYS)_FAILED|TURSO_TOKEN_FAILED|SENTRY_API_ERROR|VERCEL_API_ERROR|NEON_API_ERROR)$/.test(
       code,
     )
   )
@@ -154,7 +154,7 @@ export class StackError extends Error {
  * Why a provider API refused, and the fix, by HTTP status. Undefined for a
  * status that says nothing on its own (400, 404, 422, ...).
  */
-function httpStatusFix(status: number, provider: string): string | undefined {
+export function httpStatusFix(status: number, provider: string): string | undefined {
   if (status === 401)
     return `The stored ${provider} credential was rejected (expired or revoked). Run \`stack login ${provider}\`, then retry.`;
   if (status === 403)

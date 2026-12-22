@@ -11,7 +11,7 @@ import type {
   Resource,
 } from "./_base.ts";
 import { acceptVerifiedExisting, storeProviderSecret } from "./_credential-stage.ts";
-import { promptSecret, tryRevealSecret } from "./_helpers.ts";
+import { promptSecret, tryRevealSecret, unverifiedCredentialDetail } from "./_helpers.ts";
 
 /**
  * AWS — v1 accepts an IAM access key pair (access key id + secret access key).
@@ -103,7 +103,15 @@ const aws: Provider = {
     const start = Date.now();
     const identity = await callStsIdentity(id, secret, region);
     const latencyMs = Date.now() - start;
-    return identity ? { kind: "ok", latencyMs } : { kind: "error", detail: "credentials invalid" };
+    return identity
+      ? { kind: "ok", latencyMs }
+      : {
+          kind: "error",
+          detail: unverifiedCredentialDetail("credentials", "aws", [
+            SECRET_ID_KEY,
+            SECRET_SECRET_KEY,
+          ]),
+        };
   },
 
   dashboardUrl(): string {

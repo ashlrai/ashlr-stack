@@ -100,7 +100,7 @@ const github: Provider = {
   },
 
   healthcheck(ctx, _entry: ServiceEntry): Promise<HealthStatus> {
-    return credentialHealth(ctx, TOKEN_SECRET, fetchUser, "token invalid");
+    return credentialHealth(ctx, "github", TOKEN_SECRET, fetchUser, "token");
   },
 
   dashboardUrl(): string {

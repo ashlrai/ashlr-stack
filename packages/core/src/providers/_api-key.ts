@@ -106,7 +106,7 @@ export function makeApiKeyProvider(spec: ApiKeyProviderSpec): Provider {
     async healthcheck(ctx, entry) {
       return spec.healthcheck
         ? spec.healthcheck(ctx, entry)
-        : credentialHealth(ctx, spec.secretName, spec.verify, "key invalid");
+        : credentialHealth(ctx, spec.name, spec.secretName, spec.verify, "key");
     },
 
     dashboardUrl() {

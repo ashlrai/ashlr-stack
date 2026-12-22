@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveResource } from "../src/resources.ts";
+import { readResource, resolveResource } from "../src/resources.ts";
 
 function message(fn: () => unknown): string {
   try {
@@ -52,4 +52,40 @@ describe("resolveResource", () => {
       path: join(cwd, ".stack.toml"),
     });
   });
+});
+
+describe("readResource", () => {
+  test("returns the text with the MIME type of the file", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "stack-mcp-read-"));
+    writeFileSync(join(cwd, ".stack.toml"), "[stack]\n");
+    writeFileSync(join(cwd, ".mcp.json"), "{}");
+    expect(readResource("stack://current/.stack.toml", cwd)).toEqual({
+      mimeType: "application/toml",
+      text: "[stack]\n",
+    });
+    expect(readResource("stack://current/.mcp.json", cwd).mimeType).toBe("application/json");
+  });
+
+  test("a directory of that name says so, with the fix", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "stack-mcp-read-"));
+    mkdirSync(join(cwd, ".mcp.json"));
+    const m = message(() => readResource("stack://current/.mcp.json", cwd));
+    expect(m).toBe(
+      `Cannot read ${join(cwd, ".mcp.json")}: it is a directory, not a file. Remove or rename it, then retry.`,
+    );
+    expect(m).not.toContain("EISDIR");
+  });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "an unreadable file names the path and the chmod",
+    () => {
+      const cwd = mkdtempSync(join(tmpdir(), "stack-mcp-read-"));
+      const path = join(cwd, ".stack.toml");
+      writeFileSync(path, "");
+      chmodSync(path, 0o000);
+      const m = message(() => readResource("stack://current/.stack.toml", cwd));
+      expect(m).toContain(`Cannot read ${path}: permission denied.`);
+      expect(m).toContain(`chmod u+r ${path}`);
+    },
+  );
 });

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Provider, ProviderContext } from "../providers/_base.ts";
+import { unverifiedCredentialDetail } from "../providers/_helpers.ts";
 import { type Harness, setupFakePhantom } from "./_harness.ts";
 
 /**
@@ -174,7 +175,7 @@ describe("api-key provider verify contracts", () => {
           });
           expect(await provider.healthcheck!(ctx(), {} as never)).toEqual({
             kind: "error",
-            detail: "key invalid",
+            detail: unverifiedCredentialDetail("key", spec.name, [spec.secretName]),
           });
         });
 
@@ -194,7 +195,11 @@ describe("api-key provider verify contracts", () => {
 
           const status = await (await spec.load()).healthcheck!(ctx(), {} as never);
 
-          expect(status).toEqual({ kind: "error", detail: "key invalid" });
+          // The detail must not claim a rejection: it names both causes.
+          expect(status).toEqual({
+            kind: "error",
+            detail: `key did not verify: ${spec.name} rejected it, or could not be reached. Retry when online; if it was revoked, run \`phantom remove ${spec.secretName}\` in your terminal, then \`stack login ${spec.name}\`.`,
+          });
         });
       }
     });
@@ -220,7 +225,7 @@ describe("api-key provider verify contracts", () => {
 
         expect(await provider.healthcheck!(ctx(), {} as never)).toEqual({
           kind: "error",
-          detail: "key invalid",
+          detail: unverifiedCredentialDetail("key", "firebase", ["FIREBASE_SERVICE_ACCOUNT_JSON"]),
         });
         await expect(provider.login(ctx())).rejects.toMatchObject({
           code: "FIREBASE_AUTH_REQUIRED",

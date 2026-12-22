@@ -66,7 +66,15 @@ export function errorEnvelope(message: string, nextStep?: NextStep) {
   );
 }
 
-/** Service reachability reports. error -> fail; warn and unchecked -> warn. */
+/** Name of the check that stands in for a project whose config could not be read. */
+export const CONFIG_CHECK = ".stack.toml";
+
+/**
+ * Service reachability reports. error -> fail; warn and unchecked -> warn.
+ * `fixable` is false when `stack doctor --fix` cannot repair what failed (it
+ * already ran, the config is unreadable, or no resource id is recorded), so
+ * the next step must not send the user round the same loop.
+ */
 export function reportsEnvelope<
   T extends {
     reports: Array<{
@@ -74,7 +82,7 @@ export function reportsEnvelope<
       services: Array<{ name: string; status: string; detail?: string }>;
     }>;
   },
->(native: T, preflightRefused: boolean, all = false) {
+>(native: T, preflightRefused: boolean, all = false, fixable = true) {
   const checks: DoctorCheck[] = [];
   for (const r of native.reports) {
     for (const s of r.services) {
@@ -96,10 +104,15 @@ export function reportsEnvelope<
   const next_step: NextStep = preflightRefused
     ? { summary: "Review the secret safety checks.", command: "phantom agent doctor" }
     : status === "fail"
-      ? {
-          summary: "Try repairing the failed services.",
-          command: `stack doctor${all ? " --all" : ""} --fix`,
-        }
+      ? fixable
+        ? {
+            summary: "Try repairing the failed services.",
+            command: `stack doctor${all ? " --all" : ""} --fix`,
+          }
+        : {
+            summary: "Apply the fix named on each failed check, then check again.",
+            command: `stack doctor${all ? " --all" : ""}`,
+          }
       : services.length === 0
         ? PROVIDERS_STEP
         : services.some((s) => s.status === "unchecked" && s.detail?.includes("stored in Phantom"))
