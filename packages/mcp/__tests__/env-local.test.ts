@@ -66,9 +66,44 @@ describe("env tools served in-process", () => {
     }
   });
 
-  test("non-JSON forms still spawn the CLI", async () => {
-    expect(await runCatalogTool("stack_env_show", {}, dir)).toBeUndefined();
-    expect(await runCatalogTool("stack_env_diff", { json: false }, dir)).toBeUndefined();
+  test("stack_env_show text lists vault presence and orphans, names only", async () => {
+    const res = await runCatalogTool("stack_env_show", {}, dir);
+    expect(res?.code).toBe(0);
+    const out = res?.stdout ?? "";
+    expect(out).toContain("┌   stack env show (dev) ");
+    expect(out).toContain("● OPENAI_API_KEY");
+    expect(out).toContain("○ RESEND_API_KEY");
+    expect(out).toContain("missing");
+    expect(out).toContain("● LEFTOVER_TOKEN");
+    expect(out).toContain("└  2 declared · 2 in vault · 1 orphan(s)");
+    expect(out).not.toContain(SECRET_VALUE);
+  });
+
+  test("stack_env_diff text exits 1 with the fix when a secret is missing", async () => {
+    const res = await runCatalogTool("stack_env_diff", { json: false }, dir);
+    expect(res?.code).toBe(1);
+    expect(res?.stdout).toContain("○ RESEND_API_KEY");
+    expect(res?.stdout).toContain("1 declared secret(s) are not in the Phantom vault");
+  });
+
+  test("stack_env_diff text is clean when nothing is missing", async () => {
+    writeFileSync(
+      join(dir, ".stack.toml"),
+      `[stack]\nversion = "1"\n\n[services.openai]\nprovider = "openai"\nsecrets = ["OPENAI_API_KEY"]\n`,
+    );
+    const res = await runCatalogTool("stack_env_diff", {}, dir);
+    expect(res?.code).toBe(0);
+    expect(res?.stdout).toBe("┌   stack env diff \n│\n└  All declared secrets present.\n\n");
+  });
+
+  test("text forms spawn the CLI for a missing project so it prints the error", async () => {
+    const empty = mkdtempSync(join(tmpdir(), "stack-env-local-empty-"));
+    try {
+      expect(await runCatalogTool("stack_env_show", {}, empty)).toBeUndefined();
+      expect(await runCatalogTool("stack_env_diff", {}, empty)).toBeUndefined();
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
+    }
   });
 });
 

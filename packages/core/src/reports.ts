@@ -500,6 +500,83 @@ export async function buildEnvJson(opts: {
   }
 }
 
+/**
+ * `stack env show` after the intro banner: each declared secret's vault
+ * presence, then vault orphans. Shared with the MCP server, which serves the
+ * default (non-JSON) `stack_env_show` call in-process with `plain`.
+ */
+export function envShowHuman(
+  config: StackConfig,
+  vaultKeys: ReadonlySet<string>,
+  c: Paint = plain,
+): HumanBody {
+  const lines = [""];
+  for (const [name, entry] of Object.entries(config.services)) {
+    lines.push(`  ${c.bold(name)}`);
+    for (const slot of entry.secrets) {
+      const present = vaultKeys.has(slot);
+      const dot = present ? c.green("●") : c.red("○");
+      const value = present ? c.dim("(phm_…)") : c.red("missing");
+      lines.push(`    ${dot} ${slot.padEnd(30)} ${value}`);
+    }
+  }
+  const declared = new Set(Object.values(config.services).flatMap((e) => e.secrets));
+  const orphans = [...vaultKeys].filter((k) => !declared.has(k)).sort();
+  if (orphans.length > 0) {
+    lines.push("", c.dim("  orphans in vault (not referenced by any service):"));
+    for (const k of orphans) lines.push(`    ${c.yellow("●")} ${k}`);
+  }
+  lines.push("");
+  return {
+    lines,
+    outro: `${declared.size} declared · ${vaultKeys.size} in vault · ${orphans.length} orphan(s)`,
+  };
+}
+
+/**
+ * `stack env diff` after the intro banner. `ok` is false when a declared
+ * secret is missing: `outro` is then the error line and the command exits 1.
+ */
+export function envDiffHuman(
+  config: StackConfig,
+  vaultKeys: ReadonlySet<string>,
+  c: Paint = plain,
+): HumanBody & { ok: boolean } {
+  const missing = Object.values(config.services).flatMap((e) =>
+    e.secrets.filter((slot) => !vaultKeys.has(slot)),
+  );
+  if (missing.length === 0) return { lines: [], outro: "All declared secrets present.", ok: true };
+  return {
+    lines: missing.map((s) => `  ${c.red("○")} ${s}`),
+    outro: `${missing.length} declared secret(s) are not in the Phantom vault, so \`stack exec\` cannot inject them. Load them from a file with \`stack import --from .env\`, or run \`stack doctor --fix\` to re-provision the services.`,
+    ok: false,
+  };
+}
+
+/**
+ * The default (non-JSON) `stack env show|diff` output for the MCP server:
+ * the CLI's text for a readable project and an installed Phantom, else
+ * `undefined` so the caller runs the CLI for its own error output.
+ */
+export async function buildEnvHuman(opts: {
+  kind: "show" | "diff";
+  cwd?: string;
+}): Promise<(HumanBody & { ok: boolean; title: string }) | undefined> {
+  const { __resetPhantomCache, isPhantomInstalled, listSecrets, readConfig } = await import(
+    "./entry-env-report.ts"
+  );
+  if (!(await isPhantomInstalled())) {
+    __resetPhantomCache(); // the MCP server is long-lived: a later install must be found
+    return undefined;
+  }
+  const config = await readConfig(opts.cwd);
+  const vaultKeys = new Set(await listSecrets(opts.cwd));
+  // `--env` defaults to dev, which is always valid.
+  return opts.kind === "show"
+    ? { ...envShowHuman(config, vaultKeys), ok: true, title: "stack env show (dev)" }
+    : { ...envDiffHuman(config, vaultKeys), title: "stack env diff" };
+}
+
 export interface InfoJsonResult {
   payload: Record<string, unknown>;
   exitCode: 0 | 1;

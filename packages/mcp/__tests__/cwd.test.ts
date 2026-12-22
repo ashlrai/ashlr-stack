@@ -284,8 +284,8 @@ describe("cwd input: stdio server started in another directory", () => {
   }, 20_000);
 
   test("a cwd containing spaces reaches the invoked command intact", async () => {
-    // Human-format stack_env_show still spawns the CLI; the launcher records its spawn cwd.
-    await call("stack_env_show", { cwd: spacedDir });
+    // stack_doctor still spawns the CLI; the launcher records its spawn cwd.
+    await call("stack_doctor", { cwd: spacedDir });
     expect(readFileSync(join(root, "command-cwd"), "utf8").trimEnd()).toBe(spacedDir);
     // Human-format stack_deps is rendered in-process from the same directory.
     const result = await call("stack_deps", { cwd: spacedDir });

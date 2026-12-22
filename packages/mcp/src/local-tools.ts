@@ -15,7 +15,7 @@
  * Anything stateful (`recommend` with `save: true`, which writes a recipe
  * into the project `cwd`) still spawns the CLI unchanged. Non-JSON
  * `stack_list`, `stack_status`, `stack_providers`, `stack_templates_list`,
- * `stack_deps` and `stack_projects_list` render the CLI's text in-process
+ * `stack_deps`, `stack_projects_list`, `stack_env_show` and `stack_env_diff` render the CLI's text in-process
  * through the renderers the commands use (`@ashlr/stack-core/list`, `/human`,
  * `/reports`); other non-JSON invocations spawn.
  */
@@ -252,8 +252,21 @@ export async function runCatalogTool(
     }
     case "stack_env_show":
     case "stack_env_diff": {
-      if (input.json !== true) return undefined;
-      const { buildEnvJson } = await import("@ashlr/stack-core/reports");
+      const { buildEnvHuman, buildEnvJson } = await import("@ashlr/stack-core/reports");
+      if (input.json !== true) {
+        // Human text for a readable project and an installed Phantom; anything
+        // else spawns the CLI for its own error output.
+        const body = await buildEnvHuman({
+          kind: name === "stack_env_show" ? "show" : "diff",
+          cwd,
+        }).catch(() => undefined);
+        if (!body) return undefined;
+        return {
+          stdout: humanText(body.title, body.lines, body.outro),
+          stderr: "",
+          code: body.ok ? 0 : 1,
+        };
+      }
       const { payload, exitCode } = await buildEnvJson({
         kind: name === "stack_env_show" ? "show" : "diff",
         cwd,
