@@ -374,8 +374,23 @@ test("a lone TAP not ok line ending in # TODO reports no failures", () => {
   }
 });
 
-test("a TAP not ok line marked SKIP is not a failure", () => {
-  expect(firstFailingTest("not ok 1 - unavailable feature # SKIP")).toBeNull();
+test("a TAP not ok line marked SKIP is ignored before a real failure", () => {
+  for (const skipped of [
+    "not ok 1 - unavailable feature # SKIP",
+    "not ok 1 unavailable feature # SKIP",
+    "not ok 1 # SKIP",
+  ]) {
+    expect(firstFailingTest(skipped)).toBeNull();
+    expect(failingTests(skipped)).toEqual([]);
+    const lines = ["TAP version 13", skipped, "not ok 2 - real failure", "1..2"];
+    const ghLog = lines
+      .map((line) => `Tests\tRun\t2026-11-09T05:00:00.0000000Z \x1b[31m${line}\x1b[0m`)
+      .join("\r\n");
+    for (const log of [lines.join("\n"), ghLog]) {
+      expect(firstFailingTest(log)).toBe("real failure");
+      expect(failingTests(log)).toEqual(["real failure"]);
+    }
+  }
 });
 test("non-test failures and passing summaries remain unknown", () => {
   for (const log of [
