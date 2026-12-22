@@ -1,7 +1,5 @@
 # Fleet commands
 
-For the machinery and its verification limits, see the [fleet architecture map](fleet-architecture.md).
-
 The fleet commands report on the Ashlr build fleet: dispatch lanes,
 job outcomes, CI health and release lag. Lanes, pools and roles such as leader
 and dispatcher are resource-agnostic — any connected model, company or runner
@@ -39,7 +37,7 @@ listed here too, but that test only checks the `fleet-*.ts` files.
 | `fleet-stuck` | List open PRs by merge state, age and auto-merge status with server/ and lockfile path hints. |
 | `fleet-supply` | Report hourly launches, observed lane idle minutes, restock errors and UTF-8 queue splits. |
 | `fleet-waste` | Report per-lane launches, empty finishes, precheck skips by code and unfinished jobs. |
-| `worktree-disk` | Rank a repository's registered Git worktrees by allocated disk bytes, with merged and dirty state. See [Worktree disk report](worktree-disk.md). |
+| `worktree-disk` | Rank a repository's registered Git worktrees by allocated disk bytes, with merged and dirty state. See [Worktree disk report](#worktree-disk-report). |
 
 ## Flags
 
@@ -100,6 +98,49 @@ or unlisted resource) fall back to the implementer default without incrementing
 `capabilities.json` fall back to the implementer default and increment
 `sources.capabilitiesDropped` (a malformed or wrong-schema file sets
 `sources.capabilities` to `"invalid"` with `sources.capabilitiesDropped: 0`).
+
+## What the queue readers read
+
+These commands observe the fleet; the dispatcher itself lives outside this
+repository. With the default `--queue` (`~/.ashlr-runs/queue`):
+
+- `fleet-lanes` reads `slots.json`, `queue.jsonl` and `jobs.jsonl` and joins
+  records by job ID. It checks that `HOLD` exists but never reads it.
+- `fleet-graph` reads the same three files; `--router` replaces `queue.jsonl`.
+- `fleet-bets` joins the leader ledger `router-queue.md`, `ready.tsv` and
+  `~/.ashlr-runs/metrics/jobs.jsonl`.
+- `fleet-supply` reads `queue.jsonl` and `slots.json`, plus `dispatchd.log` and
+  `restock-author.log` beside the queue directory.
+
+Lane names, targets and tiers are runtime configuration. A missing or
+unreadable input can yield unknown values, and an idle reason is a
+diagnostic from these files, not proof that a lane can or cannot launch. Do not
+create or remove a hold because of a report.
+
+## Worktree disk report
+
+Run `stack worktree-disk` inside a Git repository to rank its registered worktrees by allocated disk bytes.
+
+The merge target defaults to the local `origin/HEAD` reference, falling back to `main`. Merged means the worktree's recorded HEAD is an ancestor of that target, not that a pull request was merged. The target is local and may be stale. Dirty includes tracked changes and untracked files, following Git's ignore rules. Either state is `null` in JSON when it cannot be determined.
+
+Sizes sum filesystem allocated blocks, including ignored files, directory metadata and each worktree's `.git` entry. The main worktree usually includes the shared Git object store; linked worktrees do not. Symlinks are counted but not followed, and hard links are counted for each directory entry. Sizes are estimates, not guaranteed reclaimable space. An incomplete scan is marked with `+` in text and `complete: false` in JSON; its bytes are a lower bound. Missing registered paths are included with an incomplete size and unknown dirty state.
+
+`stack fleet-gc` classifies the job worktrees themselves; its rules are in the [safe fleet worktree GC proposal](worktree-gc-proposal.md).
+
+## Repo hygiene report
+
+`scripts/repo-hygiene.ts` audits every Git checkout directly under a root directory. Run it from a Stack checkout:
+
+```sh
+bun scripts/repo-hygiene.ts --root ~/Projects/ashlrai
+bun scripts/repo-hygiene.ts --root ~/Projects/ashlrai --repos ashlr-stack --md /tmp/fleet-repo-hygiene.md
+```
+
+It always prints a `schemaVersion 1` JSON report to stdout. `--md <file>` also writes a Markdown summary: a fleet table, then one section per repository. `--repos a,b` keeps checkouts whose directory name contains one of the names. Without `--root` it uses the directory that holds the main checkout.
+
+A checkout is inspected only when `gh api repos/ashlrai/<directory name>` reports it as public. Without a signed-in `gh`, or for any other checkout, it is left out and `repos` can be empty.
+
+The report covers linked worktrees (prunable and detached), code line counts, declared and outdated dependencies, dead-export and unused-import candidates, test files and skipped tests, broken relative Markdown links, missing script references and basic CI workflow flags. It runs `bun outdated`, `npm outdated --json` and `cargo update --dry-run`, installs nothing and writes nothing inside the audited checkouts. The candidates are heuristics. Check each one before deleting files, changing dependencies or pruning worktrees.
 
 ## Outcome trends report
 
