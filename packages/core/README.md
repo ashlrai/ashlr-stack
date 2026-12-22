@@ -50,7 +50,7 @@ console.log(Object.keys(cfg.services));
 // Scan an existing checkout for providers already wired up.
 const detections = await scanSource(process.cwd());
 console.log(detections);
-console.log(listProviderNames().length); // 39 in this source snapshot
+console.log(listProviderNames().length); // the built-in provider count
 ```
 
 The setup path can contact providers and write credentials, MCP entries and
