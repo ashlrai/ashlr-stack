@@ -47,21 +47,7 @@ The fleet commands read the state of the agent fleet that works on the Ashlr rep
 
 ## Phantom wiring in `stack apply`
 
-[Phantom wiring in `stack apply`](phantom-wiring-status.md): the vault inventory check, what each result means, and what the generated webhook examples do and do not verify. The former [signature note](phantom-wire-signature-note.md), [signature review](phantom-wire-signature-review.md) and [example trust guide](phantom-wire-example-trust.md) point to the webhook guidance.
-
-See [Phantom wire data flow](phantom-wire-data-flow.md) for the typed API.
-
-[Check signature verification status](phantom-wire-signature-status.md), [review a Phantom wire webhook example](phantom-wire-example-review.md), [see the example outputs](phantom-wire-example-outputs.md), or [find the annotated example](phantom-wire-example-annotation.md).
-
-[Phantom wire example source map](phantom-wire-example-source-map.md) points to the code that generates the webhook examples.
-
-See [Phantom wire example caveats](phantom-wire-example-caveats.md) for the short, plain-language limits of the generated example.
-
-See [Phantom wire example boundaries](phantom-wire-example-boundaries.md) for what the handler, signature header and response establish.
-
-See [Phantom wire assumptions](phantom-wire-assumptions.md) for the trust limits and typed API.
-
-Use the [Phantom wire review questions](phantom-wire-review-questions.md) to review a recipe and its wiring.
+[Phantom wiring in `stack apply`](phantom-wiring-status.md): the vault inventory check, what each result means, and what the generated webhook examples do and do not verify. For structured results, call `wirePhantomForRecipe(recipe, { cwd })` from `@ashlr/stack-core`.
 
 ## The `stack apply` placeholder change
 

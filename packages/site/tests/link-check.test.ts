@@ -177,14 +177,6 @@ function expectRelativeFileLinksInsideRepo(doc: string, markdown = readFileSync(
   expect(broken).toEqual([]);
 }
 
-test("relative file links in docs/phantom-wire-example-review.md resolve inside the repository", () => {
-  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-example-review.md"));
-});
-
-test("relative file links in docs/phantom-wire-example-caveats.md resolve inside the repository", () => {
-  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-example-caveats.md"));
-});
-
 test("relative file link check reports a missing Markdown fixture target", () => {
   const fixture = join(ROOT, "packages/site/tests/__fixtures__/relative-file-links.md");
   expect(checkRelativeFileLinksInsideRepo(fixture)).toEqual({
@@ -197,18 +189,10 @@ test("relative file links in docs/apply-wiring-history.md resolve inside the rep
   expectRelativeFileLinksInsideRepo(join(ROOT, "docs/apply-wiring-history.md"));
 });
 
-test("relative file links in docs/phantom-wire-signature-status.md resolve inside the repository", () => {
-  expectRelativeFileLinksInsideRepo(join(ROOT, "docs/phantom-wire-signature-status.md"));
-});
-
 test.each([
   "docs/apply-changelog-reader-guide.md",
   "docs/site-apply-change-reference.md",
   "docs/README.md",
-  "docs/phantom-wire-signature-note.md",
-  "docs/phantom-wire-signature-review.md",
-  "docs/phantom-wire-example-annotation.md",
-  "docs/phantom-wire-example-trust.md",
   "docs/changelog-apply-reader-questions.md",
   "docs/apply-changelog-reader-glossary.md",
   "docs/changelog-placeholder-timeline.md",
@@ -217,7 +201,6 @@ test.each([
   // The former site-changelog-placeholder-timeline.md is now part of this guide.
   "docs/site-changelog-review.md",
   "docs/phantom-wiring-status.md",
-  "docs/phantom-wire-data-flow.md",
   "docs/apply-placeholder-upgrade-questions.md",
   // The former apply-migration-questions.md is now part of this guide.
   "docs/apply-placeholder-migration.md",
@@ -225,8 +208,6 @@ test.each([
   // docs/apply-wiring-terminology.md guide; keep its offline repo-relative link
   // coverage here.
   "docs/apply-placeholder-terminology.md",
-  "docs/phantom-wire-assumptions.md",
-  "docs/phantom-wire-review-questions.md",
 ])(
   "relative file links in %s resolve inside the repository",
   (doc) => {

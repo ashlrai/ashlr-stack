@@ -26,15 +26,11 @@ function unclosedFenceLine(markdown: string): number | undefined {
   return opening?.line;
 }
 
-// The former phantom-wire-example-annotations.md was consolidated into the
-// wiring guide. Check both the current annotation pointer and the actual example.
-for (const path of ["docs/phantom-wire-example-annotation.md", "docs/phantom-wiring-status.md"]) {
-  test(`${path} has a matching closing fence for every fenced block`, () => {
-    const markdown = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-    const line = unclosedFenceLine(markdown);
-    expect(line, `${path}: unclosed fence opened on line ${line}`).toBeUndefined();
-  });
-}
+test("docs/phantom-wiring-status.md has a matching closing fence for every fenced block", () => {
+  const markdown = readFileSync(new URL("../docs/phantom-wiring-status.md", import.meta.url), "utf8");
+  const line = unclosedFenceLine(markdown);
+  expect(line, `unclosed fence opened on line ${line}`).toBeUndefined();
+});
 
 test("accepts matching fences, longer closers and fence-like text inside code", () => {
   const markdown = [
