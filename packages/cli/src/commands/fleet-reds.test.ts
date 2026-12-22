@@ -452,19 +452,40 @@ for (const [reporter, lines] of [
 test("TAP TODO failure followed by a real failure reports the real failure", () => {
   const tap = [
     "TAP version 13",
+    "# Subtest: known gap",
     "not ok 1 - known gap # TODO not implemented yet",
+    "  ---",
+    "  duration_ms: 0.768",
+    "  failureType: 'testCodeFailure'",
+    "  error: 'expected assertion failure'",
+    "  code: 'ERR_ASSERTION'",
+    "  ...",
     "    not ok 2 - nested known gap # todo",
     "ok 3 - passing",
+    "# Subtest: real failure",
     "not ok 4 - real failure",
+    "  ---",
+    "  duration_ms: 0.153458",
+    "  failureType: 'testCodeFailure'",
+    "  error: 'unexpected assertion failure'",
+    "  code: 'ERR_ASSERTION'",
+    "  ...",
     "not ok 5 - later failure",
+    "1..5",
+    "# tests 5",
+    "# pass 1",
+    "# fail 2",
+    "# todo 2",
   ].join("\n");
   expect(firstFailingTest(tap)).toBe("real failure");
+  expect(failingTests(tap)).toEqual(["real failure", "later failure"]);
   // Same log as GitHub prints it: timestamp prefix, ANSI colour, CRLF.
   const ghLog = tap
     .split("\n")
     .map((line) => `Test job\tRun tests\t2026-11-09T05:00:00.0000000Z \x1b[31m${line}\x1b[0m`)
     .join("\r\n");
   expect(firstFailingTest(ghLog)).toBe("real failure");
+  expect(failingTests(ghLog)).toEqual(["real failure", "later failure"]);
 });
 
 test("a real TAP failure followed by a TODO failure still reports the real failure", () => {
