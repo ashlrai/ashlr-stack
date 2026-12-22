@@ -1,17 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { EventEmitter } from "node:events";
-import {
-  chmodSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeChild, placeInertPhantom } from "../__tests__/_harness.ts";
 import { __resetPhantomCache, __setPhantomSpawn } from "../phantom.ts";
 import { webhookStubFor, wirePhantomForRecipe } from "./phantom-wire.ts";
 import type { Recipe } from "./recipe.ts";
@@ -26,32 +17,12 @@ let calls: string[][] = [];
 
 function fakeSpawn(_bin: string, args: string[]) {
   calls.push([...args]);
-  const child = new EventEmitter() as EventEmitter & Record<string, unknown>;
-  const out = new EventEmitter();
-  const err = new EventEmitter();
-  Object.assign(child, {
-    stdout: Object.assign(out, { destroy() {} }),
-    stderr: Object.assign(err, { destroy() {} }),
-    stdin: { on() {}, write() {}, end() {}, destroy() {} },
-    pid: undefined,
-    kill() {},
-    unref() {},
+  return fakeChild(() => {
+    if (!installed) return { error: "ENOENT" };
+    if (args[0] !== "list") return {};
+    if (vault === "unreadable") return { code: 1 };
+    return { stdout: JSON.stringify(vault.map((name) => ({ name }))) };
   });
-  queueMicrotask(() => {
-    if (!installed) {
-      child.emit("error", Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
-      return;
-    }
-    if (args[0] === "list") {
-      if (vault === "unreadable") {
-        child.emit("close", 1, null);
-        return;
-      }
-      out.emit("data", Buffer.from(JSON.stringify(vault.map((name) => ({ name })))));
-    }
-    child.emit("close", 0, null);
-  });
-  return child;
 }
 
 function recipeOf(...names: string[]): Recipe {
@@ -97,12 +68,7 @@ describe("ai/phantom-wire empty wiring request", () => {
     // The project dir starts empty and must stay empty: no `.stack/` tree,
     // no webhook stubs, nothing.
     projectDir = realpathSync(mkdtempSync(join(tmpdir(), "wire-empty-")));
-    // Binary only needs to resolve on PATH; spawn is stubbed. `.sh` target
-    // matches the sibling tests (macOS provenance policy).
-    writeFileSync(join(binDir, "phantom.sh"), "#!/bin/sh\n");
-    chmodSync(join(binDir, "phantom.sh"), 0o755);
-    symlinkSync(join(binDir, "phantom.sh"), join(binDir, "phantom"));
-    if (process.platform === "win32") writeFileSync(join(binDir, "phantom.exe"), "");
+    placeInertPhantom(binDir);
     process.env.PATH = binDir;
     installed = true;
     vault = [];

@@ -1,16 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { EventEmitter } from "node:events";
-import {
-  chmodSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { fakeChild, placeInertPhantom } from "../__tests__/_harness.ts";
 import { __resetPhantomCache, __setPhantomSpawn } from "../phantom.ts";
 import { wirePhantomForRecipe } from "./phantom-wire.ts";
 import type { Recipe } from "./recipe.ts";
@@ -21,32 +13,12 @@ let installed = true;
 let vault: string[] | "unreadable" = [];
 
 function fakeSpawn(_bin: string, args: string[]) {
-  const child = new EventEmitter() as EventEmitter & Record<string, unknown>;
-  const out = new EventEmitter();
-  const err = new EventEmitter();
-  Object.assign(child, {
-    stdout: Object.assign(out, { destroy() {} }),
-    stderr: Object.assign(err, { destroy() {} }),
-    stdin: { on() {}, write() {}, end() {}, destroy() {} },
-    pid: undefined,
-    kill() {},
-    unref() {},
+  return fakeChild(() => {
+    if (!installed) return { error: "ENOENT" };
+    if (args[0] !== "list") return {};
+    if (vault === "unreadable") return { code: 1 };
+    return { stdout: JSON.stringify(vault.map((name) => ({ name }))) };
   });
-  queueMicrotask(() => {
-    if (!installed) {
-      child.emit("error", Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
-      return;
-    }
-    if (args[0] === "list") {
-      if (vault === "unreadable") {
-        child.emit("close", 1, null);
-        return;
-      }
-      out.emit("data", Buffer.from(JSON.stringify(vault.map((name) => ({ name })))));
-    }
-    child.emit("close", 0, null);
-  });
-  return child;
 }
 
 function recipeOf(...names: string[]): Recipe {
@@ -65,12 +37,7 @@ describe("ai/phantom-wire result ordering with multiple providers", () => {
   beforeEach(() => {
     savedPath = process.env.PATH;
     dir = realpathSync(mkdtempSync(join(tmpdir(), "wire-order-")));
-    // Binary only needs to resolve on PATH; spawn is stubbed. `.sh` target
-    // matches the sibling failing-subprocess test (macOS provenance policy).
-    writeFileSync(join(dir, "phantom.sh"), "#!/bin/sh\n");
-    chmodSync(join(dir, "phantom.sh"), 0o755);
-    symlinkSync(join(dir, "phantom.sh"), join(dir, "phantom"));
-    if (process.platform === "win32") writeFileSync(join(dir, "phantom.exe"), "");
+    placeInertPhantom(dir);
     process.env.PATH = dir;
     installed = true;
     vault = [];

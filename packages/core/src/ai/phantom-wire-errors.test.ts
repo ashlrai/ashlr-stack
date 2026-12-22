@@ -1,17 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { EventEmitter } from "node:events";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type FakeChildResult, fakeChild, placeInertPhantom } from "../__tests__/_harness.ts";
 import { StackError } from "../errors.ts";
 import {
   __resetPhantomCache,
@@ -31,42 +22,16 @@ import type { Recipe } from "./recipe.ts";
 // while the inventory read fails. `calls` records every argv: whatever the
 // failure, wiring may only ever probe (`--version`) or read (`list --json`) —
 // never a mutating verb.
-type ScriptResult = {
-  code?: number | null;
-  signal?: NodeJS.Signals | null;
-  stdout?: string;
-  stderr?: string;
-  error?: string;
-};
+type ScriptResult = FakeChildResult;
 let script: (args: string[]) => ScriptResult = () => ({ code: 0 });
 let calls: string[][] = [];
 
 function fakeSpawn(_bin: string, args: string[]) {
   calls.push([...args]);
-  const child = new EventEmitter() as EventEmitter & Record<string, unknown>;
-  const out = new EventEmitter();
-  const err = new EventEmitter();
-  Object.assign(child, {
-    stdout: Object.assign(out, { destroy() {} }),
-    stderr: Object.assign(err, { destroy() {} }),
-    stdin: { on() {}, write() {}, end() {}, destroy() {} },
-    pid: undefined,
-    kill() {},
-    unref() {},
-  });
-  queueMicrotask(() => {
+  return fakeChild(() => {
     const r = script(args);
-    if (r.error) {
-      child.emit("error", Object.assign(new Error(`spawn phantom ${r.error}`), { code: r.error }));
-      return;
-    }
-    if (r.stdout) out.emit("data", Buffer.from(r.stdout));
-    if (r.stderr) err.emit("data", Buffer.from(r.stderr));
-    // An omitted code is a clean exit; explicit null is the shape Node reports
-    // for a child that never produced an exit status (signal or unknown end).
-    child.emit("close", r.code === undefined ? 0 : r.code, r.signal ?? null);
+    return r.error ? { ...r, errorMessage: `spawn phantom ${r.error}` } : r;
   });
-  return child;
 }
 
 const INSTALLED: ScriptResult = { code: 0, stdout: "phantom 0.7.9\n" };
@@ -92,12 +57,7 @@ describe("ai/phantom-wire subprocess errors", () => {
     savedPath = process.env.PATH;
     binDir = realpathSync(mkdtempSync(join(tmpdir(), "wire-errors-bin-")));
     projectDir = realpathSync(mkdtempSync(join(tmpdir(), "wire-errors-")));
-    // The binary only needs to resolve on PATH; spawn is stubbed. The `.sh`
-    // target matches the sibling tests (macOS provenance policy).
-    writeFileSync(join(binDir, "phantom.sh"), "#!/bin/sh\n");
-    chmodSync(join(binDir, "phantom.sh"), 0o755);
-    symlinkSync(join(binDir, "phantom.sh"), join(binDir, "phantom"));
-    if (process.platform === "win32") writeFileSync(join(binDir, "phantom.exe"), "");
+    placeInertPhantom(binDir);
     process.env.PATH = binDir;
     stubPath = join(projectDir, ".stack/webhooks/stripe.ts");
     script = () => ({ code: 0 });
