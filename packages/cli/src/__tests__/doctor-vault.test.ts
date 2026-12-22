@@ -91,6 +91,16 @@ describe("stack doctor with Phantom Secrets 0.7.9", () => {
     expect(human.stdout).not.toContain("All services healthy");
   });
 
+  it("reads the vault once, with no separate --version probe", () => {
+    h = setupFakePhantom({ OPENAI_API_KEY: "sk-test" });
+    writeProject({ openai: ["OPENAI_API_KEY"] });
+
+    doctorJson();
+
+    expect(h.callsTo("list")).toHaveLength(1);
+    expect(h.callsTo("--version")).toHaveLength(0);
+  });
+
   it("still reports a token absent from the vault as missing and fails", () => {
     h = setupFakePhantom({ OPENAI_API_KEY: "sk-test" });
     writeProject({ vercel: ["VERCEL_TOKEN"], openai: ["OPENAI_API_KEY"] });
