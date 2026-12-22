@@ -2,13 +2,17 @@ import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
 import { setupFakePhantom } from "../packages/core/src/__tests__/_harness.ts";
-import { wirePhantomForRecipe } from "../packages/core/src/ai/phantom-wire.ts";
+import {
+  WEBHOOK_PROVIDERS,
+  verificationHintFor,
+  webhookStubFor,
+  wirePhantomForRecipe,
+} from "../packages/core/src/ai/phantom-wire.ts";
 import { occurrenceCount, relativeLinkTargets } from "./markdown-test-helpers.ts";
 
 setDefaultTimeout(30_000);
 
 const QUOTED_SECURITY_REMINDER = "TODO(security): signature verification is NOT implemented here.";
-const REVIEW_URL = new URL("../docs/phantom-wire-example-review.md", import.meta.url);
 const WIRING_GUIDE_URL = new URL("../docs/phantom-wiring-status.md", import.meta.url);
 const REPO_ROOT = realpathSync(new URL("../", import.meta.url));
 const BODY_READ_LINE = "//   const body = await req.text();";
@@ -24,14 +28,6 @@ function resolvesInsideRepository(link: string, document: URL, root = REPO_ROOT)
   if (!statSync(target, { throwIfNoEntry: false })?.isFile()) return false;
   const path = relative(root, realpathSync(target));
   return !isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`);
-}
-
-function markdownSection(doc: string, heading: string): string {
-  const marker = `## ${heading}`;
-  const start = doc.indexOf(marker);
-  expect(start).toBeGreaterThanOrEqual(0);
-  if (start < 0) throw new Error(`Missing section: ${heading}`);
-  return doc.slice(start + marker.length).trimStart();
 }
 
 function generatedReminderBlock(text: string): string {
@@ -59,32 +55,14 @@ function expectQuotedReminderOccursOnceInExcerpt(excerpt: string, reminder: stri
   expect(occurrenceCount(excerpt, quotedReminder)).toBe(1);
 }
 
-function expectQuotedReminderOccursOnceInReadingGuide(doc: string, reminder: string): void {
-  const quotedReminder = `> \`${reminder}\``;
-  expect(occurrenceCount(doc, quotedReminder)).toBe(1);
-}
-
-function expectReminderBeforeExplanationInVerificationSection(section: string, reminder: string): void {
-  const quotedReminder = `> \`${reminder}\``;
-  const reminderPosition = section.indexOf(quotedReminder);
-  const explanationPosition = section.indexOf("Start with [Webhook examples in the Phantom wiring guide]");
-
-  expectQuotedReminderOccursOnceInReadingGuide(section, reminder);
-  expect(reminderPosition).toBeGreaterThanOrEqual(0);
-  expect(explanationPosition).toBeGreaterThan(reminderPosition);
-}
-
-describe("Phantom wire example reading note", () => {
-  // The original reading note was consolidated into these two documents.
-  for (const url of [REVIEW_URL, WIRING_GUIDE_URL]) {
-    it(`resolves every relative file link in ${url.pathname.split("/").pop()} offline`, () => {
-      const links = relativeFileLinks(readFileSync(url, "utf8"));
-      expect(links.length).toBeGreaterThan(0);
-      for (const link of links) {
-        expect(resolvesInsideRepository(link, url), `broken link: ${link}`).toBe(true);
-      }
-    });
-  }
+describe("Phantom wiring guide example", () => {
+  it("resolves every relative file link in the wiring guide offline", () => {
+    const links = relativeFileLinks(readFileSync(WIRING_GUIDE_URL, "utf8"));
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(resolvesInsideRepository(link, WIRING_GUIDE_URL), `broken link: ${link}`).toBe(true);
+    }
+  });
 
   it("checks inline and reference links while ignoring external URLs, anchors and code", () => {
     const source = "../packages/core/src/ai/phantom-wire.ts#L10";
@@ -102,55 +80,38 @@ describe("Phantom wire example reading note", () => {
     ].join("\n\n");
     expect(relativeFileLinks(fixture)).toEqual([source, guide]);
     for (const link of relativeFileLinks(fixture)) {
-      expect(resolvesInsideRepository(link, REVIEW_URL), link).toBe(true);
+      expect(resolvesInsideRepository(link, WIRING_GUIDE_URL), link).toBe(true);
     }
   });
 
   it("rejects missing files, directories and files outside the repository boundary", () => {
-    expect(resolvesInsideRepository("missing-reading-note-fixture.md", REVIEW_URL)).toBe(false);
-    expect(resolvesInsideRepository("../docs/", REVIEW_URL)).toBe(false);
-    const docsRoot = realpathSync(new URL(".", REVIEW_URL));
-    expect(resolvesInsideRepository("../CHANGELOG.md", REVIEW_URL, docsRoot)).toBe(false);
+    expect(resolvesInsideRepository("missing-reading-note-fixture.md", WIRING_GUIDE_URL)).toBe(false);
+    expect(resolvesInsideRepository("../docs/", WIRING_GUIDE_URL)).toBe(false);
+    const docsRoot = realpathSync(new URL(".", WIRING_GUIDE_URL));
+    expect(resolvesInsideRepository("../CHANGELOG.md", WIRING_GUIDE_URL, docsRoot)).toBe(false);
   });
 
-  it("quotes the security reminder exactly once in the reading guide's open verification section", () => {
-    const doc = readFileSync(REVIEW_URL, "utf8");
-    const section = markdownSection(
-      doc,
-      "How will this handler verify the provider's signature before trusting the request body?",
-    );
+  // The guide quotes the Stripe example only. The other providers' reminders
+  // differ from it in the provider name, the secret name and the hint line.
+  it.each([...WEBHOOK_PROVIDERS].sort())(
+    "generates the documented reminder wording for %s",
+    (provider) => {
+      const documented = documentedReminderBlock(readFileSync(WIRING_GUIDE_URL, "utf8"));
+      const expected = documented
+        .replace("forge a stripe webhook", `forge a ${provider} webhook`)
+        .replace(verificationHintFor("stripe"), verificationHintFor(provider))
+        .replace("STRIPE_WEBHOOK_SECRET", `${provider.toUpperCase()}_WEBHOOK_SECRET`);
+      expect(documented).toContain(verificationHintFor("stripe"));
+      expect(generatedReminderBlock(webhookStubFor(provider))).toBe(expected);
+    },
+  );
 
-    expectReminderBeforeExplanationInVerificationSection(section, QUOTED_SECURITY_REMINDER);
-  });
-
-  it("fails the open verification section check when the reminder is missing or follows the explanation", () => {
-    const quotedReminder = `> \`${QUOTED_SECURITY_REMINDER}\``;
-    const explanation =
-      "Start with [Webhook examples in the Phantom wiring guide](phantom-wiring-status.md#webhook-examples)";
-
-    expect(() => expectReminderBeforeExplanationInVerificationSection(explanation, QUOTED_SECURITY_REMINDER)).toThrow();
-    expect(() =>
-      expectReminderBeforeExplanationInVerificationSection(
-        `${explanation}\n\n${quotedReminder}`,
-        QUOTED_SECURITY_REMINDER,
-      ),
-    ).toThrow();
-  });
-
-  it("fails the reminder checks when the quoted reminder is missing or duplicated", () => {
+  it("fails the reminder check when the quoted reminder is missing or duplicated", () => {
     const excerptReminder = `//   // ${QUOTED_SECURITY_REMINDER}`;
-    const readingGuideReminder = `> \`${QUOTED_SECURITY_REMINDER}\``;
     expect(() => expectQuotedReminderOccursOnceInExcerpt("//   // other line", QUOTED_SECURITY_REMINDER)).toThrow();
     expect(() =>
       expectQuotedReminderOccursOnceInExcerpt(
         `${excerptReminder}\n${excerptReminder}`,
-        QUOTED_SECURITY_REMINDER,
-      ),
-    ).toThrow();
-    expect(() => expectQuotedReminderOccursOnceInReadingGuide("no quoted reminder", QUOTED_SECURITY_REMINDER)).toThrow();
-    expect(() =>
-      expectQuotedReminderOccursOnceInReadingGuide(
-        `${readingGuideReminder}\n${readingGuideReminder}`,
         QUOTED_SECURITY_REMINDER,
       ),
     ).toThrow();
