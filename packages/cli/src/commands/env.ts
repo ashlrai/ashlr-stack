@@ -7,7 +7,12 @@ import { describeFsFailure } from "@ashlr/stack-core/errors";
 import { explainUnexpected } from "@ashlr/stack-core/errors";
 import { formatJson } from "@ashlr/stack-core/json-file";
 import { listSecrets } from "@ashlr/stack-core/phantom";
-import { buildEnvJson, unknownEnvError } from "@ashlr/stack-core/reports";
+import {
+  buildEnvJson,
+  envDiffHuman,
+  envShowHuman,
+  unknownEnvError,
+} from "@ashlr/stack-core/reports";
 import { defineCommand, runCommand } from "citty";
 import { EXIT_CODES } from "../exit-codes.ts";
 import { requirePhantom } from "../lib/phantom-preflight.ts";
@@ -43,30 +48,9 @@ const envShowCommand = defineCommand({
       process.exitCode = EXIT_CODES.ERROR;
       return;
     }
-    const vaultKeys = new Set(await listSecrets());
-    console.log();
-    for (const [name, entry] of Object.entries(config.services)) {
-      console.log(`  ${colors.bold(name)}`);
-      for (const slot of entry.secrets) {
-        const present = vaultKeys.has(slot);
-        const dot = present ? colors.green("●") : colors.red("○");
-        const value = present ? colors.dim("(phm_…)") : colors.red("missing");
-        console.log(`    ${dot} ${slot.padEnd(30)} ${value}`);
-      }
-    }
-    const declared = new Set(Object.values(config.services).flatMap((e) => e.secrets));
-    const orphans = [...vaultKeys].filter((k) => !declared.has(k)).sort();
-    if (orphans.length > 0) {
-      console.log();
-      console.log(colors.dim("  orphans in vault (not referenced by any service):"));
-      for (const k of orphans) console.log(`    ${colors.yellow("●")} ${k}`);
-    }
-    console.log();
-    outro(
-      colors.dim(
-        `${declared.size} declared · ${vaultKeys.size} in vault · ${orphans.length} orphan(s)`,
-      ),
-    );
+    const body = envShowHuman(config, new Set(await listSecrets()), colors);
+    for (const line of body.lines) console.log(line);
+    if (body.outro) outro(colors.dim(body.outro));
   },
 });
 
@@ -184,21 +168,10 @@ export const envCommand = defineCommand({
         intro("stack env diff");
         await requirePhantom();
         const config = await readConfig();
-        const vaultKeys = new Set(await listSecrets());
-        const missing: string[] = [];
-        for (const entry of Object.values(config.services)) {
-          for (const slot of entry.secrets) {
-            if (!vaultKeys.has(slot)) missing.push(slot);
-          }
-        }
-        if (missing.length === 0) {
-          outro(colors.green("All declared secrets present."));
-          return;
-        }
-        for (const s of missing) console.log(`  ${colors.red("○")} ${s}`);
-        outroError(
-          `${missing.length} declared secret(s) are not in the Phantom vault, so \`stack exec\` cannot inject them. Load them from a file with \`stack import --from .env\`, or run \`stack doctor --fix\` to re-provision the services.`,
-        );
+        const body = envDiffHuman(config, new Set(await listSecrets()), colors);
+        for (const line of body.lines) console.log(line);
+        if (body.ok) outro(colors.green(body.outro ?? ""));
+        else outroError(body.outro ?? "");
       },
     }),
   },
