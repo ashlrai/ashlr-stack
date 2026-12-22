@@ -359,12 +359,18 @@ function nearestExistingDir(path: string): string {
   return dirname(dir) === dir ? parent : dir;
 }
 
-function fsFixFor(code: string | undefined, action: "read" | "write", path: string): string {
+function fsFixFor(
+  code: string | undefined,
+  action: "read" | "write" | "access",
+  path: string,
+): string {
   switch (code) {
     case "EACCES":
     case "EPERM": {
       if (action === "read")
         return `Check the file's permissions (\`chmod u+r ${path}\`), then retry.`;
+      if (action === "access")
+        return `Check the permissions on it and its folder (\`chmod u+rw ${path}\`), then retry.`;
       const dir = nearestExistingDir(path);
       return `Check that ${dir} is writable (\`chmod u+w ${dir}\`), then retry.`;
     }
@@ -512,9 +518,13 @@ export function explainUnexpected(err: unknown): string {
     return `Could not run \`${cmd}\` (${e.code ?? "unknown error"}${why ? `: ${why}` : ""}). Check that it is installed and executable, then retry.`;
   }
   if (typeof e.path === "string" && describeFsFailure(e)) {
-    const action = /^(open|write|mkdir|rename|unlink|rm|copyfile|mkdtemp)/.test(e.syscall ?? "")
-      ? "write"
-      : "read";
+    // A bare `open` failure does not say whether it was a read or a write.
+    const action =
+      e.syscall === "open"
+        ? "access"
+        : /^(write|mkdir|rename|unlink|rm|copyfile|mkdtemp)/.test(e.syscall ?? "")
+          ? "write"
+          : "read";
     return `Cannot ${action} ${e.path}: ${describeFsFailure(e)}. ${fsFixFor(e.code, action, e.path)}`;
   }
   if (err instanceof SyntaxError && /JSON/.test(message))

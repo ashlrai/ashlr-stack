@@ -500,6 +500,12 @@ async function runDoctor(
   // `--fix` re-runs setup against the recorded resource; without one there is
   // nothing for it to re-wire.
   const fixable = failingNames.some((name) => config.services[name].resource_id);
+  if (fix && failingNames.length > 0 && json) {
+    // stdout stays pure JSON; say on stderr why nothing was remediated.
+    process.stderr.write(
+      `${colors.yellow("[stack doctor] --fix does not run with --json, so nothing was remediated. Re-run `stack doctor --fix` without --json.")}\n`,
+    );
+  }
   if (fix && failingNames.length > 0 && !json) {
     console.log();
     prompts.log.info(colors.bold("  Attempting remediation…"));
@@ -549,7 +555,7 @@ async function runDoctor(
       spinner.start(`  Re-running ${name}…`);
       try {
         await addService({
-          providerName: name,
+          providerName: entry.provider,
           cwd,
           existingResourceId: entry.resource_id,
           interactive: process.stdout.isTTY === true,

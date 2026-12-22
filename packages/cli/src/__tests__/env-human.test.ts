@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Harness, setupFakePhantom } from "../../../core/src/__tests__/_harness.ts";
 import { runCli, tmpDirs } from "./_cli.ts";
@@ -63,6 +63,21 @@ describe("stack env show", () => {
     expect(r.stdout).toContain("2 declared · 2 in vault · 1 orphan(s)");
   });
 
+  it("rejects an undeclared --env instead of printing a report for it", () => {
+    const human = stack(["env", "show", "--env", "prdo"]);
+    expect(human.code).toBe(1);
+    const out = human.stdout + human.stderr;
+    expect(out).toContain('Unknown environment "prdo". This project declares: dev.');
+    expect(out).toContain('[[environments]] name = "prdo"');
+    expect(out).not.toContain("orphans in vault");
+
+    const json = stack(["env", "show", "--env", "prdo", "--json"]);
+    expect(json.code).toBe(1);
+    expect(JSON.parse(json.stdout).error).toContain('Unknown environment "prdo"');
+
+    expect(stack(["env", "show", "--env", "dev"]).code).toBe(0);
+  });
+
   it("bare `stack env` is `stack env show`", () => {
     const bare = stack(["env"]);
     const shown = stack(["env", "show"]);
@@ -75,6 +90,8 @@ describe("stack env show", () => {
   });
 
   it("--env names the overlay being previewed without changing the checks", () => {
+    const toml = join(dir, ".stack.toml");
+    writeFileSync(toml, `${readFileSync(toml, "utf8")}\n[[environments]]\nname = "prod"\n`);
     const r = stack(["env", "show", "--env", "prod"]);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain("stack env show (prod)");
