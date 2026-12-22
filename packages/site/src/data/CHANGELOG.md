@@ -78,6 +78,7 @@
 
 **Fixed**
 
+- `stack doctor --fix` re-wires each service against its own resource when two services share a provider. It used to write the second service's resource id over the first service's entry.
 - A service named differently from its provider (`[services.db]` with `provider = "supabase"`) is now found by its provider name. `stack swap supabase neon` swaps it; it used to answer "supabase is not in this stack", the very command `stack swap db neon` told you to run. `stack add supabase --use <id>`, the fix `stack doctor` and `stack info` name after a fresh clone, attaches the resource to `db` instead of adding a second `supabase` service beside it, and `stack templates apply`, `stack scan --auto` and `stack import` skip the provider as already in the stack.
 - Error messages name the next command: `stack list` (and every command that needs `.stack.toml`) run from a project subdirectory names the directory to `cd` to instead of suggesting `stack init`; `stack exec` credits a failure to the wrapped command instead of "phantom exec exited N", and exit 127 or 126 says the command was not found or is not executable; `stack add`, `stack login` and `stack swap` typos suggest the full corrected command (`stack add vercel`), and `stack add` no longer prints the whole provider catalog above a near match; an unreadable `phantom list --json` no longer repeats the upgrade advice.
 - `stack doctor` checks a service against the provider its entry names, so `[services.web]` with `provider = "vercel"` is no longer reported as `No provider registered for "web"`.

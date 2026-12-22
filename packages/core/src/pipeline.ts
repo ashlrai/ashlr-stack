@@ -22,6 +22,12 @@ import { getProvider } from "./providers/index.ts";
 
 export interface AddServiceOpts {
   providerName: string;
+  /**
+   * The `.stack.toml` entry to attach to. Defaults to the entry named for the
+   * provider, or the first one that uses it. Pass it when several services
+   * share a provider, so each one is re-wired against its own resource.
+   */
+  serviceName?: string;
   cwd?: string;
   interactive?: boolean;
   existingResourceId?: string;
@@ -60,7 +66,8 @@ export async function addService(opts: AddServiceOpts): Promise<AddServiceResult
   // `stack doctor --fix` uses to re-run the pipeline for a degraded service.
   // The service may be named differently from its provider (`[services.db]`
   // with `provider = "supabase"`): attach to that entry, never add a second.
-  const serviceName = serviceNameForProvider(config, provider.name) ?? provider.name;
+  const serviceName =
+    opts.serviceName ?? serviceNameForProvider(config, provider.name) ?? provider.name;
   if (Object.hasOwn(config.services, serviceName) && !existingResourceId) {
     throw new StackError(
       "SERVICE_ALREADY_ADDED",
