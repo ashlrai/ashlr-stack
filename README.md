@@ -9,7 +9,7 @@
 [![source v0.3.21](https://img.shields.io/badge/source-v0.3.21-blue.svg)](CHANGELOG.md)
 <!-- fresh:end -->
 [![npm downloads](https://img.shields.io/npm/dm/%40ashlr%2Fstack?logo=npm&label=npm%20downloads)](https://www.npmjs.com/package/@ashlr/stack)
-[![Discord](https://img.shields.io/badge/Discord-The%20Dev%20Shack-5865F2?logo=discord&logoColor=white)](https://discord.gg/jBQrSU6XeD)
+[![Discord](https://img.shields.io/badge/Discord-Ashlr%20Engineering%20Lab-5865F2?logo=discord&logoColor=white)](https://discord.gg/rtBcPuDJxG)
 
 **Configure supported services from your terminal or your AI agent.** Stack uses provider-specific OAuth or supplied credentials, provisions where the adapter supports it, and records selected credentials in [Phantom Secrets](https://phm.dev/secrets), Stack configuration and provider MCP entries. Vercel requires an existing personal access token; Stack does not create that token. Export an empty `.env.example` separately with `stack env export --example`.
 
@@ -357,8 +357,9 @@ AshlrAI is an engineering firm. We build tools like Ashlr Stack to make our own 
 
 - **Start here:** read [CONTRIBUTING.md](CONTRIBUTING.md). Your coding agent can follow [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt).
 - **Pick an issue:** [`good first issue`](https://github.com/ashlrai/ashlr-stack/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [`help wanted`](https://github.com/ashlrai/ashlr-stack/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
-- **See the whole lineup:** [AshlrAI open-source ecosystem](https://github.com/ashlrai#the-open-source-ecosystem).
-- **Chat:** join [The Dev Shack](https://discord.gg/jBQrSU6XeD) on Discord.
+- **See the whole lineup:** [AshlrAI open-source ecosystem](https://github.com/ashlrai).
+- **Related project:** [Spool](https://github.com/ashlrai/spool) is Ashlr's new engineering workbench.
+- **Chat:** join [Ashlr Engineering Lab](https://discord.gg/rtBcPuDJxG) on Discord.
 
 ### Star history
 
